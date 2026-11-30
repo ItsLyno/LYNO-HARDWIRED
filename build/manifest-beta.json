@@ -1,12 +1,19 @@
 {
   "schema": 4,
   "name": "LYNO//HARDWIRED",
-  "buildVersion": "1.4.1",
+  "buildVersion": "1.4.2",
   "gameVersion": "2.5",
   "gameExe": "2.5",
   "mo2Version": "2.5.2",
   "profile": "LYNO",
   "changelog": [
+    {
+      "version": "1.4.2",
+      "date": "2026-11-30",
+      "notes": [
+        "Hotfix вылетов на 1.4.1. Обновление модов"
+      ]
+    },
     {
       "version": "1.4.1",
       "date": "2026-11-26",
@@ -218,20 +225,20 @@
       "name": "Codeware",
       "enabled": true,
       "coop": true,
-      "version": "1.21.4",
+      "version": "1.21.6",
       "author": "psiberx",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 7780
       },
       "package": {
-        "hash": "45b0ae175c85e3d1aefd173031ecf44f81abfd41577aa1e67703a53b97ef4adc",
-        "size": 32943318,
+        "hash": "eede2b1bd74bc8d3b11c3e5edd9016328664c5844b625a56355f60a7f9f14a23",
+        "size": 32947926,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/codeware-45b0ae175c85e3d1.tar.zst.001",
-            "size": 2492867,
-            "blake3": "2433158554c7b103f356573edb6a9f3ef65bc396df85275388564949eaea4167"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/codeware-eede2b1bd74bc8d3.tar.zst.001",
+            "size": 2494323,
+            "blake3": "1db6a821d6cabc3a6e5685327273be937c762c19923534252ae727b0c8f36c6e"
           }
         ]
       }
@@ -314,20 +321,20 @@
       "name": "ArchiveXL",
       "enabled": true,
       "coop": true,
-      "version": "1.28.11",
+      "version": "1.28.13",
       "author": "psiberx",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 4198
       },
       "package": {
-        "hash": "4d344482466b22c33a20e7552bb99982828dceb9ac550acb34c38f926c0b8de3",
-        "size": 3586446,
+        "hash": "7c774aca4c05c16e73a07ff87fbb549e4e075d350e0380826483bbfea04f4eac",
+        "size": 3587470,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/archivexl-4d344482466b22c3.tar.zst.001",
-            "size": 902210,
-            "blake3": "de7774a5885505a3c8b4130dbe10d378240dfe0d2197c5a968a8bb834fbdd5f6"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/archivexl-7c774aca4c05c16e.tar.zst.001",
+            "size": 903181,
+            "blake3": "1ad88bfa113163cb5de4e25d8cba0adbdf7090e1201620af26a7b4008b80b178"
           }
         ]
       }
@@ -386,20 +393,20 @@
       "name": "Mod Settings",
       "enabled": true,
       "coop": true,
-      "version": "0.2.35",
+      "version": "0.2.38",
       "author": "Jack Humbert",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 4885
       },
       "package": {
-        "hash": "e1e14c642d0dd266bc44b40381604addb17c40b333d963562c33f2a0cf3d7576",
-        "size": 1315666,
+        "hash": "bba62e27656a50a418c52dbb61479dbad5c09e79a6f4a0430aa5aa9865b0d8aa",
+        "size": 1392401,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/mod-settings-e1e14c642d0dd266.tar.zst.001",
-            "size": 431916,
-            "blake3": "4c7e5972aa6cf56c7a4b8b12472ea1b18bfe2058eec9df58af648f646afa27d7"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/mod-settings-bba62e27656a50a4.tar.zst.001",
+            "size": 461824,
+            "blake3": "cd1ce177c83ec0e0f3c230f34dbcb26bd951b70d8a09c06775c0995c7ac7fe34"
           }
         ]
       }
@@ -434,20 +441,20 @@
       "name": "Equipment-EX",
       "enabled": true,
       "coop": true,
-      "version": "1.3.2",
+      "version": "1.3.3",
       "author": "psiberx and DJ_Kovrik",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 6945
       },
       "package": {
-        "hash": "55e49885c23b5ff645b3ec0899fc726dd3ae3ec51b543e5742de375d159f450d",
-        "size": 292619,
+        "hash": "31b4175b7397c4d553359e9c7023d9fc6458150d5110a0f6434119fe9e1deadc",
+        "size": 292832,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/equipment-ex-55e49885c23b5ff6.tar.zst.001",
-            "size": 71634,
-            "blake3": "c2ac02d8eb46b44e9c65de95aabcd344c0240e258eb8b08d77aa7ae432e68c58"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/equipment-ex-31b4175b7397c4d5.tar.zst.001",
+            "size": 71695,
+            "blake3": "36c326e06304f4765402122746ee682a840788ece2ba567eeb5c8155aa43ac65"
           }
         ]
       }
@@ -506,20 +513,20 @@
       "name": "AudioXL",
       "enabled": true,
       "coop": true,
-      "version": "0.10.2",
+      "version": "0.11.1",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 33442
       },
       "package": {
-        "hash": "456a9d559464b2ec737cb03c19503c2f76efdb2969e05631261f154d54da2b0b",
-        "size": 2207395,
+        "hash": "eb8844660420d1e461bfcdd6d8041e4d69bbbe8590ad7c0e589a1e4095ab7a26",
+        "size": 2369567,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/audioxl-456a9d559464b2ec.tar.zst.001",
-            "size": 572562,
-            "blake3": "82f26c100ec133e56529536c0b32dd52c12c66ec03d5ae9bd26e78aedecb3240"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/audioxl-eb8844660420d1e4.tar.zst.001",
+            "size": 603905,
+            "blake3": "9147017440bcdeb72cdbfa1dad2b38015d7497edd4831bf3cdf6997042e54541"
           }
         ]
       }
@@ -636,20 +643,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "1.5",
+      "version": "1.5.1",
       "author": "dnbnhlp",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 30646
       },
       "package": {
-        "hash": "684b39834aa0cea6d7a7791fb19ee802b679dc1b3ca42e74761fc255a469d218",
-        "size": 4069802,
+        "hash": "9425e422bb6723163925ef8702aa07aba615b158195412cdf6c432e3febbc866",
+        "size": 4073462,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.3.0/v-voice-framework-684b39834aa0cea6.tar.zst.001",
-            "size": 1172485,
-            "blake3": "ab8b79dce75f4c6dd08f64032125eb495258beba9361f298064fca1f8d3263dc"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/v-voice-framework-9425e422bb672316.tar.zst.001",
+            "size": 1173022,
+            "blake3": "2a985d633c61b6d78663dfe3ab195c99550ee5125708359f2ae06818eb43bcd5"
           }
         ]
       }
@@ -712,20 +719,20 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "2.5.1",
+      "version": "2.5.2",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 32370
       },
       "package": {
-        "hash": "b2b646903c9bf82591468ad4aaf96cb5e1a6cc1602f19bcaeae315fef000d628",
-        "size": 638459,
+        "hash": "afac00fe93c7f813743c6f6dc1df124cb050f439840c33c5be7247621ba9c3f5",
+        "size": 639054,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/redwindows-b2b646903c9bf825.tar.zst.001",
-            "size": 94155,
-            "blake3": "b8d2b0ab4f80a731de3bbe074ca353ad5eade0e64d7e53ba930b68515cd36365"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/redwindows-afac00fe93c7f813.tar.zst.001",
+            "size": 94252,
+            "blake3": "2b9bf29abc3738f2281d95eafe1bc21e1c6dec164e2eff7535d0d21681ed0c30"
           }
         ]
       }
@@ -762,20 +769,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "2.3",
+      "version": "3.0",
       "author": "DJ_Kovrik",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 4454
       },
       "package": {
-        "hash": "9a3a2e76b0c82851f51ff04014f0c24534da328d771877c3a8176a3c8b8e49ab",
-        "size": 170687,
+        "hash": "24f55e94f53a9c1a4d42fda81eda412357ee12f2f7fb197dd1137b8559043407",
+        "size": 180675,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.2/virtual-car-dealer-9a3a2e76b0c82851.tar.zst.001",
-            "size": 67507,
-            "blake3": "abf7e2e18e23d942b4229fb9d5add5de4da954c5b40befaa95adbb5a5a31c897"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/virtual-car-dealer-24f55e94f53a9c1a.tar.zst.001",
+            "size": 76708,
+            "blake3": "62c7c23a2d993204d9bacf30897be54c580d4501ab44398e3dd2689f5cdf5d20"
           }
         ]
       }
@@ -1089,20 +1096,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "0.19",
+      "version": "0.19.1",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 32312
       },
       "package": {
-        "hash": "82a6093cef93d59263ba75cde27274c3416cd05c9b8b5a6a566bb349964e041e",
-        "size": 7487256,
+        "hash": "93421de5a435dcaff09c46b942f4f4b2d68065291cb9dd5c7c65fcb41cf89d5a",
+        "size": 7487398,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/redfunctions-82a6093cef93d592.tar.zst.001",
-            "size": 5712598,
-            "blake3": "939a7f624adee7cee469a1cd5297536d270902eff691ea140eeaf859d61e36ac"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/redfunctions-93421de5a435dcaf.tar.zst.001",
+            "size": 5713048,
+            "blake3": "9bf9b6d08a20daa0d8363b08b327dfdf2f11a50091386c01c8ea1e6a9f41dc62"
           }
         ]
       }
@@ -1214,20 +1221,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "4.9.17",
+      "version": "5.0.2",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 28390
       },
       "package": {
-        "hash": "6ffb23cf4f8c0a7ea9845df16d1c3f3ca3ff11675478dcb9a79cfc99edc6e7ec",
-        "size": 11254692,
+        "hash": "4cbac8d8c7db3c80e42ed679a35684876738cc49dcc42d2f0d6ad823925ddae0",
+        "size": 11767406,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/digitalvixen-core-6ffb23cf4f8c0a7e.tar.zst.001",
-            "size": 450472,
-            "blake3": "92ecf9f61dca43728c148956c67ddcb64518718c7737e02f70d47f4d5717397f"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/digitalvixen-core-4cbac8d8c7db3c80.tar.zst.001",
+            "size": 470551,
+            "blake3": "6133eea083b3027203bf97d0cf8eaadcef77a3b4cdded897dfff396fa7bb220e"
           }
         ]
       }
@@ -1444,20 +1451,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "0.37",
+      "version": "0.38",
       "author": "DBK",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 20588
       },
       "package": {
-        "hash": "30971d355591d7d0d25cc974615742f7b766d880f4e905914626ea3cb56d0a7a",
-        "size": 2065194,
+        "hash": "255ffa163b36e6aa09050b44e33884a9b3f0c6a6c9f8e85581b88580af39611d",
+        "size": 2077343,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/immersive-night-city-fixes-30971d355591d7d0.tar.zst.001",
-            "size": 351846,
-            "blake3": "262a0cc04267eedc63d2bcb5c4ec4bd976366025fd2f096bed55569eecae762e"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/immersive-night-city-fixes-255ffa163b36e6aa.tar.zst.001",
+            "size": 354585,
+            "blake3": "a85919daa84b044ccffb70c95ac8619fea54982b3bf617365b8b9b742c1d4fa6"
           }
         ]
       }
@@ -1469,20 +1476,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "10.2.0.4",
+      "version": "10.2.0.6",
       "author": "SammiLucia",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 10490
       },
       "package": {
-        "hash": "f1285ed92a1a505e1558d273f0e32307b23390dd28021d43ea37532bf7cbae9d",
-        "size": 35833364,
+        "hash": "df86b72a705cec30115aa6fc94803bb82607797c1cccd4b37488fe119b1fcae9",
+        "size": 36916115,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/ultra-plus-physically-accurate-path-tracing-f1285ed92a1a505e.tar.zst.001",
-            "size": 16827738,
-            "blake3": "234d90bc1111752816eeade4243672d759d021ae0adc4f1fa74ecd44779666e6"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/ultra-plus-physically-accurate-path-tracing-df86b72a705cec30.tar.zst.001",
+            "size": 17576717,
+            "blake3": "a7111eb318ce2ba3608e2d11cb13ecfe6a1a1f2782446c08d6d14abf63a53d25"
           }
         ]
       }
@@ -2412,20 +2419,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "1.21.3",
+      "version": "1.22.1",
       "author": "anygoodname",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 29152
       },
       "package": {
-        "hash": "a4d1e9b3f941ed5c52a71f09ce79fec511a9196389220dd16854eb09b3064e6d",
-        "size": 2848181,
+        "hash": "6d5187d75ce68b90a6d73cc106f449718525e9a2c3baf62cf5f27c7457f25468",
+        "size": 2901058,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/immersion-patch-cyberpunk-story-quest-fixes-a4d1e9b3f941ed5c.tar.zst.001",
-            "size": 2772991,
-            "blake3": "b14218d0d30e757268b2e7844d97c52bc23bf46949dce1e0c846a6b90fe3c86a"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/immersion-patch-cyberpunk-story-quest-fixes-6d5187d75ce68b90.tar.zst.001",
+            "size": 2826253,
+            "blake3": "280a9a6cd2adcc9388da4de9f3938a1de1e286747c88d2e225121b814807bb42"
           }
         ]
       }
@@ -4334,7 +4341,7 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "1.2",
+      "version": "1.3.1",
       "author": "Akiway",
       "title": "Better Phone UI - Messages and Contacts Overhaul - Photo Gallery",
       "nexus": {
@@ -4342,13 +4349,13 @@
         "modId": 37496
       },
       "package": {
-        "hash": "2206447b8d973bd3af84826b1278c75c2cbdf7c93eca6b8aa653a002305a3420",
-        "size": 490444,
+        "hash": "2f23315ed4cd7f9bf779f952523002f2f987063d7a6d28aae61b795d9d24a276",
+        "size": 518515,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/better-phone-ui-messages-and-contacts-overhaul-photo-gallery-better-phone-ui-2206447b8d973bd3.tar.zst.001",
-            "size": 97865,
-            "blake3": "9abbed17a28be6dfde6b2a7a5342041dd17f64297b49c0a08523a9b82dcb6043"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/better-phone-ui-messages-and-contacts-overhaul-photo-gallery-better-phone-ui-2f23315ed4cd7f9b.tar.zst.001",
+            "size": 104254,
+            "blake3": "d7502de5535902c9e2eac3ef8de2d5fbba43f5792a1444e259b13366190a523c"
           }
         ]
       }
@@ -4386,20 +4393,20 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "1.7",
+      "version": "1.18.1",
       "author": "Hvizeu",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 39232
       },
       "package": {
-        "hash": "ddec12f8cfb93cd4c8526d8e07d1e379e5cbbb6b475fbfcc3654c58fe1675789",
-        "size": 2572712,
+        "hash": "6ed4a53646b852d527e8fea9e40cda899b2ed3185e8e4079ec773d0adcaeb6f7",
+        "size": 3495180,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/extended-character-creation-ddec12f8cfb93cd4.tar.zst.001",
-            "size": 671824,
-            "blake3": "250ac104da38f28b6e58cde83ea395d827acb3887a877d5c945123cefd226e08"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/extended-character-creation-6ed4a53646b852d5.tar.zst.001",
+            "size": 856128,
+            "blake3": "07cb4cf20abef68100c93fd554d5719976dba22c9b253e97e303354346472653"
           }
         ]
       }
@@ -4666,20 +4673,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "1.5",
+      "version": "1.5.1",
       "author": "svarmod",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 19632
       },
       "package": {
-        "hash": "1b79198f54b0658f83d47c9c357efe6f7659986ace54582c5dcad1b651cb8d82",
-        "size": 1354763,
+        "hash": "560730eba9a0472e2635b8517c22499ae8b7181b8e450db3184ef352692d9b7d",
+        "size": 1356882,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/inventory-adjustments-hub-1b79198f54b0658f.tar.zst.001",
-            "size": 855058,
-            "blake3": "994ddf794b263c4d97bf11774bc29fba56e7b1a68694e525b9e11337ec210b9b"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/inventory-adjustments-hub-560730eba9a0472e.tar.zst.001",
+            "size": 855322,
+            "blake3": "e0e1d886c7ce2b8a4047f2a560a573ab120ce3f1a31ee47e95256aeb87942d88"
           }
         ]
       }
@@ -4741,20 +4748,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "0.2.2",
+      "version": "0.2.4",
       "author": "Jack Humbert",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 4583
       },
       "package": {
-        "hash": "b2e5449fb223c991d923a9128a1027fd3cef5580b5d0b0d581c6937e0287c8bb",
-        "size": 2074345,
+        "hash": "0bd8a489efaaf2c2c2d85b12efb1013309dcbc775ed3c62654e8d9c98d41e8e2",
+        "size": 2203406,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/in-world-navigation-b2e5449fb223c991.tar.zst.001",
-            "size": 655890,
-            "blake3": "f80d00f5f0b60683282d87f4115ec7451e894108e85bdbfa5557c70c07da7159"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/in-world-navigation-0bd8a489efaaf2c2.tar.zst.001",
+            "size": 704510,
+            "blake3": "23410b36ec5bd9a236121bfd367a13a129c6bbb5420b1a86a524d51d4fa73658"
           }
         ]
       }
@@ -4766,20 +4773,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "2.1.1",
+      "version": "2.2",
       "author": "DJ_Kovrik",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 4941
       },
       "package": {
-        "hash": "5efe8eed54a61796859caed2bc9a16abf5e1541c5d2b8a913fabb30b12bb7cd0",
-        "size": 5218,
+        "hash": "1411d1774dc49e12f327ccfe0a5b3ddd967b26f3deebe4a12674e638559f0df9",
+        "size": 5463,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/real-vendor-names-5efe8eed54a61796.tar.zst.001",
-            "size": 2903,
-            "blake3": "367f8fcd40e84b3a02e86d19b3c9d1075c40699a5b809adf2740f04ab443ef7a"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/real-vendor-names-1411d1774dc49e12.tar.zst.001",
+            "size": 2945,
+            "blake3": "cf463f87a1d47caa906f4469f2fbd89e96850127bc6d84d74c911d9a851e5565"
           }
         ]
       }
@@ -6228,7 +6235,7 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "2.01",
+      "version": "2.05",
       "author": "lucas2003donha",
       "title": "Quickhack Gore",
       "nexus": {
@@ -6236,13 +6243,13 @@
         "modId": 39032
       },
       "package": {
-        "hash": "9c4b6d49281ac46a72357869868dfafe720346fa871eb4772f8eca6d23341b20",
-        "size": 38472,
+        "hash": "2c1534d7cf3ceb5a05270f65257b22c400732ce141058b676826fc8190c8433d",
+        "size": 38756,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/quickhack-gore-quickhackgore-9c4b6d49281ac46a.tar.zst.001",
-            "size": 6658,
-            "blake3": "6a10b0086fcbe29abed4bdbcbeff39d4658962e0515c51aa59d77e28344f3f23"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/quickhack-gore-quickhackgore-2c1534d7cf3ceb5a.tar.zst.001",
+            "size": 6838,
+            "blake3": "3594d74ba4460f3689f57b487b823a5f5e4efc8bec043ebb4ef4e768f752c9ce"
           }
         ]
       }
@@ -6456,20 +6463,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "5.0.1",
+      "version": "5.0.2",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 29105
       },
       "package": {
-        "hash": "30aeb51ecea9bc3efea6e52639b9565ec250e660e04a4bc24f0c51732696dfa0",
-        "size": 409585,
+        "hash": "19caffa1d911bdf84d00fde10992abdff9391d0ff7dcb88aadf8fcaa4de4148f",
+        "size": 412322,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/shattered-chrome-30aeb51ecea9bc3e.tar.zst.001",
-            "size": 75287,
-            "blake3": "d72073b3722698eb14a4cac6581c4a77d1accea4d7ea3b5acf4cf05ded32469c"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/shattered-chrome-19caffa1d911bdf8.tar.zst.001",
+            "size": 75589,
+            "blake3": "4d3305412ea2bf7573459e0a448ecf9c6ccd701d1bf104bcc73a1a437f4925eb"
           }
         ]
       }
@@ -6607,20 +6614,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "3.16",
+      "version": "4.0",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 29101
       },
       "package": {
-        "hash": "5ff022ce743486cb0012d5f5d753ed833924149246de7c178d6b971c9c5ee38c",
-        "size": 165213,
+        "hash": "e2572830dd08a6d7141d8a6efc057684e273bde3b5864c5ecd2eb5277c149663",
+        "size": 184713,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/chrome-plating-5ff022ce743486cb.tar.zst.001",
-            "size": 39679,
-            "blake3": "5fb82dba822589a9a0ee8444b2587430361636d0180dfa3d5695586924bdde2f"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/chrome-plating-e2572830dd08a6d7.tar.zst.001",
+            "size": 43712,
+            "blake3": "8a66c0d28440e61315684ab7f7ecefba7e52cffa323c818597ffc3f2f25843a2"
           }
         ]
       }
@@ -7080,20 +7087,20 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "5.1.3",
+      "version": "5.3",
       "author": "DigitalVixen",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 29125
       },
       "package": {
-        "hash": "11ab13f67fc31267b3dce7fbc0b4357f26f39cded71a5223ee34fd1efb5206f2",
-        "size": 1156867,
+        "hash": "8071fae8fdc8229b4d948be5a775a1f93f03eae1344c2d2c968bafd9063f31de",
+        "size": 1270172,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/combat-evolved-11ab13f67fc31267.tar.zst.001",
-            "size": 158826,
-            "blake3": "148cf28bd5359952aa5688c7e0673a422fb8a6509d7d262b8d9a7aeeeafc3425"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/combat-evolved-8071fae8fdc8229b.tar.zst.001",
+            "size": 181542,
+            "blake3": "236ff6c699756bd602f744b60852a2883fb0c212c613ae4c0a1dc6164f3b3b45"
           }
         ]
       }
@@ -7508,7 +7515,7 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "1.8",
+      "version": "2.0",
       "author": "ta1ant69",
       "title": "True Cyberpsychosis (2.5)",
       "nexus": {
@@ -7516,13 +7523,13 @@
         "modId": 38464
       },
       "package": {
-        "hash": "9d4d01e2705ffc21bf312f6334f4cba7c9d4a89ba0cb1d2a18dcda294d84a232",
-        "size": 13495907,
+        "hash": "51ed9888d33ba9d724da564671eea7d840164fa8d15062462128d07af0c163f6",
+        "size": 15645794,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/true-cyberpsychosis-2-5-true-cyberpsychosis-1-7-4-patch-2-5-9d4d01e2705ffc21.tar.zst.001",
-            "size": 10760137,
-            "blake3": "f60991f304f6aa4fde90321227fd398d0e73c03310ab822be69b40f6059c4910"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/true-cyberpsychosis-2-5-true-cyberpsychosis-1-7-4-patch-2-5-51ed9888d33ba9d7.tar.zst.001",
+            "size": 11285374,
+            "blake3": "2b5f8b475ed3704edd778db1049a53686e2c9b48298c7ea11d09075f8c851832"
           }
         ]
       }
@@ -7709,20 +7716,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "3.2.3",
+      "version": "3.2.5",
       "author": "juiiicy00",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 29224
       },
       "package": {
-        "hash": "a03918bc54202d430c263220f523e7d08bafd4aeef7c38aaf0f1be1dc753fad3",
-        "size": 2653823,
+        "hash": "12c4a5c63bc40c9244435f5ce1830e3f9c4cfc0db000761c756699945076c1cc",
+        "size": 2673203,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/trauma-team-international-premium-coverage-a03918bc54202d43.tar.zst.001",
-            "size": 1544361,
-            "blake3": "57ae19e4ab35297445b91d81144a09cd3f20ed6e3bcb577b0db729ebf7e7b601"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/trauma-team-international-premium-coverage-12c4a5c63bc40c92.tar.zst.001",
+            "size": 1546450,
+            "blake3": "7cf6efd0e7efb3c0d74d04b416455acecf8b40eea85e95bbfb65a090132f6a28"
           }
         ]
       }
@@ -8353,20 +8360,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "2.0",
+      "version": "2.0.3",
       "author": "skyrayfox",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 24377
       },
       "package": {
-        "hash": "4bffed85b193e66d467b21fc977e7d95381f848356c477abcf970c736ac13863",
-        "size": 23018966,
+        "hash": "6288ab8e5a3f17180f9eccfe500b0d9afb91ead1df046f52358991843a367a8f",
+        "size": 23023085,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/immersive-v-dialogue-expanded-4bffed85b193e66d.tar.zst.001",
-            "size": 17953636,
-            "blake3": "eb32b41491c5252017eae343a837e934b8b82fead40a48cc30c71d3e3467d008"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/immersive-v-dialogue-expanded-6288ab8e5a3f1718.tar.zst.001",
+            "size": 17951322,
+            "blake3": "c65aedcfc80241ef27c8e1e079d8fd53f645150dd014c53f40205236e23b7d76"
           }
         ]
       }
@@ -8484,20 +8491,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "1.2",
+      "version": "1.3",
       "author": "cradilyex",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 32862
       },
       "package": {
-        "hash": "77dd3f7245238654e4f440b89fef60d6a7b51c6b47e074130d9105ff88672845",
-        "size": 30333,
+        "hash": "46dc2ad0bf5db60590857429589de4d91030eb4df704d84aac61dc661ffb6a01",
+        "size": 56040,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.0.1/spawned-npc-post-combat-fix-77dd3f7245238654.tar.zst.001",
-            "size": 8256,
-            "blake3": "d772008d304d0348c87da057167c775f6f044380ddecd61b941986fb991814b2"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/spawned-npc-post-combat-fix-46dc2ad0bf5db605.tar.zst.001",
+            "size": 12443,
+            "blake3": "5fdde751a0077c644fd289b86473ac4d9e78d367a299f786a052f0d67ef1b600"
           }
         ]
       }
@@ -8792,7 +8799,7 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "2.26.9",
+      "version": "2.27.11",
       "author": "imbamakaber",
       "title": "Authentic Shift (Gear Shifting Fix - Realistic Gearbox RPM and Sound - Car Tuning)",
       "nexus": {
@@ -8800,13 +8807,13 @@
         "modId": 6823
       },
       "package": {
-        "hash": "8639d8eac02968d0fb8d5bd7bc912255b8df9204708e1d9d8ce9098b335d67a2",
-        "size": 944488,
+        "hash": "0af8bb4a490d61856b56dcbbff2564cafca663438a6362d1d2b5305612a13543",
+        "size": 2075771,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/authentic-shift-qol-gear-ratios-shifts-audio-sound-asmr-and-optional-tuning-system-8639d8eac02968d0.tar.zst.001",
-            "size": 346682,
-            "blake3": "ba3b1cd454e6bd21c277223d09ae37e501f50011477e10819e5e64fb441684f8"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/authentic-shift-qol-gear-ratios-shifts-audio-sound-asmr-and-optional-tuning-system-0af8bb4a490d6185.tar.zst.001",
+            "size": 761837,
+            "blake3": "44fc77c2885e0ddb0cb7c22d079fccb0aec049a38471c56bdd75617f675432e7"
           }
         ]
       }
@@ -8848,20 +8855,20 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "3.05",
+      "version": "3.06",
       "author": "cradilyex",
       "nexus": {
         "game": "cyberpunk2077",
         "modId": 25552
       },
       "package": {
-        "hash": "f0e9cfd2edc9a424c16d9e7aca32b540d224c0e26e8cefe15c21bef5540f45ce",
-        "size": 3208208,
+        "hash": "d1a2d96a207e5769671d6840027aa72407bc7d3336fdd69988a4a15349edb93b",
+        "size": 3219127,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.0/night-city-traffic-overhaul-f0e9cfd2edc9a424.tar.zst.001",
-            "size": 2231570,
-            "blake3": "a8f537155ecc163f641029c1015293d3e941f6b3c67dcfa4abc3e6ac8fe5994a"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/night-city-traffic-overhaul-d1a2d96a207e5769.tar.zst.001",
+            "size": 2232922,
+            "blake3": "81572ca0cfe97b1ba5825cceaa0e05b1a99fd0cc2481004cb22a68dd0765db25"
           }
         ]
       }
@@ -8924,7 +8931,7 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "1.2",
+      "version": "1.3",
       "author": "keenfruit",
       "title": "NPCs use Turn Signals - (Traffic Immersion Patch)",
       "nexus": {
@@ -8932,13 +8939,13 @@
         "modId": 38948
       },
       "package": {
-        "hash": "7c339a502a4166c52359d856573f62ad7aee386f02101cedd9e51032aea56ac3",
-        "size": 526137,
+        "hash": "cd251ed6229e20c862d68d76b3531fb3a37a9179d0b2bd5b58ed5f46c7442b87",
+        "size": 527037,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/npcs-use-turn-signals-traffic-immersion-patch-npc-turn-signals-7c339a502a4166c5.tar.zst.001",
-            "size": 223052,
-            "blake3": "c52a9eccc08e8a1ec041ccf41d6b17708369e340d0d9a50299c4c6f7f9c0b29e"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/npcs-use-turn-signals-traffic-immersion-patch-npc-turn-signals-cd251ed6229e20c8.tar.zst.001",
+            "size": 223237,
+            "blake3": "d52d33324a21a43809582fc61865dbdbc0d720bb5d2a7ff5c99f73341d2e1e82"
           }
         ]
       }
@@ -9969,15 +9976,15 @@
       "enabled": true,
       "optional": true,
       "coop": false,
-      "version": "0.2.4",
+      "version": "0.2.5",
       "package": {
-        "hash": "124f00f8022ff657e4f074bb2e32e89f3e3f5ea0f8fbcfdaf550a530d0ad6dce",
-        "size": 1170198,
+        "hash": "0e1c3743157f6391548da02a4bb1b978f4a5259823a89588ccc639e8568c7552",
+        "size": 1282011,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/lyno-ru-digitalvixen-core-124f00f8022ff657.tar.zst.001",
-            "size": 194001,
-            "blake3": "db86f9185bf067be797a4736ccec58c76f25cba7f2f01d76e3293c945d194d94"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/lyno-ru-digitalvixen-core-0e1c3743157f6391.tar.zst.001",
+            "size": 214127,
+            "blake3": "789206709f75f7576a80d097163466b4cbc39a5ef23bc3da757a68830c1b71f7"
           }
         ]
       }
@@ -10358,15 +10365,15 @@
       "enabled": true,
       "optional": true,
       "coop": true,
-      "version": "0.3",
+      "version": "0.3.1",
       "package": {
-        "hash": "a40c29e67c5e483f6790c89fd26ecde7d27ba76a6db57aa5d28d64bec953d846",
-        "size": 69551,
+        "hash": "c943651dd24333d179736328b384d3c97d63d12f5227d8082794b437b0771c40",
+        "size": 70828,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.0.7/lyno-combat-tactics-a40c29e67c5e483f.tar.zst.001",
-            "size": 18715,
-            "blake3": "36fe7d66badf8dbc2337620d8546e9c1b7bed58ff33ea63cdea8ab2385f98e61"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/lyno-combat-tactics-c943651dd24333d1.tar.zst.001",
+            "size": 19312,
+            "blake3": "1d30b7be810323970bbb5af41b0ab5ee5e42d3c70a9073a72eebc70053524cc9"
           }
         ]
       }
@@ -10379,13 +10386,13 @@
       "optional": true,
       "coop": true,
       "package": {
-        "hash": "6090cb82e10580d0dc12696d58d77a29c76e70674b60799ef0a285670d3b686a",
-        "size": 20409326,
+        "hash": "ee7bdcb0f3b34895b1df1e6e2954eeb7d7493674e88855b367a6413786d616ca",
+        "size": 20584214,
         "parts": [
           {
-            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.1/lyno-settings-6090cb82e10580d0.tar.zst.001",
-            "size": 9141535,
-            "blake3": "f13182edb55bc9cfeb876ff2d8f0ff5f823eb66d84135d47742637b3d2e7246b"
+            "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/build-1.4.2/lyno-settings-ee7bdcb0f3b34895.tar.zst.001",
+            "size": 9148749,
+            "blake3": "30568e4c2737e10eec77ddcbc8392e23fac52da6f84dd91ec0507dd74fdb6358"
           }
         ]
       }
