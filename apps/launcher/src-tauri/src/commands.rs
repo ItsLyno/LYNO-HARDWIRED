@@ -20,7 +20,7 @@ use lyno_core::report;
 use lyno_core::state::State;
 use lyno_core::verify;
 use serde::{Deserialize, Serialize};
-use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use sysinfo::{Disks, ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::{AppHandle, Emitter, Manager, State as TauriState};
 use tauri_plugin_updater::UpdaterExt;
 
@@ -1478,18 +1478,61 @@ pub fn instance_add(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResult<
     use_instance(&state, InstanceEntry { name, dir, build: false })
 }
 
-/// Selects the build's instance, adding it at its default place; installing it is `start_update`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DefaultPaths {
+    build_dir: PathBuf,
+    mo2_dir: PathBuf,
+}
+
 #[tauri::command]
-pub fn instance_add_build(app: AppHandle) -> CmdResult<()> {
+pub fn default_paths(app: AppHandle) -> CmdResult<DefaultPaths> {
+    let data_dir = app.path().app_local_data_dir().map_err(err)?;
+    Ok(DefaultPaths {
+        build_dir: settings::build_dir(&data_dir),
+        mo2_dir: settings::mo2_dir(&data_dir),
+    })
+}
+
+/// Free bytes on the volume that holds `path` (or its nearest existing parent).
+#[tauri::command]
+pub fn disk_free(path: PathBuf) -> Option<u64> {
+    let mut probe = path.as_path();
+    while !probe.exists() {
+        probe = probe.parent()?;
+    }
+    let resolved = std::fs::canonicalize(probe).unwrap_or_else(|_| probe.to_path_buf());
+    let disks = Disks::new_with_refreshed_list();
+    disks
+        .iter()
+        .filter(|d| resolved.starts_with(d.mount_point()))
+        .max_by_key(|d| d.mount_point().as_os_str().len())
+        .map(|d| d.available_space())
+}
+
+/// Selects the build's instance, creating it at `dir` (or the default place); installing it is `start_update`.
+#[tauri::command]
+pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     let state = app.state::<AppState>();
+    let data_dir = app.path().app_local_data_dir().map_err(err)?;
+    let custom = dir.is_some();
+    let target = settings::resolve_install_dir(dir, settings::build_dir(&data_dir))?;
     let known = state.settings.lock().unwrap().instances.iter().find(|i| i.build).cloned();
     let entry = match known {
-        Some(e) => e,
-        None => InstanceEntry {
-            name: settings::BUILD_NAME.into(),
-            dir: settings::build_dir(&app.path().app_local_data_dir().map_err(err)?),
-            build: true,
-        },
+        Some(e) if !custom || e.dir == target => e,
+        Some(e) if !Instance::new(&e.dir).is_installed() => {
+            // Not installed yet: allow changing the build folder before the first download.
+            let mut s = state.settings.lock().unwrap();
+            s.instances.retain(|i| !i.build);
+            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, build: true }
+        }
+        Some(e) => {
+            return Err(format!(
+                "Сборка уже установлена в {}. Выберите эту папку или удалите прежнюю установку.",
+                e.dir.display()
+            ));
+        }
+        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, build: true },
     };
     use_instance(&state, entry)
 }
@@ -1520,12 +1563,13 @@ fn use_instance(state: &AppState, entry: InstanceEntry) -> CmdResult<()> {
 /// Downloads the latest official MO2 into a new portable instance for Cyberpunk
 /// and switches to it. Progress and outcome arrive as an update's do.
 #[tauri::command]
-pub fn start_mo2_setup(app: AppHandle) -> CmdResult<()> {
+pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
-    let dir = data_dir.join("mo2");
+    let default_dir = settings::mo2_dir(&data_dir);
+    let dir = settings::resolve_install_dir(dir, default_dir.clone())?;
     if state.settings.lock().unwrap().instances.iter().any(|i| i.dir == dir) {
-        return Err("Mod Organizer 2 уже установлен лаунчером: выберите его в настройках".into());
+        return Err("В этой папке уже подключён Mod Organizer 2: выберите его в настройках".into());
     }
     if crate::nexus::busy(&state) {
         return Err("Дождитесь окончания проверки или выпуска".into());
@@ -1539,13 +1583,18 @@ pub fn start_mo2_setup(app: AppHandle) -> CmdResult<()> {
         *slot = Some(cancel.clone());
     }
     let game_dir = state.settings.lock().unwrap().game_dir.clone().filter(|d| game::is_game_dir(d));
+    let name = if dir == default_dir {
+        "Mod Organizer 2".into()
+    } else {
+        dir.file_name().map_or_else(|| "Mod Organizer 2".into(), |n| n.to_string_lossy().into_owned())
+    };
 
     std::thread::spawn(move || {
         let result = setup_mo2(&app, &data_dir, &dir, game_dir.as_deref(), &cancel);
         let state = app.state::<AppState>();
         *state.update.lock().unwrap() = None;
         let finished = match result {
-            Ok(()) => match use_instance(&state, InstanceEntry { name: "Mod Organizer 2".into(), dir, build: false }) {
+            Ok(()) => match use_instance(&state, InstanceEntry { name, dir, build: false }) {
                 Ok(()) => Finished { ok: true, error: None },
                 Err(e) => Finished { ok: false, error: Some(e) },
             },

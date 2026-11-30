@@ -178,6 +178,8 @@ pub fn run() {
             commands::overwrite_logs,
             commands::read_overwrite_log,
             nexus::reinstall_mod,
+            commands::default_paths,
+            commands::disk_free,
             commands::instance_select,
             commands::instance_add,
             commands::instance_add_build,

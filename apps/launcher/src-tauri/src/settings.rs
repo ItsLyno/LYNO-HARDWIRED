@@ -60,6 +60,27 @@ pub fn build_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("instance")
 }
 
+/// Where an official portable MO2 is installed by default.
+pub fn mo2_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("mo2")
+}
+
+/// Normalizes an optional user-picked install folder, falling back to the default when empty.
+pub fn resolve_install_dir(custom: Option<PathBuf>, fallback: PathBuf) -> Result<PathBuf, String> {
+    let Some(dir) = custom else {
+        return Ok(fallback);
+    };
+    let trimmed = dir.to_string_lossy().trim().to_owned();
+    if trimmed.is_empty() {
+        return Ok(fallback);
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.is_absolute() {
+        return Err("Укажите полный путь к папке установки".into());
+    }
+    Ok(path)
+}
+
 fn default_repo() -> String {
     DEFAULT_REPO.into()
 }
@@ -163,5 +184,15 @@ mod tests {
         s.author_mode = false;
         s.beta = false;
         assert_eq!(s.channel_urls(), [DEFAULT_MANIFEST_URL]);
+    }
+
+    #[test]
+    fn resolve_install_dir_handles_default_absolute_and_relative() {
+        let fallback = PathBuf::from("/fallback/instance");
+        assert_eq!(resolve_install_dir(None, fallback.clone()).unwrap(), fallback);
+        assert_eq!(resolve_install_dir(Some(PathBuf::from("   ")), fallback.clone()).unwrap(), fallback);
+        let abs = std::env::temp_dir().join("lyno-custom");
+        assert_eq!(resolve_install_dir(Some(abs.clone()), fallback.clone()).unwrap(), abs);
+        assert!(resolve_install_dir(Some(PathBuf::from("relative/path")), fallback).is_err());
     }
 }
