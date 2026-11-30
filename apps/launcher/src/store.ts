@@ -97,7 +97,11 @@ interface AppStore {
   saveSettings: (s: Settings) => Promise<boolean>;
   startUpdate: () => Promise<void>;
   /** Official MO2 into a new instance; progress shows as an update's. */
-  startMo2Setup: () => Promise<void>;
+  startMo2Setup: (dir?: string | null) => Promise<void>;
+  /** Full-screen onboarding wizard opened explicitly from Settings. */
+  onboardingOpen: boolean;
+  openOnboarding: () => void;
+  closeOnboarding: () => void;
   setModEnabled: (id: string, enabled: boolean) => Promise<void>;
   verify: () => Promise<void>;
   startRepair: (ids: string[], base: boolean, resetSettings: boolean) => Promise<void>;
@@ -191,6 +195,9 @@ export const useApp = create<AppStore>((set, get) => ({
   installAsks: [],
   runReport: null,
   launchedAt: null,
+  onboardingOpen: false,
+  openOnboarding: () => set({ onboardingOpen: true }),
+  closeOnboarding: () => set({ onboardingOpen: false }),
   dismissRunReport: (forget) => {
     const report = get().runReport;
     if (forget && report) saveSeenProblems([...seenProblems(), ...report.problems.map((p) => p.key)]);
@@ -247,10 +254,10 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ progress: null, error: String(e) });
     }
   },
-  startMo2Setup: async () => {
+  startMo2Setup: async (dir) => {
     set({ progress: noProgress });
     try {
-      await api.startMo2Setup();
+      await api.startMo2Setup(dir);
     } catch (e) {
       set({ progress: null, error: String(e) });
     }

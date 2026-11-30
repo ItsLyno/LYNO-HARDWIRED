@@ -621,6 +621,11 @@ export interface LauncherUpdate {
   notes: string | null;
 }
 
+export interface DefaultPaths {
+  buildDir: string;
+  mo2Dir: string;
+}
+
 export const api = isTauri()
   ? {
       getSettings: () => invoke<Settings>("get_settings"),
@@ -725,6 +730,12 @@ export const api = isTauri()
       allowBackground: (path: string) => invoke<void>("allow_background", { path }),
       pickBackground: async () =>
         (await tauriOpen({ filters: [{ name: "Изображения и GIF", extensions: ["gif", "png", "jpg", "jpeg", "webp"] }] })) ?? null,
+      pickFolder: async (defaultPath?: string): Promise<string | null> => {
+        const picked = await tauriOpen({ directory: true, defaultPath: defaultPath || undefined });
+        return typeof picked === "string" ? picked : null;
+      },
+      defaultPaths: () => invoke<DefaultPaths>("default_paths"),
+      diskFree: (path: string) => invoke<number | null>("disk_free", { path }),
       archiveTarget: (file: string) => invoke<ArchiveTarget>("archive_target", { file }),
       installRoots: (id: number) => invoke<ArchiveRoot[]>("install_roots", { id }),
       installSetRoot: (id: number, root: string) => invoke<void>("install_set_root", { id, root }),
@@ -754,10 +765,10 @@ export const api = isTauri()
       setCoop: (active: boolean) => invoke<void>("set_coop", { active }),
       /** The player's portable MO2 for Cyberpunk. */
       instanceAdd: (dir: string) => invoke<void>("instance_add", { dir }),
-      /** Switches to the build's instance; installing it is `startUpdate`. */
-      instanceAddBuild: () => invoke<void>("instance_add_build"),
-      /** Downloads the official MO2 into a new instance; reports like an update. */
-      startMo2Setup: () => invoke<void>("start_mo2_setup"),
+      /** Switches to the build's instance (at `dir` or the default path); installing it is `startUpdate`. */
+      instanceAddBuild: (dir?: string | null) => invoke<void>("instance_add_build", { dir: dir || null }),
+      /** Downloads the official MO2 into a new instance (at `dir` or the default path); reports like an update. */
+      startMo2Setup: (dir?: string | null) => invoke<void>("start_mo2_setup", { dir: dir || null }),
       /** Archives dropped on the window from Explorer, with the drop point in CSS pixels. */
       onFileDrop: (handlers: FileDropHandlers): Promise<UnlistenFn> =>
         getCurrentWebview().onDragDropEvent((e) => {

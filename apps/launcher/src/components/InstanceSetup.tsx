@@ -1,5 +1,5 @@
-import { Download, FolderInput, Layers } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Download, FolderInput, FolderOpen, Layers } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { useApp } from "../store";
 import { Button } from "./Button";
@@ -8,7 +8,21 @@ import { Button } from "./Button";
 export function InstanceSetup({ build = true }: { build?: boolean }) {
   const { switchInstance, startMo2Setup, progress } = useApp();
   const [dir, setDir] = useState("");
+  const [mo2Dir, setMo2Dir] = useState("");
+  const [buildDir, setBuildDir] = useState("");
   const busy = !!progress;
+
+  useEffect(() => {
+    void api.defaultPaths().then((p) => {
+      setMo2Dir((prev) => prev || p.mo2Dir);
+      setBuildDir((prev) => prev || p.buildDir);
+    }).catch(() => {});
+  }, []);
+
+  const pick = async (current: string, set: (v: string) => void) => {
+    const picked = await api.pickFolder(current || undefined);
+    if (picked) set(picked);
+  };
 
   return (
     <div className="divide-y divide-line/60">
@@ -17,9 +31,22 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
         title="Скачать Mod Organizer 2"
         hint="Последняя официальная версия с GitHub, портативная и сразу настроенная на Cyberpunk 2077. Моды ставятся с Nexus или из архивов."
       >
-        <Button variant="primary" disabled={busy} onClick={startMo2Setup}>
-          Скачать
-        </Button>
+        <div className="flex gap-2">
+          <input
+            value={mo2Dir}
+            spellCheck={false}
+            placeholder="Папка установки MO2 (по умолчанию)"
+            onChange={(e) => setMo2Dir(e.target.value)}
+            className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+          />
+          <Button disabled={busy} onClick={() => void pick(mo2Dir, setMo2Dir)}>
+            <FolderOpen size={15} />
+            Обзор…
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={() => void startMo2Setup(mo2Dir.trim() || null)}>
+            Скачать
+          </Button>
+        </div>
       </Option>
       <Option
         icon={<FolderInput size={17} />}
@@ -34,6 +61,10 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
             onChange={(e) => setDir(e.target.value)}
             className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
           />
+          <Button disabled={busy} onClick={() => void pick(dir, setDir)}>
+            <FolderOpen size={15} />
+            Обзор…
+          </Button>
           <Button disabled={busy || !dir.trim()} onClick={async () => (await switchInstance(() => api.instanceAdd(dir.trim()))) && setDir("")}>
             Подключить
           </Button>
@@ -45,9 +76,22 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
           title="Сборка LYNO//HARDWIRED"
           hint="Готовая сборка модов со своим MO2 в отдельной папке. Ваш Mod Organizer 2 она не трогает."
         >
-          <Button disabled={busy} onClick={() => switchInstance(api.instanceAddBuild)}>
-            Выбрать сборку
-          </Button>
+          <div className="flex gap-2">
+            <input
+              value={buildDir}
+              spellCheck={false}
+              placeholder="Папка установки сборки (по умолчанию)"
+              onChange={(e) => setBuildDir(e.target.value)}
+              className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+            />
+            <Button disabled={busy} onClick={() => void pick(buildDir, setBuildDir)}>
+              <FolderOpen size={15} />
+              Обзор…
+            </Button>
+            <Button disabled={busy} onClick={() => void switchInstance(() => api.instanceAddBuild(buildDir.trim() || null))}>
+              Выбрать сборку
+            </Button>
+          </div>
         </Option>
       )}
     </div>

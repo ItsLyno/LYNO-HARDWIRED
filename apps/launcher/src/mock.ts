@@ -935,6 +935,12 @@ export const mock = {
   },
   allowBackground: async (_path: string) => {},
   pickBackground: async (): Promise<string | null> => null,
+  pickFolder: async (defaultPath?: string): Promise<string | null> => defaultPath ?? "D:\\Modding\\LYNO-HARDWIRED",
+  defaultPaths: async () => ({
+    buildDir: BUILD_DIR,
+    mo2Dir: "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\mo2",
+  }),
+  diskFree: async (path: string): Promise<number | null> => (path.trim() ? 186 * GB : null),
   pickArchives: async (): Promise<string[]> => ["C:\\Downloads\\Some Mod-123-1-0.zip"],
   archiveTarget: async (file: string): Promise<ArchiveTarget> => {
     const d = downloads.find((x) => x.fileName === file);
@@ -997,10 +1003,18 @@ export const mock = {
     status = { ...status, coopActive: active };
   },
   instanceAdd: async (dir: string) => useInstance({ name: dir.split("\\").pop() ?? dir, dir, build: false }),
-  instanceAddBuild: async () => useInstance({ name: "LYNO//HARDWIRED", dir: BUILD_DIR, build: true }),
-  startMo2Setup: async () => {
-    await delay(800);
-    useInstance({ name: "Mod Organizer 2", dir: "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\mo2", build: false });
+  instanceAddBuild: async (dir?: string | null) => useInstance({ name: "LYNO//HARDWIRED", dir: dir?.trim() || BUILD_DIR, build: true }),
+  startMo2Setup: async (dir?: string | null) => {
+    const target = dir?.trim() || "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\mo2";
+    const name = dir?.trim() ? (target.split(/[\\/]/).pop() ?? "Mod Organizer 2") : "Mod Organizer 2";
+    progress?.({ kind: "step", index: 1, total: 2, label: "Скачивание Mod Organizer 2" });
+    progress?.({ kind: "bytes", done: 18 * MB, total: 36 * MB });
+    await delay(400);
+    progress?.({ kind: "step", index: 2, total: 2, label: "Распаковка Mod Organizer 2" });
+    progress?.({ kind: "bytes", done: 36 * MB, total: 36 * MB });
+    await delay(400);
+    useInstance({ name, dir: target, build: false });
+    finished?.({ ok: true, error: null });
   },
   // No Explorer in a browser.
   onFileDrop: async (_h: FileDropHandlers) => () => {},

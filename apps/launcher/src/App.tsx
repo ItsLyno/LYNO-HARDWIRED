@@ -3,12 +3,11 @@ import { useEffect } from "react";
 import { api } from "./api";
 import { BackgroundLayer } from "./background";
 import { DragGhost } from "./components/DragGhost";
-import { InstanceSetup } from "./components/InstanceSetup";
-import { PageTitle } from "./components/PageTitle";
 import { FomodWizard } from "./components/FomodWizard";
 import { GameRunning } from "./components/GameRunning";
 import { Footer } from "./components/Footer";
 import { InstallDialog } from "./components/InstallDialog";
+import { Onboarding } from "./components/Onboarding";
 import { RootPicker } from "./components/RootPicker";
 import { Header } from "./components/Header";
 import { Mods } from "./pages/Mods";
@@ -32,10 +31,28 @@ const pages: Record<Page, () => React.JSX.Element | null> = {
 };
 
 export default function App() {
-  const { page, error, clearError, notice, fomodJob, setFomodJob, rootJob, setRootJob, status, build, progress, settings } = useApp();
-  // No MO2 yet: there is no mod list to show, only where to get one.
-  const setup = page === "mods" && primaryAction(status, build, !!progress, settings) === "setup";
-  const PageView = setup ? FirstRun : pages[page];
+  const {
+    page,
+    error,
+    clearError,
+    notice,
+    fomodJob,
+    setFomodJob,
+    rootJob,
+    setRootJob,
+    status,
+    build,
+    progress,
+    settings,
+    onboardingOpen,
+    closeOnboarding,
+    setPage,
+    startUpdate,
+  } = useApp();
+  // First start without any MO2 instance, or explicitly re-opened from Settings.
+  const firstRun = primaryAction(status, build, !!progress, settings) === "setup";
+  const showOnboarding = onboardingOpen || firstRun;
+  const PageView = pages[page];
 
   useEffect(() => {
     const {
@@ -100,6 +117,20 @@ export default function App() {
     };
   }, []);
 
+  if (showOnboarding) {
+    return (
+      <Onboarding
+        canClose={onboardingOpen && !firstRun}
+        onClose={closeOnboarding}
+        onFinish={(startBuildInstall) => {
+          closeOnboarding();
+          setPage("mods");
+          if (startBuildInstall) void startUpdate();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
       <BackgroundLayer />
@@ -128,17 +159,6 @@ export default function App() {
       <Footer />
       <GameRunning />
       <DragGhost />
-    </div>
-  );
-}
-
-function FirstRun() {
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <PageTitle sub="Cyberpunk 2077 · откуда взять Mod Organizer 2">Начало</PageTitle>
-      <div className="panel">
-        <InstanceSetup />
-      </div>
     </div>
   );
 }

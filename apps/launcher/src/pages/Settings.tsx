@@ -1,4 +1,4 @@
-import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Loader2, RotateCw, Search, Wrench, type LucideIcon } from "lucide-react";
+import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Loader2, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
@@ -11,7 +11,7 @@ import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, useApp } from "../store";
 
 export function Settings() {
-  const { settings, saveSettings, run, setPage } = useApp();
+  const { settings, saveSettings, run, setPage, openOnboarding } = useApp();
   const [draft, setDraft] = useState<SettingsT | null>(settings);
   const [saved, setSaved] = useState(false);
   const [detectNote, setDetectNote] = useState<string | null>(null);
@@ -91,6 +91,15 @@ export function Settings() {
         <Field label="Папка Cyberpunk 2077" hint="Папка, в которой лежит bin\x64\Cyberpunk2077.exe.">
           <div className="flex gap-2">
             <Input value={draft.gameDir ?? ""} onChange={(v) => update({ gameDir: v || null })} />
+            <Button
+              onClick={async () => {
+                const picked = await api.pickFolder(draft.gameDir ?? undefined);
+                if (picked) update({ gameDir: picked });
+              }}
+            >
+              <FolderOpen size={15} />
+              Обзор…
+            </Button>
             <Button onClick={detect}>
               <Search size={15} />
               Найти
@@ -205,6 +214,15 @@ export function Settings() {
               </span>
             )}
           </div>
+        </Field>
+        <Field
+          label="Мастер первоначальной настройки"
+          hint="Повторно откроет пошаговый онбординг: проверка игры, выбор режима работы, папки установки и подключение Nexus Mods."
+        >
+          <Button onClick={openOnboarding}>
+            <Sparkles size={15} />
+            Пройти мастер заново
+          </Button>
         </Field>
       </div>
       {!settings?.authorMode && <AuthorUnlock repo={settings?.authorRepo ?? ""} onEnabled={authorEnabled} />}
