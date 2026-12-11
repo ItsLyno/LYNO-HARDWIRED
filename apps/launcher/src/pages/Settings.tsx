@@ -9,7 +9,6 @@ import { Dialog, DialogClose } from "../components/Dialog";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, profiles, useApp, type SettingsTab } from "../store";
-import { Checkbox } from "../components/Checkbox";
 import { Slider } from "../components/Slider";
 
 export function Settings() {
@@ -262,23 +261,17 @@ function BackgroundSettings() {
     if (path) set({ source: "custom", path });
   };
   const choices: [Background["source"], string][] = [
+    ["waves", "Волны"],
     ["default", "Стандартный"],
     ["custom", "Свой файл"],
     ["none", "Без фона"],
   ];
-  const range = (label: string, key: "dim" | "blur", max: number, unit: string) => (
-    <div className="flex items-center gap-4 text-[13px]">
-      <span className="w-28 text-muted">{label}</span>
-      <Slider label={label} value={bg[key]} max={max} onChange={(v) => set({ [key]: v })} className="w-56" />
-      <span className="w-12 text-right font-mono text-xs text-muted tabular-nums">
-        {bg[key]}
-        {unit}
-      </span>
-    </div>
-  );
   return (
     <div className="panel divide-y divide-line/60">
-      <Field label="Картинка" hint="Анимированный GIF, PNG, JPG или WebP. Файл не копируется: если его удалить или переместить, фона не будет.">
+      <Field
+        label="Фон"
+        hint="Точечный дизеринг цветом акцента. Волны медленно движутся, картинка переводится в точки по яркости: GIF, PNG, JPG или WebP, у анимированного берётся первый кадр. Файл не копируется. Клик по пустому месту пускает рябь."
+      >
         <div className="flex flex-wrap items-center gap-2">
           <div role="radiogroup" className="flex items-center gap-0.5 rounded-lg border border-line bg-bg/40 p-0.5">
             {choices.map(([id, label]) => (
@@ -298,14 +291,10 @@ function BackgroundSettings() {
         {bg.source === "custom" && bg.path && <div className="mt-2 truncate font-mono text-[13px] text-muted">{bg.path}</div>}
       </Field>
       {bg.source !== "none" && (
-        <Field label="Вид" hint="Затемнение и размытие делают текст читаемее поверх яркой картинки.">
-          <div className="space-y-3">
-            {range("Затемнение", "dim", 90, "%")}
-            {range("Размытие", "blur", 20, " px")}
-            <label className="flex items-center gap-2 text-[13px]">
-              <Checkbox checked={bg.pixelated} onChange={(v) => set({ pixelated: v })} />
-              Чёткие пиксели (для пиксель-арта)
-            </label>
+        <Field label="Яркость точек" hint="Насколько заметен фон за списком и панелями.">
+          <div className="flex items-center gap-4 text-[13px]">
+            <Slider label="Яркость точек" value={bg.intensity} max={100} onChange={(v) => set({ intensity: v })} className="w-64" />
+            <span className="w-12 text-right font-mono text-xs text-muted tabular-nums">{bg.intensity}%</span>
           </div>
         </Field>
       )}

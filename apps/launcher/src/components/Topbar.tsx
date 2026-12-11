@@ -10,7 +10,7 @@ import { slotRef } from "./Slot";
 export function Topbar() {
   const win = isTauri() ? getCurrentWindow() : null;
   return (
-    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-3 border-b border-line pl-5">
+    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 pl-5 backdrop-blur-md">
       <div ref={slotRef("title")} data-tauri-drag-region className="flex min-w-0 flex-1 items-baseline gap-3" />
       <div className="flex items-center gap-1">
         <Inbox />
