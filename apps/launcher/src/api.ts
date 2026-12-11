@@ -21,6 +21,7 @@ export interface Settings {
   /** The active instance, one of `instances` of the active game; none of them before its first setup. */
   instanceDir: string;
   instances: InstanceEntry[];
+  games: string[];
   /** Each game's folder, by id. */
   gameDirs: Record<string, string>;
   manifestUrl: string;
@@ -698,6 +699,7 @@ export const api = isTauri()
       games: () => invoke<Games>("games"),
       /** Shows the game: its first instance, or none until one is set up. */
       gameSelect: (id: string) => invoke<void>("game_select", { id }),
+      gameRemove: (id: string) => invoke<void>("game_remove", { id }),
       /** Copies a game plugin's folder into `plugins/`; returns the game's name. Loaded on restart. */
       pluginInstall: (dir: string) => invoke<string>("plugin_install", { dir }),
       pluginRemove: (dir: string) => invoke<void>("plugin_remove", { dir }),

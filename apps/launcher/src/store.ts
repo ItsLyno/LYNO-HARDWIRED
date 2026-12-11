@@ -25,7 +25,7 @@ import {
 } from "./api";
 
 export type Page = "mods" | "release";
-export type SettingsTab = "profiles" | "game" | "background" | "updates" | "nexus" | "tools";
+export type SettingsTab = "profiles" | "games" | "background" | "updates" | "nexus" | "tools";
 
 export interface Progress {
   step: { index: number; total: number; label: string } | null;
@@ -106,6 +106,7 @@ interface AppStore {
   refreshStatus: () => Promise<void>;
   refreshGames: () => Promise<void>;
   selectGame: (id: string) => Promise<boolean>;
+  removeGame: (id: string) => Promise<boolean>;
   refreshBuild: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<boolean>;
   startUpdate: () => Promise<void>;
@@ -547,6 +548,11 @@ export const useApp = create<AppStore>((set, get) => ({
   },
   selectGame: async (id) => {
     const ok = await get().switchInstance(() => api.gameSelect(id));
+    if (ok) void get().refreshGames();
+    return ok;
+  },
+  removeGame: async (id) => {
+    const ok = await get().switchInstance(() => api.gameRemove(id));
     if (ok) void get().refreshGames();
     return ok;
   },

@@ -9,7 +9,7 @@ const folderName = (dir: string) => dir.split(/[\\/]/).pop() ?? dir;
 
 /** Built-in games and the ones from `plugins/`: a plugin is installed from its folder and loads on the next start. */
 export function GamePlugins() {
-  const { games, settings, progress, run, refreshGames } = useApp();
+  const { games, settings, progress, run, refreshGames, selectGame, removeGame } = useApp();
   const [changes, setChanges] = useState<string[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -41,14 +41,16 @@ export function GamePlugins() {
     ...games.games.map((g) => ({ key: g.id, dir: g.plugin, label: g.name, game: g, error: null as string | null })),
     ...games.errors.map((e) => ({ key: e.dir, dir: e.dir, label: `plugins/${folderName(e.dir)}`, game: null, error: e.message })),
   ].filter((r) => !r.dir || !removed.includes(r.dir));
+  const added = settings?.games ?? [];
 
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-sm font-semibold">Игры и плагины</h3>
+        <h3 className="text-sm font-semibold">Доступные игры</h3>
         <p className="mt-0.5 text-[13px] text-muted">
-          Другие игры добавляются плагинами: папка с game.toml, которую MO2 знает по своему плагину игры. Плагин подключается
-          при следующем запуске лаунчера.
+          Добавленные игры показываются в боковой панели. Убранная игра пропадает только из списка: её Mod Organizer 2 и
+          моды остаются на диске и вернутся, если добавить игру снова. Новые игры подключаются плагинами: папка с
+          game.toml, которую MO2 знает по своему плагину игры; плагин загружается при следующем запуске лаунчера.
         </p>
       </div>
       {changes.length > 0 && (
@@ -79,6 +81,26 @@ export function GamePlugins() {
                 {r.error ?? (r.dir ? `Плагин · plugins/${folderName(r.dir)}` : "Встроенная")}
               </div>
             </div>
+            {r.game && !added.includes(r.game.id) && (
+              <Button variant="primary" disabled={busy || !!progress} onClick={() => void selectGame(r.game!.id)}>
+                <Plus size={15} />
+                Добавить
+              </Button>
+            )}
+            {r.game && added.includes(r.game.id) && r.game.id !== settings?.activeGame && (
+              <Button disabled={busy || !!progress} onClick={() => void selectGame(r.game!.id)}>
+                Открыть
+              </Button>
+            )}
+            {r.game && added.includes(r.game.id) && (
+              <Button
+                disabled={busy || !!progress || added.length < 2}
+                title={added.length < 2 ? "Это единственная игра: сначала добавьте другую" : undefined}
+                onClick={() => void removeGame(r.game!.id)}
+              >
+                Убрать
+              </Button>
+            )}
             {r.dir &&
               (confirm === r.dir ? (
                 <>

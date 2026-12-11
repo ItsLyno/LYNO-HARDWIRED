@@ -1,10 +1,12 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
-import { useState, type PointerEvent, type ReactNode } from "react";
+import type { GameInfo } from "../api";
+import { useEffect, useState, type PointerEvent, type ReactNode } from "react";
 import { api, type InstanceProfiles, type ProfileRow } from "../api";
 import Wordmark from "../assets/tessera-logo.svg?react";
+import { addedGames } from "../games";
 import { activeInstance, useApp } from "../store";
-import { GamePicker } from "./GamePicker";
+import { GameCover } from "./GamePicker";
 import { ProfileDialog, type ProfileEdit } from "./ProfileDialog";
 import { Skeleton } from "./Skeleton";
 import { Downloads, Limits, Updates } from "./SidebarStatus";
@@ -43,9 +45,6 @@ export function Sidebar() {
       <div data-tauri-drag-region className="flex h-12 shrink-0 items-center px-4">
         <Wordmark role="img" aria-label="Tessera" className="pointer-events-none h-4 w-auto text-accent" />
       </div>
-      <div className="shrink-0 px-2 pb-1">
-        <GamePicker variant="card" />
-      </div>
       <MainNav />
       <div
         role="separator"
@@ -61,47 +60,30 @@ export function Sidebar() {
 }
 
 function MainNav() {
-  const { page, setPage, openSettings, settings, profileTree } = useApp();
+  const { page, setPage, openSettings, settings, games, refreshGames } = useApp();
+  useEffect(() => {
+    if (!games) void refreshGames();
+  }, [games, refreshGames]);
   const isBuild = !!activeInstance(settings)?.build;
-  const [edit, setEdit] = useState<{ edit: ProfileEdit; instance: string } | null>(null);
-  const titled = profileTree.length > 1;
+  const shown = games && settings ? addedGames(games.games, settings.games) : null;
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {!settings && <ProfilesSkeleton />}
-        {settings && profileTree.length === 0 && (
-          <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
-            Профили
-          </Label>
-        )}
-        {profileTree.map((i) => (
-          <div key={i.dir}>
-            <Label
-              action={
-                i.active && !i.build ? (
-                  <IconButton
-                    label="Новый профиль"
-                    onClick={() => setEdit({ instance: i.name, edit: { kind: "create", from: i.profiles.find((p) => p.active)?.name ?? "Default" } })}
-                  >
-                    <Plus size={14} />
-                  </IconButton>
-                ) : undefined
-              }
-            >
-              <span title={i.dir} className="truncate">{titled ? i.name : "Профили"}</span>
-            </Label>
-            {i.profiles.length === 0 && (
-              <ProfileButton instance={i} row={{ name: "Не установлена", kind: "build", active: false }} />
-            )}
-            {i.profiles.map((p) => (
-              <div key={p.name}>
-                <ProfileButton instance={i} row={p} onEdit={(e) => setEdit({ instance: i.name, edit: e })} />
-                {p.active && page === "mods" && <div ref={slotRef("categories")} />}
-              </div>
-            ))}
+        {!shown && <ProfilesSkeleton />}
+        {shown?.map((g) => (
+          <div key={g.id} className="pt-1">
+            <GameRow game={g} active={g.id === settings?.activeGame} />
+            {g.id === settings?.activeGame && <GameProfiles />}
           </div>
         ))}
-        {edit && <ProfileDialog edit={edit.edit} instance={edit.instance} onClose={() => setEdit(null)} />}
+        {shown && (
+          <button onClick={() => openSettings("games")} className={`${ROW} mt-1 ${rowTone(false)}`}>
+            <span className="flex w-6 justify-center">
+              <Plus size={16} className="text-faint" />
+            </span>
+            Добавить игру
+          </button>
+        )}
         {settings?.authorMode && isBuild && (
           <>
             <Label>Автор</Label>
@@ -122,6 +104,65 @@ function MainNav() {
         </button>
       </div>
     </>
+  );
+}
+
+function GameRow({ game, active }: { game: GameInfo; active: boolean }) {
+  const { progress, selectGame } = useApp();
+  return (
+    <button
+      disabled={!!progress && !active}
+      onClick={() => !active && void selectGame(game.id)}
+      className={`flex h-11 w-full items-center gap-2.5 rounded-md px-1.5 text-left text-[13px] transition-colors disabled:opacity-50 ${
+        active ? "font-medium text-fg" : "text-muted hover:bg-raised hover:text-fg"
+      }`}
+    >
+      <GameCover game={game} className={`h-9 w-6.5 text-[10px] ${active ? "ring-1 ring-accent" : ""}`} />
+      <span className="min-w-0 flex-1 truncate">{game.name}</span>
+    </button>
+  );
+}
+
+function GameProfiles() {
+  const { page, openSettings, profileTree } = useApp();
+  const [edit, setEdit] = useState<{ edit: ProfileEdit; instance: string } | null>(null);
+  const titled = profileTree.length > 1;
+  return (
+    <div className="pl-2">
+      {profileTree.length === 0 && (
+        <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
+          Профили
+        </Label>
+      )}
+      {profileTree.map((i) => (
+        <div key={i.dir}>
+          <Label
+            action={
+              i.active && !i.build ? (
+                <IconButton
+                  label="Новый профиль"
+                  onClick={() => setEdit({ instance: i.name, edit: { kind: "create", from: i.profiles.find((p) => p.active)?.name ?? "Default" } })}
+                >
+                  <Plus size={14} />
+                </IconButton>
+              ) : undefined
+            }
+          >
+            <span title={i.dir} className="truncate">{titled ? i.name : "Профили"}</span>
+          </Label>
+          {i.profiles.length === 0 && (
+            <ProfileButton instance={i} row={{ name: "Не установлена", kind: "build", active: false }} />
+          )}
+          {i.profiles.map((p) => (
+            <div key={p.name}>
+              <ProfileButton instance={i} row={p} onEdit={(e) => setEdit({ instance: i.name, edit: e })} />
+              {p.active && page === "mods" && <div ref={slotRef("categories")} />}
+            </div>
+          ))}
+        </div>
+      ))}
+      {edit && <ProfileDialog edit={edit.edit} instance={edit.instance} onClose={() => setEdit(null)} />}
+    </div>
   );
 }
 

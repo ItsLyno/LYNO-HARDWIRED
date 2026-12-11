@@ -135,6 +135,7 @@ let settings: Settings = {
   activeGame: "cyberpunk2077",
   instanceDir: BUILD_DIR,
   instances: [{ name: "LYNO//HARDWIRED", dir: BUILD_DIR, game: "cyberpunk2077", build: true }],
+  games: ["cyberpunk2077", "stardewvalley"],
   gameDirs: { cyberpunk2077: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077" },
   manifestUrl: "https://raw.githubusercontent.com/ItsLyno/LYNO-HARDWIRED/main/build/manifest.json",
   authorMode: false,
@@ -596,7 +597,8 @@ async function simulateFomodInstall(id: number) {
 
 function useInstance(entry: InstanceEntry) {
   const instances = settings.instances.some((i) => i.dir === entry.dir) ? settings.instances : [...settings.instances, entry];
-  settings = { ...settings, activeGame: entry.game, instanceDir: entry.dir, instances };
+  const games = settings.games.includes(entry.game) ? settings.games : [...settings.games, entry.game];
+  settings = { ...settings, activeGame: entry.game, instanceDir: entry.dir, instances, games };
   status = { ...status, mo2Installed: true, installedVersion: entry.build ? build.installedVersion : null };
   ownProfiles[entry.dir] ??= { list: ["Default"], selected: "Default" };
 }
@@ -634,7 +636,7 @@ export const mock = {
   getSettings: async () => settings,
   saveSettings: async (s: Settings) => {
     if (s.authorMode && !settings.authorMode) throw new Error("Режим автора включается по токену GitHub: «Я автор сборки» внизу настроек");
-    settings = { ...s, activeGame: settings.activeGame, instanceDir: settings.instanceDir, instances: settings.instances };
+    settings = { ...s, activeGame: settings.activeGame, instanceDir: settings.instanceDir, instances: settings.instances, games: settings.games };
     status = { ...status, gameDir: gameDir(s), gameFound: !!gameDir(s) };
   },
   detectGames: async (): Promise<GameInstall[]> => [{ path: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam" }],
@@ -1058,8 +1060,19 @@ export const mock = {
   gameSelect: async (id: string) => {
     const first = settings.instances.find((i) => i.game === id);
     const dir = GAMES.find((g) => g.id === id)!.dir;
-    settings = { ...settings, activeGame: id, instanceDir: first?.dir ?? "", gameDirs: dir ? { ...settings.gameDirs, [id]: dir } : settings.gameDirs };
+    const games = settings.games.includes(id) ? settings.games : [...settings.games, id];
+    settings = { ...settings, activeGame: id, games, instanceDir: first?.dir ?? "", gameDirs: dir ? { ...settings.gameDirs, [id]: dir } : settings.gameDirs };
     status = { ...status, mo2Installed: !!first, installedVersion: first?.build ? build.installedVersion : null, gameDir: gameDir(settings), gameFound: !!dir };
+  },
+  gameRemove: async (id: string) => {
+    const games = settings.games.filter((g) => g !== id);
+    if (id !== settings.activeGame) {
+      settings = { ...settings, games };
+      return;
+    }
+    if (games.length === 0) throw new Error("Это единственная игра: сначала добавьте другую");
+    await mock.gameSelect(games[0]);
+    settings = { ...settings, games };
   },
   profiles: async (): Promise<InstanceProfiles[]> =>
     settings.instances

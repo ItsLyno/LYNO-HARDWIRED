@@ -123,6 +123,7 @@ pub fn run() {
             commands::detect_games,
             commands::games,
             commands::game_select,
+            commands::game_remove,
             commands::plugin_install,
             commands::plugin_remove,
             commands::restart,

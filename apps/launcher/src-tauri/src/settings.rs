@@ -32,6 +32,8 @@ pub struct Settings {
     pub instance_dir: PathBuf,
     #[serde(default)]
     pub instances: Vec<InstanceEntry>,
+    #[serde(default)]
+    pub games: Vec<String>,
     /// Each game's folder, by id; detected automatically when missing.
     #[serde(default)]
     pub game_dirs: BTreeMap<String, PathBuf>,
@@ -105,6 +107,7 @@ impl Settings {
             active_game: legacy_game(),
             instance_dir: build_dir(data_dir, LEGACY_GAME),
             instances: Vec::new(),
+            games: Vec::new(),
             game_dirs: BTreeMap::new(),
             manifest_urls: BTreeMap::new(),
             beta: false,
@@ -125,6 +128,7 @@ impl Settings {
         let legacy_dir = value.get("gameDir").and_then(|d| d.as_str()).map(PathBuf::from);
         let legacy_url = value.get("manifestUrl").and_then(|d| d.as_str()).map(str::to_owned);
         let legacy_repo = value.get("authorRepo").and_then(|d| d.as_str()).map(str::to_owned);
+        let listed = value.get("games").is_some();
         let mut s: Self = serde_json::from_value(value).ok()?;
         if let Some(dir) = legacy_dir {
             s.game_dirs.entry(LEGACY_GAME.into()).or_insert(dir);
@@ -140,6 +144,11 @@ impl Settings {
         if s.instances.is_empty() {
             let name = cyberpunk.modpack.as_ref().map_or_else(|| cyberpunk.name.clone(), |m| m.name.clone());
             s.instances.push(InstanceEntry { name, dir: s.instance_dir.clone(), game: legacy_game(), build: true });
+        }
+        if !listed {
+            for game in s.instances.iter().map(|i| i.game.clone()).chain([s.active_game.clone()]).collect::<Vec<_>>() {
+                s.add_game(&game);
+            }
         }
         Some(s)
     }
@@ -160,8 +169,22 @@ impl Settings {
 
     /// Shows `game`: its first instance becomes the active one, or none when it has none yet.
     pub fn select_game(&mut self, game: &str) {
+        self.add_game(game);
         self.active_game = game.to_owned();
         self.instance_dir = self.instances.iter().find(|i| i.game == game).map(|i| i.dir.clone()).unwrap_or_default();
+    }
+
+    fn add_game(&mut self, game: &str) {
+        if !self.games.iter().any(|g| g == game) {
+            self.games.push(game.to_owned());
+        }
+    }
+
+    pub fn after_removing(&self, game: &str) -> Result<String, String> {
+        if game != self.active_game {
+            return Ok(self.active_game.clone());
+        }
+        self.games.iter().find(|g| *g != game).cloned().ok_or_else(|| "Это единственная игра: сначала добавьте другую".into())
     }
 
     /// The release manifest of `game`'s modpack; none for a game without one.
@@ -331,6 +354,29 @@ mod tests {
         assert_eq!(s.instances.len(), 1);
         assert_eq!(s.instances[0].name, "LYNO//HARDWIRED");
         assert!(s.build() && s.instances[0].game == "cyberpunk2077");
+    }
+
+    #[test]
+    fn games_of_older_settings_are_those_with_an_instance_and_the_active_one() {
+        let old = r#"{"activeGame":"witcher3","instanceDir":"C:/cp","instances":[{"name":"a","dir":"C:/cp","game":"cyberpunk2077"},
+            {"name":"b","dir":"D:/sv","game":"stardewvalley"},{"name":"c","dir":"E:/cp","game":"cyberpunk2077"}]}"#;
+        assert_eq!(Settings::parse(old).unwrap().games, ["cyberpunk2077", "stardewvalley", "witcher3"]);
+        let saved = r#"{"instanceDir":"C:/cp","games":["stardewvalley"],"instances":[{"name":"a","dir":"C:/cp","game":"cyberpunk2077"}]}"#;
+        assert_eq!(Settings::parse(saved).unwrap().games, ["stardewvalley"], "a saved list is the player's");
+    }
+
+    #[test]
+    fn selecting_a_game_adds_it_and_removing_the_active_one_selects_the_next() {
+        let mut s = Settings::defaults(Path::new("data"));
+        assert!(s.games.is_empty());
+        s.select_game("stardewvalley");
+        s.select_game("cyberpunk2077");
+        s.select_game("stardewvalley");
+        assert_eq!(s.games, ["stardewvalley", "cyberpunk2077"]);
+        assert_eq!(s.after_removing("cyberpunk2077").as_deref(), Ok("stardewvalley"), "another game stays shown");
+        assert_eq!(s.after_removing("stardewvalley").as_deref(), Ok("cyberpunk2077"));
+        s.games.retain(|g| g == "stardewvalley");
+        assert!(s.after_removing("stardewvalley").is_err(), "the only game");
     }
 
     #[test]

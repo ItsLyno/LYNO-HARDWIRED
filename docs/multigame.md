@@ -53,7 +53,7 @@ Game (plugin)       cyberpunk2077, witcher3, ...
 7. **Plugin management in the UI, a modpack per game.** *Done*: `[modpack]` of `game.toml` names the game's channel
    (LYNO//HARDWIRED is Cyberpunk's), `Settings::manifest_urls` overrides it per game (older `manifestUrl` becomes
    Cyberpunk's); one build instance per game (`Settings::build_instance`, by default `games/<id>/modpack`, Cyberpunk's
-   stays at `instance`). Settings → Игра lists games and broken plugins, adds a plugin from its folder
+   stays at `instance`). Settings → Игры lists games (the player adds the ones the sidebar shows, `Settings::games`) and broken plugins, adds a plugin from its folder
    (`games::install_plugin`: a copy into `plugins/<id>`), deletes one, restarts the launcher to load the change.
    Per game too: the author's repository (`Settings::author_repo`: the one the modpack's manifest is in, or
    `author_repos`), the saves folder (`[detect] saves`), covers (built-ins: Steam's library capsules). Log diagnostics
@@ -61,7 +61,7 @@ Game (plugin)       cyberpunk2077, witcher3, ...
 
 ## Writing a game plugin
 
-A folder with `game.toml` (and the files it names), added in Settings → Игра or copied into `plugins/` of the
+A folder with `game.toml` (and the files it names), added in Settings → Игры or copied into `plugins/` of the
 launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-in games are the examples:
 `crates/core/games/<id>/game.toml`. Fields (unknown ones are errors):
 

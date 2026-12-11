@@ -88,6 +88,7 @@ pub fn save_settings(state: TauriState<'_, AppState>, mut settings: Settings) ->
         let current = state.settings.lock().unwrap();
         settings.instance_dir = current.instance_dir.clone();
         settings.instances = current.instances.clone();
+        settings.games = current.games.clone();
         settings.active_game = current.active_game.clone();
     }
     // Turning author mode on goes through `author_enable`, which checks the token.
@@ -1863,6 +1864,21 @@ pub fn restart(app: AppHandle) {
 pub fn game_select(state: TauriState<'_, AppState>, id: String) -> CmdResult<()> {
     let game = known_game(&state, &id)?;
     switch(&state, game, |_| {})
+}
+
+#[tauri::command]
+pub fn game_remove(state: TauriState<'_, AppState>, id: String) -> CmdResult<()> {
+    let next = {
+        let mut settings = state.settings.lock().unwrap();
+        let next = settings.after_removing(&id)?;
+        if next == settings.active_game {
+            settings.games.retain(|g| *g != id);
+            settings.save(&state.settings_path).map_err(err)?;
+            return Ok(());
+        }
+        next
+    };
+    switch(&state, known_game(&state, &next)?, |settings| settings.games.retain(|g| *g != id))
 }
 
 /// Downloads the latest official MO2 into a new portable instance for Cyberpunk

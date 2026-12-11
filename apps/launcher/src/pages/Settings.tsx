@@ -9,7 +9,6 @@ import { Dialog, DialogClose } from "../components/Dialog";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, useApp, type SettingsTab } from "../store";
-import { GamePicker } from "../components/GamePicker";
 import { GamePlugins } from "../components/GamePlugins";
 import { Slider } from "../components/Slider";
 
@@ -77,12 +76,10 @@ export function Settings() {
         </div>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
       {tab === "profiles" && <Profiles />}
-      {tab === "game" && (
+      {tab === "games" && (
         <>
+      <GamePlugins />
       <div className="panel divide-y divide-line/60">
-        <Field label="Игра" hint="Моды, профили и запуск — для выбранной игры.">
-          <GamePicker />
-        </Field>
         <Field label={`Папка ${game?.name ?? "игры"}`} hint={game ? `Папка, в которой лежит ${game.exe.replaceAll("/", "\\")}.` : ""}>
           <div className="flex gap-2">
             <Input value={gameDir(draft) ?? ""} onChange={(v) => update(setGameDir(draft, v || null))} />
@@ -145,7 +142,6 @@ export function Settings() {
           </span>
         )}
       </div>
-      <GamePlugins />
         </>
       )}
       {tab === "background" && (
@@ -257,7 +253,7 @@ function SettingsNav() {
 
 export const SETTINGS_TABS: [SettingsTab, string, LucideIcon][] = [
   ["profiles", "Mod Organizer 2", Layers],
-  ["game", "Игра", Gamepad2],
+  ["games", "Игры", Gamepad2],
   ["background", "Фон", Image],
   ["updates", "Обновления", RotateCw],
   ["nexus", "Nexus Mods", Globe],

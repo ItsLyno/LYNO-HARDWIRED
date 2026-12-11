@@ -24,7 +24,7 @@ export function Launch() {
         setPage("mods");
         return startUpdate();
       case "game":
-        return openSettings("game");
+        return openSettings("games");
     }
   };
 
