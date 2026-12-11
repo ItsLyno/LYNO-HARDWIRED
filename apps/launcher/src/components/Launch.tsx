@@ -77,7 +77,7 @@ function ToolsMenu({ disabled }: { disabled: boolean }) {
         <ChevronDown size={14} className={`text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
-        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface rounded-lg p-1 shadow-lg">
+        <div role="menu" className="popover absolute top-full right-0 z-50 mt-2 w-72 p-1 shadow-lg">
           {tools.map((t) => (
             <button
               key={t.title}

@@ -69,7 +69,7 @@ export function Inbox() {
           )}
         </button>
         {open && (
-          <div className="panel absolute top-full right-0 z-50 mt-2 max-h-[70vh] w-[420px] overflow-y-auto bg-surface text-[13px] shadow-2xl">
+          <div className="popover absolute top-full right-0 z-50 mt-2 max-h-[70vh] w-[420px] overflow-y-auto text-[13px] shadow-2xl">
             <div className="px-5 pt-4 pb-2 font-medium">Уведомления</div>
             {count === 0 && <div className="px-5 pb-5 text-muted">Нового нет</div>}
             <div className="divide-y divide-line/60">

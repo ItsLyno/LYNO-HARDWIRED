@@ -60,7 +60,7 @@ export function Downloads() {
         <ChevronRight size={13} className="ml-auto text-faint" />
       </button>
       {open && (
-        <div className="panel absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface shadow-2xl">
+        <div className="popover absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden shadow-2xl">
           {active.length > 0 && (
             <ul className="divide-y divide-line/60 border-b border-line">
               {active.map((j) => (
@@ -340,7 +340,7 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
         <ChevronRight size={13} className="ml-auto text-faint" />
       </button>
       {open && (
-        <div className="panel absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface text-[13px] shadow-2xl">
+        <div className="popover absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden text-[13px] shadow-2xl">
           <div className="flex items-center gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="font-medium">{label}</div>

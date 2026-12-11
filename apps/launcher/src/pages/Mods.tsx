@@ -466,7 +466,7 @@ export function Mods() {
               <col className="w-32" />
               <col className="w-24" />
             </colgroup>
-            <thead className="sticky top-0 z-10 bg-surface">
+            <thead className="sticky top-0 z-10 bg-bg">
               <tr className="label h-9 border-b border-line">
                 <th className="pl-5 font-medium" title={PRIORITY_HINT}>
                   #
@@ -747,7 +747,7 @@ function PageMenu({ items }: { items: Item[] }) {
         <MoreHorizontal size={16} />
       </Button>
       {open && (
-        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface rounded-lg p-1 shadow-lg">
+        <div role="menu" className="popover absolute top-full right-0 z-50 mt-2 w-72 p-1 shadow-lg">
           {items.map((it) => (
             <button
               key={it.label}
@@ -970,7 +970,7 @@ function ModMenu(props: {
       role="menu"
       style={pos}
       onContextMenu={(e) => e.preventDefault()}
-      className="panel fixed z-50 w-60 bg-surface rounded-lg p-1 shadow-lg"
+      className="popover fixed z-50 w-60 p-1 shadow-lg"
     >
       <div className="truncate px-3.5 pt-1 pb-2 text-[12px] font-semibold text-muted">
         {many ? `Выбрано: ${many.length} ${plural(many.length, "мод", "мода", "модов")}` : t.label}
@@ -1273,7 +1273,7 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
         {version ?? "—"}
       </button>
       {tip && (
-        <div role="tooltip" style={tip} className="panel pointer-events-none fixed z-50 bg-surface px-3.5 py-2.5 shadow-2xl">
+        <div role="tooltip" style={tip} className="popover pointer-events-none fixed z-50 px-3.5 py-2.5 shadow-2xl">
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-muted">Новая версия</span>
             <span className="font-mono text-xs text-warn tabular-nums">{update.version ?? "без номера"}</span>
@@ -1404,7 +1404,7 @@ function SeparatorRow(props: {
               onMenu(e.clientX, e.clientY);
             })
           }
-          className={`group/sep flex h-8 items-center border-b border-line bg-[color-mix(in_srgb,var(--sep)_9%,var(--color-raised))] pr-5 shadow-[inset_3px_0_0_var(--sep)] transition-[filter] hover:brightness-125 ${props.active ? "brightness-125" : ""}`}
+          className={`group/sep flex h-8 items-center border-b border-line bg-[color-mix(in_srgb,var(--sep)_10%,var(--color-surface))] pr-5 shadow-[inset_3px_0_0_var(--sep)] transition-[filter] hover:brightness-125 ${props.active ? "brightness-125" : ""}`}
         >
           <button
             onClick={props.onToggle}
