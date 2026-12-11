@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use lyno_core::author;
 use lyno_core::download::Downloader;
+use lyno_core::games::Game;
 use lyno_core::install::{self, Installer};
 use lyno_core::github::{GitHub, PublishedBuild};
 use lyno_core::manifest::{ChangelogEntry, Manifest};
@@ -113,7 +114,7 @@ pub fn author_metadata(state: TauriState<'_, AppState>) -> CmdResult<Vec<author:
 #[tauri::command]
 pub fn author_save_metadata(state: TauriState<'_, AppState>, folder: String, metadata: lyno_core::meta::AuthorMetadata) -> CmdResult<()> {
     let settings = ready(&state)?;
-    if running_processes() != (false, false) { return Err("Закройте игру и Mod Organizer 2 перед изменением метаданных".into()); }
+    if running_processes(&state) != (false, false) { return Err("Закройте игру и Mod Organizer 2 перед изменением метаданных".into()); }
     let inst = Instance::new(&settings.instance_dir);
     author::save_metadata(&inst, &crate::commands::profile(&inst), &folder, &metadata).map_err(err)
 }
@@ -138,11 +139,11 @@ pub fn author_changes(state: TauriState<'_, AppState>) -> CmdResult<author::Pend
 pub fn author_adopt(state: TauriState<'_, AppState>) -> CmdResult<()> {
     let settings = ready(&state)?;
     let manifest = state.manifest.lock().unwrap().clone().ok_or("Нет связи с GitHub: опубликованная версия не загружена")?;
-    adopt(&Instance::new(&settings.instance_dir), &manifest, None)
+    adopt(&Instance::new(&settings.instance_dir), state.game(), &manifest, None)
 }
 
-fn adopt(inst: &Instance, manifest: &Manifest, out: Option<&std::path::Path>) -> CmdResult<()> {
-    author::adopt(inst, lyno_core::games::cyberpunk(), manifest, out).map_err(|e| {
+fn adopt(inst: &Instance, game: &Game, manifest: &Manifest, out: Option<&std::path::Path>) -> CmdResult<()> {
+    author::adopt(inst, game, manifest, out).map_err(|e| {
         log::error!("adopt build {}: {e}", manifest.build_version);
         format!("Не удалось принять версию {}: {e}", manifest.build_version)
     })?;
@@ -204,7 +205,7 @@ pub async fn author_revert(app: AppHandle, commit: String, beta: bool, edited: V
         let published = state.manifest.lock().unwrap().clone().ok_or("Нет связи с GitHub: не видно, какая версия опубликована")?;
         (settings, published)
     };
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2 перед откатом".into());
     }
     let token = secrets::get(Secret::GithubToken).ok_or("Добавьте токен GitHub")?;
@@ -237,7 +238,7 @@ pub async fn author_revert(app: AppHandle, commit: String, beta: bool, edited: V
 pub fn author_rollback(app: AppHandle, id: String, folder: String, keep_settings: bool) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let settings = ready(&state)?;
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2: они держат файлы мода".into());
     }
     let inst = Instance::new(&settings.instance_dir);
@@ -255,7 +256,7 @@ pub fn author_rollback(app: AppHandle, id: String, folder: String, keep_settings
 
     std::thread::spawn(move || {
         log::info!("rollback of {id:?} in {folder:?} to build {} (keep settings: {keep_settings})", installed.build_version);
-        let installer = Installer { inst: &inst, game: lyno_core::games::cyberpunk(), manifest: &installed, downloader: &Downloader::new(), cancel: &cancel };
+        let installer = Installer { inst: &inst, game: app.state::<AppState>().game(), manifest: &installed, downloader: &Downloader::new(), cancel: &cancel };
         let mut last_emit = Instant::now() - Duration::from_secs(1);
         let result = installer.rollback(&id, &folder, keep_settings, &mut |event| {
             let is_bytes = matches!(event, install::Event::Bytes { .. });
@@ -369,8 +370,9 @@ pub async fn author_preflight(app: AppHandle, game_version: String) -> CmdResult
     let out = out_dir(&app, &settings)?;
     let inst = Instance::new(&settings.instance_dir);
     let profile = installed_manifest(&inst).ok_or("Сборка не установлена")?.profile;
+    let game = app.state::<AppState>().game();
     // Reads every meta.ini: off the UI thread.
-    tauri::async_runtime::spawn_blocking(move || lyno_core::publish::preflight(inst.root(), lyno_core::games::cyberpunk(), &profile, game_version.trim(), &out))
+    tauri::async_runtime::spawn_blocking(move || lyno_core::publish::preflight(inst.root(), game, &profile, game_version.trim(), &out))
         .await
         .map_err(err)?
         .map_err(|e| format!("Не удалось проверить список модов: {e}"))
@@ -384,7 +386,7 @@ pub async fn author_preflight(app: AppHandle, game_version: String) -> CmdResult
 pub fn author_build(app: AppHandle, version: String, game_version: String, notes: Vec<String>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let settings = ready(&state)?;
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2: MO2 переписывает список модов при выходе".into());
     }
     let (version, game_version) = (version.trim().to_owned(), game_version.trim().to_owned());
@@ -415,7 +417,7 @@ pub fn author_build(app: AppHandle, version: String, game_version: String, notes
     changelog.extend(published.changelog.iter().filter(|e| e.version != version).cloned());
     let cancel = Arc::new(AtomicBool::new(false));
     let opts = BuildOptions {
-        game: lyno_core::games::cyberpunk(),
+        game: app.state::<AppState>().game(),
         name: published.name.clone(),
         profile: published.profile.clone(),
         build_version: version.clone(),
@@ -514,7 +516,7 @@ pub fn author_publish(app: AppHandle) -> CmdResult<()> {
                 let inst = Instance::new(&settings.instance_dir);
                 *state.built.lock().unwrap() = None;
                 *state.manifest.lock().unwrap() = Some(manifest.clone());
-                match adopt(&inst, &manifest, Some(&out)) {
+                match adopt(&inst, state.game(), &manifest, Some(&out)) {
                     Ok(()) => (true, None),
                     Err(e) => (true, Some(format!("Версия {} опубликована, но не принята: {e}", manifest.build_version))),
                 }

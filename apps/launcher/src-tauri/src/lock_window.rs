@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 
-use crate::commands::{GAME_PROCESS, MO2_PROCESS};
+use crate::commands::MO2_PROCESS;
 
 /// The game may take a while to show up (REDmod deploy, Steam); past this the launch is considered failed.
 const GAME_WAIT: Duration = Duration::from_secs(180);
@@ -13,8 +13,8 @@ const TICK: Duration = Duration::from_millis(250);
 
 /// Hides MO2's windows until the game it started is over. Only for an MO2 the launch itself brought up: a window
 /// the player opened on their own stays.
-pub fn hide_until_game_over() {
-    std::thread::spawn(|| {
+pub fn hide_until_game_over(game_process: String) {
+    std::thread::spawn(move || {
         let mut sys = System::new();
         let (start, mut game_seen) = (Instant::now(), false);
         loop {
@@ -22,7 +22,7 @@ pub fn hide_until_game_over() {
             let (mut game, mut mo2) = (false, Vec::new());
             for (pid, p) in sys.processes() {
                 let name = p.name().to_string_lossy();
-                game |= name.eq_ignore_ascii_case(GAME_PROCESS);
+                game |= name.eq_ignore_ascii_case(&game_process);
                 if name.eq_ignore_ascii_case(MO2_PROCESS) {
                     mo2.push(pid.as_u32());
                 }

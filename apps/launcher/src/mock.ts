@@ -44,7 +44,7 @@ import type {
   FileDropHandlers,
 } from "./api";
 // Read only inside calls, after api.ts (which imports this file) has run.
-import { OVERWRITE } from "./api";
+import { gameDir, OVERWRITE } from "./api";
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -129,9 +129,10 @@ function bulk(): ModRow[] {
 const BUILD_DIR = "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\instance";
 
 let settings: Settings = {
+  activeGame: "cyberpunk2077",
   instanceDir: BUILD_DIR,
-  instances: [{ name: "LYNO//HARDWIRED", dir: BUILD_DIR, build: true }],
-  gameDir: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077",
+  instances: [{ name: "LYNO//HARDWIRED", dir: BUILD_DIR, game: "cyberpunk2077", build: true }],
+  gameDirs: { cyberpunk2077: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077" },
   manifestUrl: "https://raw.githubusercontent.com/ItsLyno/LYNO-HARDWIRED/main/build/manifest.json",
   authorMode: false,
   authorRepo: "ItsLyno/LYNO-HARDWIRED",
@@ -156,7 +157,7 @@ const pending: Pending = {
 
 let status: Status = {
   mo2Installed: true,
-  gameDir: settings.gameDir,
+  gameDir: gameDir(settings),
   gameFound: true,
   installedVersion: "1.3.2",
   modsTotal: 14,
@@ -600,8 +601,8 @@ export const mock = {
   getSettings: async () => settings,
   saveSettings: async (s: Settings) => {
     if (s.authorMode && !settings.authorMode) throw new Error("Режим автора включается по токену GitHub: «Я автор сборки» внизу настроек");
-    settings = { ...s, instanceDir: settings.instanceDir, instances: settings.instances };
-    status = { ...status, gameDir: s.gameDir, gameFound: !!s.gameDir };
+    settings = { ...s, activeGame: settings.activeGame, instanceDir: settings.instanceDir, instances: settings.instances };
+    status = { ...status, gameDir: gameDir(s), gameFound: !!gameDir(s) };
   },
   detectGames: async (): Promise<GameInstall[]> => [{ path: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam" }],
   getStatus: async () => status,
@@ -1002,8 +1003,8 @@ export const mock = {
   setCoop: async (active: boolean) => {
     status = { ...status, coopActive: active };
   },
-  instanceAdd: async (dir: string) => useInstance({ name: dir.split("\\").pop() ?? dir, dir, build: false }),
-  instanceAddBuild: async (dir?: string | null) => useInstance({ name: "LYNO//HARDWIRED", dir: dir?.trim() || BUILD_DIR, build: true }),
+  instanceAdd: async (dir: string) => useInstance({ name: dir.split("\\").pop() ?? dir, dir, game: settings.activeGame, build: false }),
+  instanceAddBuild: async (dir?: string | null) => useInstance({ name: "LYNO//HARDWIRED", dir: dir?.trim() || BUILD_DIR, game: "cyberpunk2077", build: true }),
   startMo2Setup: async (dir?: string | null) => {
     const target = dir?.trim() || "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\mo2";
     const name = dir?.trim() ? (target.split(/[\\/]/).pop() ?? "Mod Organizer 2") : "Mod Organizer 2";
@@ -1013,7 +1014,7 @@ export const mock = {
     progress?.({ kind: "step", index: 2, total: 2, label: "Распаковка Mod Organizer 2" });
     progress?.({ kind: "bytes", done: 36 * MB, total: 36 * MB });
     await delay(400);
-    useInstance({ name, dir: target, build: false });
+    useInstance({ name, dir: target, game: settings.activeGame, build: false });
     finished?.({ ok: true, error: null });
   },
   // No Explorer in a browser.

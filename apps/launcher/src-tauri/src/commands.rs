@@ -8,6 +8,7 @@ use lyno_core::coop;
 use lyno_core::diagnose;
 use lyno_core::download::{Downloader, PartEvent};
 use lyno_core::game::{self, GameInstall};
+use lyno_core::games::Game;
 use lyno_core::github::{GitHub, PublishedBuild};
 use lyno_core::history;
 use lyno_core::install::{self, Installer};
@@ -27,9 +28,10 @@ use tauri_plugin_updater::UpdaterExt;
 use crate::settings::{self, InstanceEntry, Settings};
 use crate::AppState;
 
-pub(crate) const GAME_PROCESS: &str = "Cyberpunk2077.exe";
 pub(crate) const MO2_PROCESS: &str = "ModOrganizer.exe";
 const DEFAULT_PROFILE: &str = "LYNO";
+/// The game the LYNO//HARDWIRED build is for.
+const BUILD_GAME: &str = "cyberpunk2077";
 
 /// Errors cross the IPC boundary as plain strings for the UI to show.
 pub(crate) type CmdResult<T> = Result<T, String>;
@@ -89,14 +91,16 @@ pub fn save_settings(state: TauriState<'_, AppState>, mut settings: Settings) ->
         let current = state.settings.lock().unwrap();
         settings.instance_dir = current.instance_dir.clone();
         settings.instances = current.instances.clone();
+        settings.active_game = current.active_game.clone();
     }
     // Turning author mode on goes through `author_enable`, which checks the token.
     if settings.author_mode && !state.settings.lock().unwrap().author_mode {
         return Err("Режим автора включается по токену GitHub: «Я автор сборки» внизу настроек".into());
     }
-    if let Some(dir) = &settings.game_dir {
-        if !lyno_core::games::cyberpunk().detect.is_game_dir(dir) {
-            return Err(format!("В папке нет bin\\x64\\Cyberpunk2077.exe: {}", dir.display()));
+    let game = state.game();
+    if let Some(dir) = settings.game_dir() {
+        if !game.detect.is_game_dir(dir) {
+            return Err(format!("В папке нет {} ({}): {}", game.detect.process_name(), game.name, dir.display()));
         }
         let inst = Instance::new(&settings.instance_dir);
         if inst.ini_path().is_file() {
@@ -104,14 +108,14 @@ pub fn save_settings(state: TauriState<'_, AppState>, mut settings: Settings) ->
         }
     }
     settings.save(&state.settings_path).map_err(err)?;
-    log::info!("settings saved: instance {:?}, game {:?}, manifest {}", settings.instance_dir, settings.game_dir, settings.channel_url());
+    log::info!("settings saved: instance {:?}, game {:?}, manifest {}", settings.instance_dir, settings.game_dir(), settings.channel_url());
     *state.settings.lock().unwrap() = settings;
     Ok(())
 }
 
 #[tauri::command]
-pub fn detect_games() -> Vec<GameInstall> {
-    lyno_core::games::cyberpunk().detect.detect()
+pub fn detect_games(state: TauriState<'_, AppState>) -> Vec<GameInstall> {
+    state.game().detect.detect()
 }
 
 #[derive(Serialize)]
@@ -138,17 +142,17 @@ pub struct Status {
 }
 
 /// `get_status` runs every few seconds; the exe is read again only when it changes (a game update).
-fn exe_version(game_dir: &Path) -> Option<game::ExeVersion> {
+fn exe_version(game: &Game, game_dir: &Path) -> Option<game::ExeVersion> {
     type Key = (PathBuf, u64, Option<std::time::SystemTime>);
     static CACHE: std::sync::Mutex<Option<(Key, Option<game::ExeVersion>)>> = std::sync::Mutex::new(None);
-    let meta = std::fs::metadata(lyno_core::games::cyberpunk().detect.exe_path(game_dir)).ok()?;
+    let meta = std::fs::metadata(game.detect.exe_path(game_dir)).ok()?;
     let key = (game_dir.to_owned(), meta.len(), meta.modified().ok());
     let mut cache = CACHE.lock().unwrap();
     if let Some((_, v)) = cache.as_ref().filter(|(k, _)| *k == key) {
         return *v;
     }
-    let version = lyno_core::games::cyberpunk().detect.exe_version(game_dir);
-    log::info!("game exe {}: {version:?}", lyno_core::games::cyberpunk().detect.exe_path(game_dir).display());
+    let version = game.detect.exe_version(game_dir);
+    log::info!("game exe {}: {version:?}", game.detect.exe_path(game_dir).display());
     *cache = Some((key, version));
     version
 }
@@ -159,13 +163,14 @@ pub fn get_status(state: TauriState<'_, AppState>) -> Status {
     let inst = Instance::new(&settings.instance_dir);
     let list = ModList::load(&inst.modlist_path(&profile(&inst))).ok();
     let installed = State::load(&install::state_path(&inst)).unwrap_or_default();
-    let (game_running, mo2_running) = running_processes();
+    let (game_running, mo2_running) = running_processes(&state);
     if game_running {
         // Started from MO2 itself: the logs it writes at start are a few seconds older than this poll.
         let mut launch = state.last_launch.lock().unwrap();
         launch.get_or_insert_with(|| std::time::SystemTime::now() - std::time::Duration::from_secs(15));
     }
-    let exe = settings.game_dir.as_deref().filter(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d)).and_then(exe_version);
+    let game = state.game();
+    let exe = settings.game_dir().filter(|d| game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
     let built_for = install::has_build(&inst).then(|| installed_manifest(&inst)).flatten();
     let game_mismatch = exe.as_ref().zip(built_for.as_ref()).and_then(|(exe, m)| game::check(&m.game_version, m.game_exe.as_deref(), exe));
     let coop_available = built_for.as_ref().is_some_and(|m| m.has_coop());
@@ -175,12 +180,12 @@ pub fn get_status(state: TauriState<'_, AppState>) -> Status {
         game_patch: exe.map(|v| v.patch()),
         game_mismatch,
         mo2_installed: inst.is_installed(),
-        game_found: settings.game_dir.as_deref().is_some_and(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d)),
-        game_dir: settings.game_dir,
+        game_found: settings.game_dir().is_some_and(|d| game.detect.is_game_dir(d)),
+        game_dir: settings.game_dir().map(Path::to_owned),
         installed_version: installed.build_version,
         mods_total: list.as_ref().map_or(0, |l| l.mods().count()),
         mods_enabled: list.as_ref().map_or(0, |l| l.mods().filter(|e| e.state == EntryState::Enabled).count()),
-        game_started: game_running.then(game_started).flatten(),
+        game_started: game_running.then(|| game_started(game)).flatten(),
         game_running,
         mo2_running,
         updating: state.update.lock().unwrap().is_some(),
@@ -274,6 +279,7 @@ pub enum ModRow {
 /// A player's own mods there are in [`user_mods`]; the author's are the next release.
 fn build_rows(
     inst: &Instance,
+    game: &Game,
     manifest: &Manifest,
     installed: &State,
     current: &ModList,
@@ -299,7 +305,7 @@ fn build_rows(
             let mut row = match spec {
                 Some(m) => spec_row(m),
                 None => {
-                    let game = meta.nexus_game(lyno_core::games::cyberpunk());
+                    let game = meta.nexus_game(game);
                     ModRow::Mod {
                         id: id.clone(),
                         name: e.name.clone(),
@@ -471,7 +477,7 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
                 ModEntry::Mod(m) => spec_row(m),
             })
             .collect(),
-        Some(_) => build_rows(&inst, &manifest, &installed, &current, settings.author_mode, spec_row),
+        Some(_) => build_rows(&inst, app.state::<AppState>().game(), &manifest, &installed, &current, settings.author_mode, spec_row),
     };
 
     Ok(Some(BuildInfo {
@@ -542,7 +548,7 @@ pub fn start_update(app: AppHandle) -> CmdResult<()> {
     if settings.author_mode {
         return Err(AUTHOR_MODE_NO_UPDATE.into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2 перед обновлением".into());
     }
 
@@ -578,7 +584,7 @@ pub async fn switch_build(app: AppHandle, commit: String) -> CmdResult<()> {
     if settings.author_mode {
         return Err(AUTHOR_MODE_NO_UPDATE.into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2 перед сменой версии".into());
     }
     if app.state::<AppState>().verify.lock().unwrap().is_some() {
@@ -669,7 +675,7 @@ fn run_update(app: &AppHandle, manifest: &Manifest, settings: &Settings, cancel:
     let plan = plan::plan(manifest, &state, &current);
 
     let downloader = Downloader::new();
-    let installer = Installer { inst: &inst, game: lyno_core::games::cyberpunk(), manifest, downloader: &downloader, cancel };
+    let installer = Installer { inst: &inst, game: app.state::<AppState>().game(), manifest, downloader: &downloader, cancel };
     let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
     installer.apply(&plan, &mut |event| {
         match &event {
@@ -687,7 +693,7 @@ fn run_update(app: &AppHandle, manifest: &Manifest, settings: &Settings, cancel:
         }
     })?;
 
-    if let Some(dir) = &settings.game_dir {
+    if let Some(dir) = settings.game_dir() {
         inst.set_game_path(dir)?;
     }
     let json = serde_json::to_string_pretty(manifest)?;
@@ -731,9 +737,10 @@ pub async fn verify_build(app: AppHandle) -> CmdResult<Option<verify::Report>> {
 
     log::info!("integrity check of build {:?} started", installed.build_version);
     let handle = app.clone();
+    let game = app.state::<AppState>().game();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        verify::verify(&inst, lyno_core::games::cyberpunk(), &installed, &cancel, &mut |event| {
+        verify::verify(&inst, game, &installed, &cancel, &mut |event| {
             let is_bytes = matches!(event, install::Event::Bytes { .. });
             if !is_bytes || last_emit.elapsed().as_millis() >= 100 {
                 last_emit = std::time::Instant::now();
@@ -788,7 +795,7 @@ pub fn start_repair(app: AppHandle, ids: Vec<String>, base: bool, reset_settings
     if settings.author_mode {
         return Err(AUTHOR_MODE_NO_UPDATE.into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&app.state::<AppState>()) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2 перед починкой".into());
     }
     let path = install::state_path(&Instance::new(&settings.instance_dir));
@@ -818,7 +825,7 @@ pub fn set_mod_enabled(state: TauriState<'_, AppState>, id: String, enabled: boo
     if state.update.lock().unwrap().is_some() {
         return Err("Дождитесь окончания обновления сборки".into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&state) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2, чтобы включать и выключать моды".into());
     }
     let settings = state.settings.lock().unwrap().clone();
@@ -898,6 +905,7 @@ pub enum UserRow {
 /// there in MO2 (`plan::target_modlist` moves it to the section with the next update).
 #[tauri::command]
 pub fn user_mods(state: TauriState<'_, AppState>) -> CmdResult<Vec<UserRow>> {
+    let game = state.game();
     let settings = state.settings.lock().unwrap().clone();
     let inst = Instance::new(&settings.instance_dir);
     let path = inst.modlist_path(&profile(&inst));
@@ -924,7 +932,7 @@ pub fn user_mods(state: TauriState<'_, AppState>) -> CmdResult<Vec<UserRow>> {
         match e.separator_title() {
             Some(title) => UserRow::Separator { title: title.to_owned(), color: meta.color },
             None => {
-                let game = meta.nexus_game(lyno_core::games::cyberpunk());
+                let game = meta.nexus_game(game);
                 UserRow::Mod {
                     name: e.name.clone(),
                     enabled: e.state == EntryState::Enabled,
@@ -970,7 +978,7 @@ pub fn set_user_mod_enabled(state: TauriState<'_, AppState>, folder: String, ena
     if state.update.lock().unwrap().is_some() {
         return Err("Дождитесь окончания обновления сборки".into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&state) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2, чтобы включать и выключать моды".into());
     }
     let settings = state.settings.lock().unwrap().clone();
@@ -1031,7 +1039,7 @@ fn editable(state: &AppState) -> CmdResult<Instance> {
     if state.update.lock().unwrap().is_some() {
         return Err("Дождитесь окончания обновления сборки".into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(state) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2, чтобы менять моды".into());
     }
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
@@ -1296,7 +1304,7 @@ pub fn open_folder(app: AppHandle, folder: Folder) -> CmdResult<()> {
     let settings = app.state::<AppState>().settings.lock().unwrap().clone();
     let path = match folder {
         Folder::Instance => settings.instance_dir,
-        Folder::Game => settings.game_dir.ok_or("Папка игры не указана")?,
+        Folder::Game => settings.game_dir().map(Path::to_owned).ok_or("Папка игры не указана")?,
         // Without MO2's profile-local saves (the build keeps them off) the game
         // writes to the usual place, shared with the unmodded game.
         Folder::Saves => app.path().home_dir().map_err(err)?.join("Saved Games").join("CD Projekt Red").join("Cyberpunk 2077"),
@@ -1325,7 +1333,7 @@ fn open_dir(path: &std::path::Path) -> CmdResult<()> {
 #[tauri::command]
 pub fn executables(state: TauriState<'_, AppState>) -> Vec<mo2::Executable> {
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
-    let game = mo2::game_executable(lyno_core::games::cyberpunk(), installed_manifest(&inst).is_some_and(|m| m.redmod));
+    let game = mo2::game_executable(state.game(), installed_manifest(&inst).is_some_and(|m| m.redmod));
     inst.executables().into_iter().filter(|e| e.title != game).collect()
 }
 
@@ -1336,7 +1344,7 @@ pub fn set_coop(state: TauriState<'_, AppState>, active: bool) -> CmdResult<()> 
     if state.update.lock().unwrap().is_some() {
         return Err("Дождитесь окончания обновления сборки".into());
     }
-    if running_processes() != (false, false) {
+    if running_processes(&state) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2, чтобы переключить профиль".into());
     }
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
@@ -1357,11 +1365,12 @@ pub fn launch_game(state: TauriState<'_, AppState>, executable: Option<String>) 
     if state.author_job.lock().unwrap().is_some() {
         return Err(AUTHOR_JOB_RUNNING.into());
     }
-    if executable.is_none() && running_processes().0 {
-        return Err("Cyberpunk 2077 уже запущен".into());
+    let game = state.game();
+    if executable.is_none() && running_processes(&state).0 {
+        return Err(format!("{} уже запущен", game.name));
     }
-    let Some(game_dir) = settings.game_dir.as_deref().filter(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d)) else {
-        return Err("Не найдена папка Cyberpunk 2077. Укажите её в настройках.".into());
+    let Some(game_dir) = settings.game_dir().filter(|d| game.detect.is_game_dir(d)) else {
+        return Err(format!("Не найдена папка {}. Укажите её в настройках.", game.name));
     };
     let inst = Instance::new(&settings.instance_dir);
     let manifest = installed_manifest(&inst);
@@ -1382,16 +1391,16 @@ pub fn launch_game(state: TauriState<'_, AppState>, executable: Option<String>) 
     if !coop {
         snapshot(&inst, &profile, "Перед запуском игры", false);
     }
-    let executable = executable.unwrap_or_else(|| mo2::game_executable(lyno_core::games::cyberpunk(), redmod).to_owned());
+    let executable = executable.unwrap_or_else(|| mo2::game_executable(game, redmod).to_owned());
     log::info!("launching {executable:?} (profile {profile}, REDmod {redmod})");
-    let is_game = executable == mo2::game_executable(lyno_core::games::cyberpunk(), redmod);
+    let is_game = executable == mo2::game_executable(game, redmod);
     // A window the player opened on their own is not the "locked" one.
-    let mo2_was_open = running_processes().1;
+    let mo2_was_open = running_processes(&state).1;
     spawn_mo2(&inst, &mo2::run_args(&profile, &executable))?;
     if is_game {
         *state.last_launch.lock().unwrap() = Some(std::time::SystemTime::now());
         if !mo2_was_open {
-            crate::lock_window::hide_until_game_over();
+            crate::lock_window::hide_until_game_over(game.detect.process_name().to_owned());
         }
     }
     Ok(())
@@ -1399,10 +1408,11 @@ pub fn launch_game(state: TauriState<'_, AppState>, executable: Option<String>) 
 
 /// For a game that hangs: the launcher's own screen has no MO2 window with an Unlock button to fall back on.
 #[tauri::command]
-pub fn stop_game() {
+pub fn stop_game(state: TauriState<'_, AppState>) {
+    let process = state.game().detect.process_name();
     let mut sys = System::new();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    for p in sys.processes().values().filter(|p| p.name().to_string_lossy().eq_ignore_ascii_case(GAME_PROCESS)) {
+    for p in sys.processes().values().filter(|p| p.name().to_string_lossy().eq_ignore_ascii_case(process)) {
         p.kill();
     }
 }
@@ -1459,7 +1469,7 @@ pub fn instance_select(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResu
     use_instance(&state, entry.ok_or("Эта папка MO2 не добавлена в лаунчер")?)
 }
 
-/// Adds the player's own portable MO2 set up for Cyberpunk.
+/// Adds the player's own portable MO2 set up for the active game.
 #[tauri::command]
 pub fn instance_add(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResult<()> {
     let inst = Instance::new(&dir);
@@ -1470,12 +1480,13 @@ pub fn instance_add(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResult<
     if !inst.is_portable() {
         return Err("Это не портативный MO2 (в папке нет portable.txt): лаунчер работает только с портативными".into());
     }
+    let game = state.game();
     let ini = std::fs::read_to_string(inst.ini_path()).unwrap_or_default();
-    if !ini.lines().any(|l| l.trim() == "gameName=Cyberpunk 2077") {
-        return Err("Этот Mod Organizer 2 настроен не на Cyberpunk 2077".into());
+    if !ini.lines().any(|l| l.trim() == format!("gameName={}", game.mo2.game_name)) {
+        return Err(format!("Этот Mod Organizer 2 настроен не на {}", game.name));
     }
     let name = dir.file_name().map_or_else(|| "Mod Organizer 2".into(), |n| n.to_string_lossy().into_owned());
-    use_instance(&state, InstanceEntry { name, dir, build: false })
+    use_instance(&state, InstanceEntry { name, dir, game: game.id.clone(), build: false })
 }
 
 #[derive(Serialize)]
@@ -1490,7 +1501,7 @@ pub fn default_paths(app: AppHandle) -> CmdResult<DefaultPaths> {
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
     Ok(DefaultPaths {
         build_dir: settings::build_dir(&data_dir),
-        mo2_dir: settings::mo2_dir(&data_dir),
+        mo2_dir: settings::mo2_dir(&data_dir, &app.state::<AppState>().game().id),
     })
 }
 
@@ -1524,7 +1535,7 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
             // Not installed yet: allow changing the build folder before the first download.
             let mut s = state.settings.lock().unwrap();
             s.instances.retain(|i| !i.build);
-            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, build: true }
+            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: BUILD_GAME.into(), build: true }
         }
         Some(e) => {
             return Err(format!(
@@ -1532,32 +1543,79 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
                 e.dir.display()
             ));
         }
-        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, build: true },
+        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: BUILD_GAME.into(), build: true },
     };
     use_instance(&state, entry)
 }
 
-/// Makes `entry` the active instance, adding it to the list when new.
+/// Makes `entry` the active instance, adding it to the list when new; its game becomes the active one.
 fn use_instance(state: &AppState, entry: InstanceEntry) -> CmdResult<()> {
+    let game = known_game(state, &entry.game)?;
+    switch(state, game, |settings| {
+        if !settings.instances.iter().any(|i| i.dir == entry.dir) {
+            settings.instances.push(entry.clone());
+        }
+        settings.instance_dir = entry.dir.clone();
+    })
+}
+
+fn known_game(state: &AppState, id: &str) -> CmdResult<&'static Game> {
+    state.games.get(id).ok_or_else(|| format!("Игра «{id}» не поддерживается: её плагин не загружен"))
+}
+
+/// Applies `change` to the settings, with `game` as the active game, when nothing runs that works with the
+/// active instance.
+fn switch(state: &AppState, game: &'static Game, change: impl FnOnce(&mut Settings)) -> CmdResult<()> {
     if state.update.lock().unwrap().is_some() || crate::nexus::busy(state) {
         return Err("Дождитесь окончания установки, обновления или проверки".into());
     }
     let mut settings = state.settings.lock().unwrap().clone();
-    if !settings.instances.iter().any(|i| i.dir == entry.dir) {
-        settings.instances.push(entry.clone());
-    }
-    settings.instance_dir = entry.dir;
-    if let Some(game) = settings.game_dir.as_deref().filter(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d)) {
+    settings.select_game(&game.id);
+    change(&mut settings);
+    settings.detect_game_dir(game);
+    if let Some(dir) = settings.game_dir().filter(|d| game.detect.is_game_dir(d)) {
         let inst = Instance::new(&settings.instance_dir);
         if inst.ini_path().is_file() {
-            inst.set_game_path(game).map_err(err)?;
+            inst.set_game_path(dir).map_err(err)?;
         }
     }
     settings.save(&state.settings_path).map_err(err)?;
-    log::info!("instance {:?} (build: {})", settings.instance_dir, settings.build());
+    log::info!("game {}, instance {:?} (build: {})", game.id, settings.instance_dir, settings.build());
     *state.manifest.lock().unwrap() = None;
+    *state.game.lock().unwrap() = game;
     *state.settings.lock().unwrap() = settings;
     Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameInfo {
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Games {
+    games: Vec<GameInfo>,
+    /// Folders of `plugins/` that are no game the launcher can take.
+    errors: Vec<lyno_core::games::PluginError>,
+}
+
+/// The games the launcher can manage.
+#[tauri::command]
+pub fn games(state: TauriState<'_, AppState>) -> Games {
+    Games {
+        games: state.games.games.iter().map(|g| GameInfo { id: g.id.clone(), name: g.name.clone() }).collect(),
+        errors: state.games.errors.clone(),
+    }
+}
+
+/// Shows another game: its first instance, or none until the player sets one up.
+#[tauri::command]
+pub fn game_select(state: TauriState<'_, AppState>, id: String) -> CmdResult<()> {
+    let game = known_game(&state, &id)?;
+    switch(&state, game, |_| {})
 }
 
 /// Downloads the latest official MO2 into a new portable instance for Cyberpunk
@@ -1566,7 +1624,7 @@ fn use_instance(state: &AppState, entry: InstanceEntry) -> CmdResult<()> {
 pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
-    let default_dir = settings::mo2_dir(&data_dir);
+    let default_dir = settings::mo2_dir(&data_dir, &state.game().id);
     let dir = settings::resolve_install_dir(dir, default_dir.clone())?;
     if state.settings.lock().unwrap().instances.iter().any(|i| i.dir == dir) {
         return Err("В этой папке уже подключён Mod Organizer 2: выберите его в настройках".into());
@@ -1582,7 +1640,8 @@ pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
         }
         *slot = Some(cancel.clone());
     }
-    let game_dir = state.settings.lock().unwrap().game_dir.clone().filter(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d));
+    let game = state.game();
+    let game_dir = state.settings.lock().unwrap().game_dir().map(Path::to_owned).filter(|d| game.detect.is_game_dir(d));
     let name = if dir == default_dir {
         "Mod Organizer 2".into()
     } else {
@@ -1590,11 +1649,11 @@ pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     };
 
     std::thread::spawn(move || {
-        let result = setup_mo2(&app, &data_dir, &dir, game_dir.as_deref(), &cancel);
+        let result = setup_mo2(&app, game, &data_dir, &dir, game_dir.as_deref(), &cancel);
         let state = app.state::<AppState>();
         *state.update.lock().unwrap() = None;
         let finished = match result {
-            Ok(()) => match use_instance(&state, InstanceEntry { name, dir, build: false }) {
+            Ok(()) => match use_instance(&state, InstanceEntry { name, dir, game: game.id.clone(), build: false }) {
                 Ok(()) => Finished { ok: true, error: None },
                 Err(e) => Finished { ok: false, error: Some(e) },
             },
@@ -1609,7 +1668,7 @@ pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     Ok(())
 }
 
-fn setup_mo2(app: &AppHandle, data_dir: &Path, dir: &Path, game_dir: Option<&Path>, cancel: &AtomicBool) -> lyno_core::Result<()> {
+fn setup_mo2(app: &AppHandle, game: &Game, data_dir: &Path, dir: &Path, game_dir: Option<&Path>, cancel: &AtomicBool) -> lyno_core::Result<()> {
     let emit = |e: install::Event| {
         let _ = app.emit("update-progress", e);
     };
@@ -1628,18 +1687,20 @@ fn setup_mo2(app: &AppHandle, data_dir: &Path, dir: &Path, game_dir: Option<&Pat
         PartEvent::Retry { attempt, delay, error } => emit(install::Event::Retry { attempt, delay_secs: delay.as_secs(), error }),
     })?;
     emit(install::Event::Step { index: 2, total: 2, label: "Распаковка Mod Organizer 2".into() });
-    mo2::create_portable(&Instance::new(dir), lyno_core::games::cyberpunk(), &archive, game_dir)?;
+    mo2::create_portable(&Instance::new(dir), game, &archive, game_dir)?;
     let _ = std::fs::remove_file(&archive);
     Ok(())
 }
 
-fn game_started() -> Option<u64> {
+fn game_started(game: &Game) -> Option<u64> {
+    let process = game.detect.process_name();
     let mut sys = System::new();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    sys.processes().values().find(|p| p.name().to_string_lossy().eq_ignore_ascii_case(GAME_PROCESS)).map(|p| p.start_time())
+    sys.processes().values().find(|p| p.name().to_string_lossy().eq_ignore_ascii_case(process)).map(|p| p.start_time())
 }
 
-pub(crate) fn running_processes() -> (bool, bool) {
+/// Whether the active game and MO2 are running.
+pub(crate) fn running_processes(state: &AppState) -> (bool, bool) {
     let mut sys = System::new();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
     let is_running = |name: &str| {
@@ -1647,7 +1708,7 @@ pub(crate) fn running_processes() -> (bool, bool) {
             .values()
             .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
     };
-    (is_running(GAME_PROCESS), is_running(MO2_PROCESS))
+    (is_running(state.game().detect.process_name()), is_running(MO2_PROCESS))
 }
 
 /// Packs logs and install state into a zip on the desktop for the player to
@@ -1675,8 +1736,9 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
         .collect();
 
     let inst = Instance::new(&settings.instance_dir);
-    let (game_running, mo2_running) = running_processes();
-    let game_dir = settings.game_dir.as_deref();
+    let (game_running, mo2_running) = running_processes(&app.state::<AppState>());
+    let game = app.state::<AppState>().game();
+    let game_dir = settings.game_dir();
     let installed = State::load(&install::state_path(&inst)).unwrap_or_default();
     let yes_no = |b: bool| if b { "yes" } else { "no" };
     let summary = format!(
@@ -1684,7 +1746,7 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
          Created: {stamp} UTC\n\
          OS: {os}\n\
          Instance: {instance} (MO2 installed: {mo2})\n\
-         Game: {game} (found: {found}, REDmod: {redmod})\n\
+         Game: {name}, {game} (found: {found}, REDmod: {redmod})\n\
          Game exe: {exe}\n\
          Manifest URL: {url}\n\
          Installed build: {installed}\n\
@@ -1694,10 +1756,11 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
         os = System::long_os_version().unwrap_or_default(),
         instance = settings.instance_dir.display(),
         mo2 = yes_no(inst.is_installed()),
+        name = game.id,
         game = game_dir.map_or_else(|| "not set".into(), |d| d.display().to_string()),
-        found = yes_no(game_dir.is_some_and(|d| lyno_core::games::cyberpunk().detect.is_game_dir(d))),
+        found = yes_no(game_dir.is_some_and(|d| game.detect.is_game_dir(d))),
         redmod = yes_no(game_dir.is_some_and(game::has_redmod)),
-        exe = game_dir.and_then(|d| lyno_core::games::cyberpunk().detect.exe_version(d)).map_or_else(
+        exe = game_dir.and_then(|d| game.detect.exe_version(d)).map_or_else(
             || "unknown".into(),
             |v| format!("patch {} (product {:?}, file {:?})", v.patch(), v.product, v.file)
         ),
@@ -1710,7 +1773,7 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
     log::info!("writing report {}", dest.display());
 
     let profile = profile(&inst);
-    let game_dir = settings.game_dir.clone();
+    let game_dir = settings.game_dir().map(Path::to_owned);
     let path = dest.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let input = report::ReportInput {

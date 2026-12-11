@@ -9,15 +9,20 @@ import { mock } from "./mock";
 export interface InstanceEntry {
   name: string;
   dir: string;
+  /** Id of the game its MO2 manages. */
+  game: string;
   /** Installed and updated from the build's manifest; otherwise the player's own MO2. */
   build: boolean;
 }
 
 export interface Settings {
-  /** The active instance, one of `instances`; none of them before the first setup. */
+  /** Id of the game the launcher shows. */
+  activeGame: string;
+  /** The active instance, one of `instances` of the active game; none of them before its first setup. */
   instanceDir: string;
   instances: InstanceEntry[];
-  gameDir: string | null;
+  /** Each game's folder, by id. */
+  gameDirs: Record<string, string>;
   manifestUrl: string;
   /** The author releases from this instance: updates and repairs are off. */
   authorMode: boolean;
@@ -29,6 +34,15 @@ export interface Settings {
   updateCheckHours: number;
   /** Follow the beta channel: builds arrive before they are released to everyone. */
   beta: boolean;
+}
+
+export function gameDir(s: Settings): string | null {
+  return s.gameDirs[s.activeGame] ?? null;
+}
+
+export function setGameDir(s: Settings, dir: string | null): Pick<Settings, "gameDirs"> {
+  const { [s.activeGame]: _, ...others } = s.gameDirs;
+  return { gameDirs: dir ? { ...others, [s.activeGame]: dir } : others };
 }
 
 export interface Status {

@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type DefaultPaths, type GameInstall } from "../api";
+import { api, gameDir, setGameDir, type DefaultPaths, type GameInstall } from "../api";
 import logo from "../assets/logo.webp";
 import slashes from "../assets/slashes.webp";
 import { formatBytes } from "../format";
@@ -166,9 +166,9 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
 
   const pickGameFolder = async () => {
     setLocalError(null);
-    const picked = await api.pickFolder(settings?.gameDir ?? undefined);
+    const picked = await api.pickFolder((settings && gameDir(settings)) ?? undefined);
     if (!picked || !settings) return;
-    const ok = await saveSettings({ ...settings, gameDir: picked });
+    const ok = await saveSettings({ ...settings, ...setGameDir(settings, picked) });
     if (!ok) {
       setLocalError(useApp.getState().error);
     }

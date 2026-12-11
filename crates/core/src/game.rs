@@ -33,6 +33,11 @@ impl Detect {
         self.exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c))
     }
 
+    /// The game's process, as the OS lists it: its exe's file name.
+    pub fn process_name(&self) -> &str {
+        self.exe.rsplit('/').next().unwrap_or(&self.exe)
+    }
+
     pub fn is_game_dir(&self, dir: &Path) -> bool {
         self.exe_path(dir).is_file()
     }
@@ -413,6 +418,11 @@ mod tests {
             check("2.31", Some("3.080"), &exe([3, 0, 81, 0])),
             Some(GameMismatch { expected: "2.31".into(), found: None, newer: Some(true) })
         );
+    }
+
+    #[test]
+    fn process_is_the_exe_name() {
+        assert_eq!(cyberpunk().process_name(), "Cyberpunk2077.exe");
     }
 
     #[test]

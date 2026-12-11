@@ -8,11 +8,16 @@ mod settings;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
+use lyno_core::games::{Catalog, Game};
 use lyno_core::manifest::Manifest;
 use tauri::Manager;
 
 pub struct AppState {
     settings: Mutex<settings::Settings>,
+    /// Games built in and from `plugins/` of the data folder.
+    games: Catalog,
+    /// `settings.active_game` from `games`: its own lock, so it can be read while settings are held.
+    game: Mutex<&'static Game>,
     settings_path: std::path::PathBuf,
     /// Last manifest fetched from GitHub.
     manifest: Mutex<Option<Manifest>>,
@@ -29,6 +34,13 @@ pub struct AppState {
     nexus: nexus::NexusState,
     /// When the game last started (launched here, or first seen running): its logs are the last run's.
     last_launch: Mutex<Option<std::time::SystemTime>>,
+}
+
+impl AppState {
+    /// The game the launcher shows.
+    fn game(&self) -> &'static Game {
+        *self.game.lock().unwrap()
+    }
 }
 
 /// One rotated file is kept so a report still covers the session before
@@ -73,9 +85,21 @@ pub fn run() {
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_local_data_dir()?;
             let settings_path = config_dir.join("settings.json");
-            let settings = settings::Settings::load_or_default(&settings_path, &data_dir);
+            let mut settings = settings::Settings::load_or_default(&settings_path, &data_dir);
+            let games = Catalog::load(&data_dir.join("plugins"));
+            for e in &games.errors {
+                log::error!("game plugin {}: {}", e.dir.display(), e.message);
+            }
+            let game = games.get(&settings.active_game).unwrap_or_else(|| {
+                log::warn!("game {:?} has no plugin, showing {}", settings.active_game, games.games[0].id);
+                settings.select_game(&games.games[0].id);
+                games.games[0]
+            });
+            settings.detect_game_dir(game);
             app.manage(AppState {
                 settings: Mutex::new(settings),
+                games,
+                game: Mutex::new(game),
                 settings_path,
                 manifest: Mutex::new(None),
                 update: Mutex::new(None),
@@ -97,6 +121,8 @@ pub fn run() {
             commands::allow_background,
             commands::save_settings,
             commands::detect_games,
+            commands::games,
+            commands::game_select,
             commands::get_status,
             commands::fetch_build,
             commands::start_update,

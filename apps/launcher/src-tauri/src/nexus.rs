@@ -309,7 +309,7 @@ fn instance(state: &AppState) -> CmdResult<(Instance, String)> {
 #[tauri::command]
 pub fn nexus_updates(state: TauriState<'_, AppState>) -> CmdResult<UpdatesView> {
     let (inst, profile) = instance(&state)?;
-    let (tracked, untracked) = tracking::tracked_mods(&inst, lyno_core::games::cyberpunk(), &profile).map_err(err)?;
+    let (tracked, untracked) = tracking::tracked_mods(&inst, state.game(), &profile).map_err(err)?;
     Ok(view(&state, tracked, untracked, &Cache::load(&Cache::path(&inst))))
 }
 
@@ -335,8 +335,9 @@ pub async fn nexus_check(app: AppHandle, force: bool) -> CmdResult<Option<Update
         *slot = Some(cancel.clone());
     }
     let handle = app.clone();
+    let game = app.state::<AppState>().game();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let (tracked, untracked) = tracking::tracked_mods(&inst, lyno_core::games::cyberpunk(), &profile)?;
+        let (tracked, untracked) = tracking::tracked_mods(&inst, game, &profile)?;
         let mut cache = Cache::load(&Cache::path(&inst));
         let result = tracking::check(&api, &mut cache, &tracked, now(), force, &|| cancel.load(Ordering::Relaxed), &mut |done, total| {
             let _ = handle.emit("nexus-check", CheckProgress { done, total });
@@ -550,7 +551,7 @@ fn start_watcher(app: &AppHandle) {
                 }
                 return;
             }
-            if running_processes() == (false, false) {
+            if running_processes(&app.state::<AppState>()) == (false, false) {
                 log::info!("MO2 and the game are closed: {} waiting install(s) resume", waiting.len());
                 for id in waiting {
                     update_job(&app, id, |j| j.state = JobState::Queued);
@@ -652,7 +653,7 @@ fn job_needs(app: &AppHandle, id: u64) -> Vec<Need> {
         let mut cache = Cache::load(&Cache::path(&inst));
         cache.record_requirements(&game, mod_id, reqs.clone());
         cache.save()?;
-        let (tracked, _) = tracking::tracked_mods(&inst, lyno_core::games::cyberpunk(), &profile(&inst))?;
+        let (tracked, _) = tracking::tracked_mods(&inst, app.state::<AppState>().game(), &profile(&inst))?;
         Ok(tracking::needs(&game, mod_id, &reqs, &tracked))
     };
     ask().unwrap_or_else(|e| {
@@ -697,7 +698,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             std::thread::sleep(Duration::from_millis(500));
         }
     }
-    let (game, mo2) = running_processes();
+    let (game, mo2) = running_processes(&app.state::<AppState>());
     let mo2_running = game || mo2;
     let profile = profile(&inst);
     let id = job.id;
@@ -708,7 +709,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let key = secrets::get(Secret::NexusKey).ok_or_else(|| lyno_core::Error::Nexus { status: 401, message: String::new() })?;
             let api = NexusApi::new(&key);
             let installed = installed_manifest(&inst);
-            let ctx = Context { inst: &inst, game: lyno_core::games::cyberpunk(), profile: &profile, author: settings.author_mode, manifest: installed.as_ref(), now: now() };
+            let ctx = Context { inst: &inst, game: app.state::<AppState>().game(), profile: &profile, author: settings.author_mode, manifest: installed.as_ref(), now: now() };
             let mut last_emit = std::time::Instant::now() - Duration::from_secs(1);
             let result = mod_install::fetch(&api, &Downloader::new(), &ctx, &link, &cancelled, &mut |p| match p {
                 Progress::Resolved { mod_name, file_title, version, size, replaces } => update_job(app, id, |j| {
@@ -736,12 +737,12 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             }
         }
         Work::Install { archive, after, dest } => {
-            let download = mod_install::download_for(lyno_core::games::cyberpunk(), &archive);
+            let download = mod_install::download_for(app.state::<AppState>().game(), &archive);
             update_job(app, id, |j| j.describe(&download));
             let target = match dest {
                 Dest::Folder(folder) => Target::Replace(folder),
                 Dest::Named(name) => Target::New { personal: !settings.author_mode, after, name: Some(name) },
-                Dest::Own => match mod_install::target_for(&inst, lyno_core::games::cyberpunk(), &profile, &download, settings.author_mode, installed_manifest(&inst).as_ref(), after)? {
+                Dest::Own => match mod_install::target_for(&inst, app.state::<AppState>().game(), &profile, &download, settings.author_mode, installed_manifest(&inst).as_ref(), after)? {
                     Ok(t) => t,
                     Err(build_mod) => return Ok(Err(build_mod)),
                 },
@@ -757,7 +758,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             }
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&download), true);
-            let outcome = mod_install::install(&inst, lyno_core::games::cyberpunk(), &profile, &archive, &download, &target)?;
+            let outcome = mod_install::install(&inst, app.state::<AppState>().game(), &profile, &archive, &download, &target)?;
             return Ok(Ok(park(app, id, &inst, download, outcome)));
         }
         // The rest install a parked archive; MO2 open again means waiting again.
@@ -766,7 +767,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let p = parked()?;
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&p.download), true);
-            let outcome = mod_install::install(&inst, lyno_core::games::cyberpunk(), &profile, &p.archive, &p.download, &p.target)?;
+            let outcome = mod_install::install(&inst, app.state::<AppState>().game(), &profile, &p.archive, &p.download, &p.target)?;
             return Ok(Ok(park(app, id, &inst, p.download.clone(), outcome)));
         }
         Work::Fomod(choice) => {
@@ -780,7 +781,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let p = parked()?;
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&p.download), true);
-            mod_install::install_root(&inst, lyno_core::games::cyberpunk(), &profile, &p.archive, &p.download, &p.target, &root)?
+            mod_install::install_root(&inst, app.state::<AppState>().game(), &profile, &p.archive, &p.download, &p.target, &root)?
         }
     };
     Ok(Ok(Next::Done(outcome)))
@@ -795,7 +796,7 @@ fn park(app: &AppHandle, id: u64, inst: &Instance, download: Download, outcome: 
     let (archive, target, state, work) = match &outcome {
         Outcome::Deferred { archive, target } => (archive, target, JobState::WaitingMo2, Work::Resume),
         Outcome::Manual { archive, target } => (archive, target, JobState::ChoosingRoot, Work::Resume),
-        Outcome::Fomod { archive, target } => match mod_install::open_fomod(inst, lyno_core::games::cyberpunk(), archive, target) {
+        Outcome::Fomod { archive, target } => match mod_install::open_fomod(inst, app.state::<AppState>().game(), archive, target) {
             Ok(fomod) => {
                 let parked = Parked { archive: archive.clone(), download, target: target.clone(), fomod: Some(fomod) };
                 app.state::<AppState>().nexus.parked.lock().unwrap().insert(id, Arc::new(parked));
@@ -857,7 +858,8 @@ pub fn nexus_download(app: AppHandle, game: String, mod_id: u64, file_id: u64) -
 #[tauri::command]
 pub async fn downloads_recent(app: AppHandle) -> CmdResult<Vec<DownloadItem>> {
     let (inst, _) = instance(&app.state::<AppState>())?;
-    tauri::async_runtime::spawn_blocking(move || mod_install::recent_downloads(&inst, lyno_core::games::cyberpunk(), 40)).await.map_err(err)?.map_err(err)
+    let game = app.state::<AppState>().game();
+    tauri::async_runtime::spawn_blocking(move || mod_install::recent_downloads(&inst, game, 40)).await.map_err(err)?.map_err(err)
 }
 
 /// Deletes an archive of MO2's downloads with its `.meta`.
@@ -910,9 +912,9 @@ pub async fn archive_target(app: AppHandle, file: String) -> CmdResult<ArchiveTa
     let author = state.settings.lock().unwrap().author_mode;
     tauri::async_runtime::spawn_blocking(move || {
         let archive = archive_path(&inst, &file)?;
-        let download = mod_install::download_for(lyno_core::games::cyberpunk(), &archive);
+        let download = mod_install::download_for(app.state::<AppState>().game(), &archive);
         // A player's core build mod: no name to ask for, not even a separate one beside it.
-        let (replaces, build) = match mod_install::target_for(&inst, lyno_core::games::cyberpunk(), &profile, &download, author, installed_manifest(&inst).as_ref(), None).map_err(err)? {
+        let (replaces, build) = match mod_install::target_for(&inst, app.state::<AppState>().game(), &profile, &download, author, installed_manifest(&inst).as_ref(), None).map_err(err)? {
             Ok(Target::Replace(folder)) => (Some(folder), false),
             Ok(Target::Own { folder, .. }) => (Some(folder), true),
             Ok(Target::New { .. }) => (None, false),
@@ -993,7 +995,8 @@ fn requeue(app: &AppHandle, id: u64, work: Work) {
 #[tauri::command]
 pub async fn install_roots(app: AppHandle, id: u64) -> CmdResult<Vec<Root>> {
     let p = parked(&app, id)?;
-    tauri::async_runtime::spawn_blocking(move || mod_install::roots(lyno_core::games::cyberpunk(), &p.archive)).await.map_err(err)?.map_err(|e| job_error(&e))
+    let game = app.state::<AppState>().game();
+    tauri::async_runtime::spawn_blocking(move || mod_install::roots(game, &p.archive)).await.map_err(err)?.map_err(|e| job_error(&e))
 }
 
 /// Installs the folder `root` of a `ChoosingRoot` archive as the mod.

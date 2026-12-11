@@ -1,6 +1,6 @@
 import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Loader2, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
+import { api, gameDir, setGameDir, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
 import { InstanceSetup } from "../components/InstanceSetup";
 import { Integrity } from "../components/Integrity";
@@ -45,7 +45,7 @@ export function Settings() {
     run(async () => {
       const found = await api.detectGames();
       if (found.length > 0) {
-        update({ gameDir: found[0].path });
+        update(setGameDir(draft, found[0].path));
         setDetectNote(`Найдено: ${found.map((g) => g.store).join(", ")}`);
       } else {
         setDetectNote("Игра не найдена в Steam, GOG и Epic. Укажите папку вручную.");
@@ -79,11 +79,11 @@ export function Settings() {
       <div className="panel divide-y divide-line/60">
         <Field label="Папка Cyberpunk 2077" hint="Папка, в которой лежит bin\x64\Cyberpunk2077.exe.">
           <div className="flex gap-2">
-            <Input value={draft.gameDir ?? ""} onChange={(v) => update({ gameDir: v || null })} />
+            <Input value={gameDir(draft) ?? ""} onChange={(v) => update(setGameDir(draft, v || null))} />
             <Button
               onClick={async () => {
-                const picked = await api.pickFolder(draft.gameDir ?? undefined);
-                if (picked) update({ gameDir: picked });
+                const picked = await api.pickFolder(gameDir(draft) ?? undefined);
+                if (picked) update(setGameDir(draft, picked));
               }}
             >
               <FolderOpen size={15} />
