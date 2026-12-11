@@ -557,7 +557,7 @@ fn profile_warnings(dir: &Path) -> Vec<String> {
     let mut out = Vec::new();
     if enabled("LocalSettings") {
         out.push(
-            "profile uses profile-specific game settings: UserSettings.json is not shipped \
+            "profile uses profile-specific game settings: the game's settings files are not shipped \
              (graphics depend on the player's hardware), disable it in the profile options"
                 .to_owned(),
         );
