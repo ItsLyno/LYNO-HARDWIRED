@@ -23,6 +23,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant, reason = "parsed once per run")]
 enum Command {
     /// Pack an MO2 instance into a build release.
     Build {
@@ -33,9 +34,15 @@ enum Command {
         /// Build version, e.g. 1.4.0. The release tag is `build-<version>`.
         #[arg(long = "version", id = "build_version")]
         build_version: String,
-        /// Required Cyberpunk 2077 version, e.g. 2.31.
+        /// Required game version, e.g. 2.31.
         #[arg(long)]
         game_version: String,
+        /// The game of the modpack: an id of a built-in game.
+        #[arg(long, default_value = lyno_core::games::CYBERPUNK)]
+        game: String,
+        /// The modpack's name players see.
+        #[arg(long, default_value = "LYNO//HARDWIRED")]
+        name: String,
         #[arg(long, default_value = "2.5.2")]
         mo2_version: String,
         /// GitHub repository that hosts the releases.
@@ -107,6 +114,8 @@ fn build_cmd(command: Command) -> ExitCode {
         profile,
         build_version,
         game_version,
+        game,
+        name,
         mo2_version,
         repo,
         previous,
@@ -121,6 +130,10 @@ fn build_cmd(command: Command) -> ExitCode {
         unreachable!()
     };
 
+    let Some(game) = lyno_core::games::built_in_game(&game) else {
+        let ids: Vec<&str> = lyno_core::games::built_in().iter().map(|g| g.id.as_str()).collect();
+        return fail(format!("unknown game {game:?}, built in: {}", ids.join(", ")));
+    };
     let previous = match load_previous(previous, fresh, &repo) {
         Ok(p) => p,
         Err(e) => return fail(e),
@@ -139,8 +152,8 @@ fn build_cmd(command: Command) -> ExitCode {
     }
 
     let opts = BuildOptions {
-        game: lyno_core::games::cyberpunk(),
-        name: "LYNO//HARDWIRED".into(),
+        game,
+        name,
         profile,
         build_version: build_version.clone(),
         game_version,
