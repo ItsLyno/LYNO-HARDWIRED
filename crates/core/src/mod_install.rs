@@ -1117,6 +1117,20 @@ mod tests {
     }
 
     #[test]
+    fn a_smapi_pack_installs_as_its_mod_folders() {
+        let (dir, inst) = instance("");
+        std::fs::remove_file(crate::install::state_path(&inst)).unwrap();
+        let archive = dir.path().join("dl.zip");
+        zip_with(&archive, &[("Pack 1.2/A/manifest.json", b"{}"), ("Pack 1.2/B/manifest.json", b"{}"), ("Pack 1.2/B/b.dll", b"x")]);
+        let dl = Download { game: "stardewvalley".into(), ..download(1, "1.0") };
+        let out = install(&inst, games::stardew(), "LYNO", &archive, &dl, &Target::New { personal: true, after: None, name: None }).unwrap();
+        assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod".into() });
+        let mod_dir = inst.mods_dir().join("Cool_ Mod");
+        assert!(mod_dir.join("A/manifest.json").is_file() && mod_dir.join("B/b.dll").is_file());
+        assert_eq!(ModMeta::load(&mod_dir.join("meta.ini")).unwrap().nexus_game(games::stardew()), "stardewvalley");
+    }
+
+    #[test]
     fn installs_new_personal_mod_and_updates_it_in_place() {
         let (dir, inst) = instance("+Build Mod\r\n");
         let archive = dir.path().join("dl.zip");

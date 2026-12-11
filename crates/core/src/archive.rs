@@ -34,6 +34,10 @@ pub struct Checker {
     /// Top-level files the checker moves into a data folder.
     #[serde(default)]
     moves: Vec<Move>,
+    /// A top-level folder holding this file is a mod of its own, whatever its name: games whose
+    /// mods go into one folder side by side (Stardew Valley's SMAPI mods and their `manifest.json`).
+    #[serde(default)]
+    folder_with: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -166,12 +170,10 @@ impl Checker {
                     None => files.push(e),
                 }
             }
-            let kept: Vec<&&str> = files.iter().filter(|f| !ext_in(f, &self.drop)).collect();
-            let has_data_dir = dirs.iter().any(|d| self.is_data_dir(d));
-            let moved = kept.iter().any(|f| self.moved_to(f).is_some());
-            if has_data_dir || moved {
+            if entries.iter().filter_map(|e| e.strip_prefix(prefix.as_str())).any(|rel| self.makes_valid(rel)) {
                 return self.map_files(entries, &prefix);
             }
+            let kept: Vec<&&str> = files.iter().filter(|f| !ext_in(f, &self.drop)).collect();
             match (dirs.len(), kept.is_empty()) {
                 (1, true) => {
                     prefix.push_str(dirs.first().unwrap());
@@ -183,8 +185,15 @@ impl Checker {
         Layout::Mo2(Mo2Reason::Layout)
     }
 
-    fn is_data_dir(&self, dir: &str) -> bool {
-        self.data_dirs.iter().any(|d| d.eq_ignore_ascii_case(dir))
+    /// `rel`, a path from the top of a would-be mod, is what makes the checker accept it.
+    fn makes_valid(&self, rel: &str) -> bool {
+        match rel.split_once('/') {
+            Some((dir, rest)) => {
+                self.data_dirs.iter().any(|d| d.eq_ignore_ascii_case(dir))
+                    || self.folder_with.as_deref().is_some_and(|f| f.eq_ignore_ascii_case(rest))
+            }
+            None => self.moved_to(rel).is_some(),
+        }
     }
 
     fn moved_to(&self, file: &str) -> Option<&str> {
@@ -408,10 +417,7 @@ impl Checker {
         dirs.into_iter()
             .map(|path| {
                 let under: Vec<&str> = entries.iter().filter_map(|e| e.strip_prefix(path.as_str())).collect();
-                let valid = under.iter().any(|rel| match rel.split_once('/') {
-                    Some((dir, _)) => self.is_data_dir(dir),
-                    None => self.moved_to(rel).is_some(),
-                });
+                let valid = under.iter().any(|rel| self.makes_valid(rel));
                 Root { files: under.len(), valid, path }
             })
             .collect()
@@ -444,6 +450,22 @@ mod tests {
             Layout::Files(f) => f.iter().map(|(_, t)| t.as_str()).collect(),
             other => panic!("{other:?}"),
         }
+    }
+
+    fn stardew() -> &'static Checker {
+        &crate::games::stardew().archive
+    }
+
+    #[test]
+    fn smapi_mods_are_folders_with_a_manifest() {
+        let one = stardew().layout(&names(&["Cool Mod/manifest.json", "Cool Mod/Cool.dll", "Cool Mod/i18n/de.json"]));
+        assert_eq!(targets(&one), ["Cool Mod/manifest.json", "Cool Mod/Cool.dll", "Cool Mod/i18n/de.json"]);
+        let pack = stardew().layout(&names(&["Pack 1.2/readme.txt", "Pack 1.2/A/MANIFEST.json", "Pack 1.2/B/manifest.json", "Pack 1.2/B/assets/x.png"]));
+        assert_eq!(targets(&pack), ["readme.txt", "A/MANIFEST.json", "B/manifest.json", "B/assets/x.png"]);
+        assert_eq!(stardew().layout(&names(&["manifest.json", "Cool.dll"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(stardew().layout(&names(&["archive/pc/mod/a.archive"])), Layout::Mo2(Mo2Reason::Layout));
+        let roots: Vec<(String, bool)> = stardew().roots(&names(&["Pack/A/manifest.json"])).into_iter().map(|r| (r.path, r.valid)).collect();
+        assert_eq!(roots, [("".to_owned(), false), ("Pack/".to_owned(), true), ("Pack/A/".to_owned(), false)]);
     }
 
     #[test]

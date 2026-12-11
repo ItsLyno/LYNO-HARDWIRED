@@ -62,13 +62,37 @@ impl Game {
     }
 }
 
-pub fn cyberpunk() -> &'static Game {
-    static GAME: OnceLock<Game> = OnceLock::new();
-    GAME.get_or_init(|| {
-        let mut game = Game::parse(include_str!("../../games/cyberpunk2077/game.toml")).expect("built-in cyberpunk2077 game.toml");
-        game.basic_games_plugin = Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py"));
-        game
+/// `game.toml` of each built-in game and the `basic_games` plugin it names.
+const BUILT_IN: &[(&str, Option<&[u8]>)] = &[
+    (include_str!("../../games/cyberpunk2077/game.toml"), Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py"))),
+    (include_str!("../../games/stardewvalley/game.toml"), None),
+];
+
+pub fn built_in() -> &'static [Game] {
+    static GAMES: OnceLock<Vec<Game>> = OnceLock::new();
+    GAMES.get_or_init(|| {
+        BUILT_IN
+            .iter()
+            .map(|(text, plugin)| {
+                let mut game = Game::parse(text).unwrap_or_else(|e| panic!("built-in game.toml: {e}"));
+                game.basic_games_plugin = *plugin;
+                game
+            })
+            .collect()
     })
+}
+
+fn built_in_game(id: &str) -> &'static Game {
+    built_in().iter().find(|g| g.id == id).unwrap_or_else(|| panic!("no built-in game {id}"))
+}
+
+pub fn cyberpunk() -> &'static Game {
+    built_in_game("cyberpunk2077")
+}
+
+#[cfg(test)]
+pub(crate) fn stardew() -> &'static Game {
+    built_in_game("stardewvalley")
 }
 
 /// A game folder of `plugins/` the launcher could not take.
@@ -89,7 +113,7 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn load(plugins: &Path) -> Self {
-        let mut games = vec![cyberpunk()];
+        let mut games: Vec<&'static Game> = built_in().iter().collect();
         let mut errors = Vec::new();
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(plugins)
             .map(|entries| entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect())
@@ -143,9 +167,11 @@ private_profile_files = []
     }
 
     #[test]
-    fn built_in_cyberpunk_parses() {
+    fn built_in_games_parse() {
         assert_eq!(cyberpunk().id, "cyberpunk2077");
         assert!(cyberpunk().basic_games_plugin.is_some());
+        assert_eq!(stardew().mo2.executable, "SMAPI");
+        assert!(stardew().basic_games_plugin.is_none());
     }
 
     #[test]
@@ -174,7 +200,7 @@ private_profile_files = []
 
         let c = Catalog::load(&plugins);
         let ids: Vec<&str> = c.games.iter().map(|g| g.id.as_str()).collect();
-        assert_eq!(ids, ["cyberpunk2077", "witcher3"]);
+        assert_eq!(ids, ["cyberpunk2077", "stardewvalley", "witcher3"]);
         assert_eq!(c.get("witcher3").unwrap().basic_games_plugin, Some(&b"plugin"[..]));
         let failed: Vec<&str> = c.errors.iter().map(|e| e.dir.file_name().unwrap().to_str().unwrap()).collect();
         assert_eq!(failed, ["broken", "empty", "no-py", "twin"]);
@@ -185,7 +211,7 @@ private_profile_files = []
     #[test]
     fn no_plugins_folder_is_just_the_built_ins() {
         let c = Catalog::load(Path::new("/nonexistent/plugins"));
-        assert_eq!(c.games.len(), 1);
+        assert_eq!(c.games.len(), built_in().len());
         assert!(c.errors.is_empty());
     }
 }

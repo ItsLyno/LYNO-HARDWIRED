@@ -1,0 +1,27 @@
+api = 1
+id = "stardewvalley"
+name = "Stardew Valley"
+nexus = "stardewvalley"
+
+# MO2's own `basic_games/games/game_stardewvalley.py`: mods go to the game's `Mods/` (`GameDataPath`),
+# and they load only through SMAPI, which runs the game in its own process.
+[mo2]
+game_name = "Stardew Valley"
+executable = "SMAPI"
+
+[detect]
+exe = "Stardew Valley.exe"
+process = "StardewModdingAPI.exe"
+steam_dir = "Stardew Valley"
+gog = "1453375253"
+
+# `StardewValleyModDataChecker`: a mod is a folder holding a SMAPI `manifest.json`; it fixes nothing.
+[archive]
+data_dirs = []
+folder_with = "manifest.json"
+
+[rules]
+runtime = []
+# SMAPI mods write their `config.json` next to themselves on the first run and when it changes.
+settings = ["**/config.json"]
+private_profile_files = []

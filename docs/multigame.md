@@ -14,7 +14,8 @@ LYNO//HARDWIRED the first modpack.
   built-in Rust code keyed by the game id. Third-party code plugins (WASM) only if someone needs them.
 - **The build becomes modpacks for any game.** Manifest, packages, publish, update and verify take their
   rules from the game. Coop stays a Cyberpunk feature.
-- **Second game: The Witcher 3**, through `game.toml` only. BG3 is third: it needs `modsettings.lsx`, the
+- **Second game: Stardew Valley** (small, cheap, heavily modded: quick to check by hand), through `game.toml`
+  only; its checker needed `folder_with` (a mod is any folder holding `manifest.json`) and SMAPI a `process`. BG3 is third: it needs `modsettings.lsx`, the
   first load-order extension. Bethesda games (plugins.txt, LOOT) later.
 
 ## Model
@@ -40,7 +41,7 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    types): commands use the active game; `games` / `game_select`; an nxm link for another game is refused.
 4. **UI.** Game rail, "add game" from detection over all plugins, instances per game, profile
    create/copy/rename/delete/switch. Check: `pnpm build`, mock with two games, manual run on Windows.
-5. **The Witcher 3.** Check: e2e install of an archive into a Witcher 3 instance; manual run through MO2.
+5. **Stardew Valley.** Built in. Check: install of a SMAPI pack (`mod_install` test); manual run through MO2 + SMAPI.
 6. **Modpacks for any game.** `game` in the manifest (`serde(default)`: Cyberpunk, no schema bump),
    `lyno-pack --game`. Check: e2e build → install → update for the second game.
 7. **Plugin management in the UI.**

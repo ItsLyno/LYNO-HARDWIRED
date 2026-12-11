@@ -13,6 +13,8 @@ use serde::Deserialize;
 pub struct Detect {
     /// The game's exe, relative to its folder.
     exe: String,
+    /// The game's process when another exe than `exe` runs it (a mod loader).
+    process: Option<String>,
     /// Its folder under `steamapps/common/`.
     steam_dir: Option<String>,
     /// GOG's game id: its install path is in the registry under it.
@@ -33,9 +35,9 @@ impl Detect {
         self.exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c))
     }
 
-    /// The game's process, as the OS lists it: its exe's file name.
+    /// The game's process, as the OS lists it: by default its exe's file name.
     pub fn process_name(&self) -> &str {
-        self.exe.rsplit('/').next().unwrap_or(&self.exe)
+        self.process.as_deref().unwrap_or_else(|| self.exe.rsplit('/').next().unwrap_or(&self.exe))
     }
 
     pub fn is_game_dir(&self, dir: &Path) -> bool {
@@ -421,8 +423,9 @@ mod tests {
     }
 
     #[test]
-    fn process_is_the_exe_name() {
+    fn process_is_the_exe_name_unless_another_runs_the_game() {
         assert_eq!(cyberpunk().process_name(), "Cyberpunk2077.exe");
+        assert_eq!(crate::games::stardew().detect.process_name(), "StardewModdingAPI.exe");
     }
 
     #[test]
