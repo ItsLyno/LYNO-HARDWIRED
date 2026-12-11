@@ -1,26 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
-  --color-bg: #07080b;
-  --color-surface: #0f1117;
-  --color-raised: #181b23;
-  --color-line: #222632;
-  --color-fg: #eef0f5;
-  --color-muted: #8b91a1;
-  --color-faint: #5b6172;
-  /* The main accent: reserved for the primary action. */
+  --radius-control: 0.5rem;
+
+  --color-bg: #000;
+  --color-surface: color-mix(in srgb, var(--color-neutral-950) 97%, var(--color-white));
+  --color-raised: color-mix(in srgb, var(--color-neutral-950) 92%, var(--color-white));
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-input: rgb(255 255 255 / 0.11);
+  --color-fg: var(--color-neutral-100);
+  --color-muted: var(--color-neutral-400);
+  --color-faint: var(--color-neutral-500);
   --color-accent: #f3e600;
   --color-accent-fg: #121200;
-  /* Secondary neon: focus, progress, the launcher update bar. Never on a button fill. */
-  --color-neon: #00e5ff;
-  --color-ok: #3cf2a0;
-  --color-warn: #ffb020;
-  --color-bad: #ff3b5c;
-
-  --shadow-glow: 0 0 28px -6px rgb(243 230 0 / 0.55);
+  --color-neon: oklch(0.571 0.21 264);
+  --color-ok: var(--color-emerald-400);
+  --color-warn: var(--color-amber-400);
+  --color-bad: var(--color-red-400);
 }
 
 html,
@@ -31,11 +30,8 @@ body,
 
 body {
   margin: 0;
-  /* Two faint neon washes in opposite corners: the only decoration, everything else stays flat. */
-  background:
-    radial-gradient(900px 520px at 0% 0%, rgb(243 230 0 / 0.045), transparent 65%),
-    radial-gradient(900px 620px at 100% 100%, rgb(0 229 255 / 0.05), transparent 65%),
-    var(--color-bg);
+  color-scheme: dark;
+  background: var(--color-bg);
   color: var(--color-fg);
   font-family: var(--font-sans);
   font-size: 14px;
@@ -49,7 +45,7 @@ input {
 }
 
 ::selection {
-  background: rgb(0 229 255 / 0.3);
+  background: color-mix(in srgb, var(--color-neon) 30%, transparent);
 }
 
 :focus-visible {
@@ -59,20 +55,18 @@ input {
 
 /* WebView2 is Chromium: thin rounded scrollbars instead of the Windows default. */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--color-line);
-  border: 3px solid transparent;
+  background: rgb(255 255 255 / 0.36);
   border-radius: 999px;
-  background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: var(--color-faint);
+  background-color: rgb(255 255 255 / 0.45);
 }
 
 @utility label {
@@ -82,7 +76,8 @@ input {
 }
 
 @utility panel {
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-line);
   background: var(--color-surface);
 }
 

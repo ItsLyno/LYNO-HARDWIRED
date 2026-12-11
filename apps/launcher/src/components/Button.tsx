@@ -1,31 +1,34 @@
+import { cva, type VariantProps } from "class-variance-authority";
 import type { ButtonHTMLAttributes } from "react";
+import { cn } from "../lib/cn";
 
-type Variant = "primary" | "secondary" | "ghost";
-type Size = "md" | "lg" | "icon";
-
-const variants: Record<Variant, string> = {
-  primary:
-    "bg-accent text-accent-fg shadow-glow hover:brightness-105 disabled:bg-raised disabled:text-faint disabled:shadow-none",
-  secondary: "bg-raised text-fg hover:bg-line disabled:text-faint",
-  ghost: "text-muted hover:bg-raised hover:text-fg disabled:text-faint",
-};
-
-const sizes: Record<Size, string> = {
-  md: "h-9 px-4 text-sm",
-  lg: "h-12 px-7 text-[15px]",
-  icon: "size-9 text-sm",
-};
+const buttonVariants = cva(
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control border font-medium outline-none transition-[box-shadow,scale,background-color] active:not-disabled:scale-[0.97] focus-visible:ring-2 focus-visible:ring-neon focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-64 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  {
+    defaultVariants: { variant: "secondary", size: "md" },
+    variants: {
+      variant: {
+        primary:
+          "border-accent bg-accent text-accent-fg shadow-xs shadow-accent/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] hover:not-disabled:bg-accent/90 active:shadow-none",
+        secondary:
+          "border-input bg-input/32 text-fg shadow-xs/5 hover:not-disabled:bg-input/64 active:shadow-none",
+        ghost: "border-transparent text-muted hover:not-disabled:bg-white/4 hover:not-disabled:text-fg",
+      },
+      size: {
+        md: "h-8 px-[calc(--spacing(3)-1px)] text-sm",
+        lg: "h-10 px-[calc(--spacing(4)-1px)] text-[15px]",
+        icon: "size-8 text-sm",
+      },
+    },
+  },
+);
 
 export function Button({
-  variant = "secondary",
-  size = "md",
-  className = "",
+  variant,
+  size,
+  className,
+  type = "button",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
-  return (
-    <button
-      {...props}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap transition disabled:cursor-not-allowed ${variants[variant]} ${sizes[size]} ${className}`}
-    />
-  );
+}: ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>) {
+  return <button {...props} type={type} className={cn(buttonVariants({ variant, size }), className)} />;
 }
