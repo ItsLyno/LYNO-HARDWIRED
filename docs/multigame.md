@@ -34,9 +34,10 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    with phase 5, where a second game makes the gating testable. Check: existing tests and `e2e.rs` pass
    unchanged.
 2. **External game files.** Loader for `game.toml` from the launcher's `plugins/`, `api` version,
-   errors shown instead of crashing.
+   errors shown instead of crashing. *Done*: `games::Catalog`; errors are logged and returned by `games`.
 3. **Settings v2.** `games → instances → profiles`, `active_game`; migration from older `settings.json`.
-   Existing folders stay where they are. Check: migration tests on old settings fixtures.
+   Existing folders stay where they are. Check: migration tests on old settings fixtures. *Done* (backend and
+   types): commands use the active game; `games` / `game_select`; an nxm link for another game is refused.
 4. **UI.** Game rail, "add game" from detection over all plugins, instances per game, profile
    create/copy/rename/delete/switch. Check: `pnpm build`, mock with two games, manual run on Windows.
 5. **The Witcher 3.** Check: e2e install of an archive into a Witcher 3 instance; manual run through MO2.
