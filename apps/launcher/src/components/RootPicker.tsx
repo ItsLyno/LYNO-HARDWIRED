@@ -75,8 +75,8 @@ export function RootPicker({ jobId, onClose }: { jobId: number; onClose: () => v
                   style={{ paddingLeft: 12 + depth * 18 }}
                   className={`flex w-full items-center gap-2 py-1.5 pr-3 text-left text-[13px] ${on ? "bg-raised" : "hover:bg-raised/60"}`}
                 >
-                  <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border ${on ? "border-neon bg-neon" : "border-line"}`}>
-                    {on && <span className="size-1.5 rounded-full bg-bg" />}
+                  <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border ${on ? "border-accent bg-accent" : "border-input bg-input/32"}`}>
+                    {on && <span className="size-1.5 rounded-full bg-accent-fg" />}
                   </span>
                   <span className={`min-w-0 flex-1 truncate ${r.valid ? "text-fg" : "text-muted"}`}>{name}</span>
                   {r.valid && <Check size={13} className="shrink-0 text-ok" />}

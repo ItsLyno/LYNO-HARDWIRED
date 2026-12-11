@@ -177,16 +177,16 @@ export function FomodWizard({ jobId, onClose }: { jobId: number; onClose: () => 
                                 click(gi, pi);
                               }}
                               onMouseEnter={() => setFocus({ group: gi, plugin: pi })}
-                              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors ${
+                              className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${
                                 active ? "bg-raised" : "hover:bg-raised/60"
                               } ${kind === "notUsable" ? "text-faint" : ""}`}
                             >
                               <span
-                                className={`inline-flex size-4 shrink-0 items-center justify-center ${radio ? "rounded-full" : "rounded"} border ${
-                                  on ? "border-neon bg-neon text-bg" : "border-line"
+                                className={`inline-flex size-4 shrink-0 items-center justify-center ${radio ? "rounded-full" : "rounded-[.25rem]"} border ${
+                                  on ? "border-accent bg-accent text-accent-fg" : "border-input bg-input/32"
                                 }`}
                               >
-                                {on && (radio ? <span className="size-1.5 rounded-full bg-bg" /> : <Check size={12} strokeWidth={3} />)}
+                                {on && (radio ? <span className="size-1.5 rounded-full bg-accent-fg" /> : <Check size={12} strokeWidth={3} />)}
                               </span>
                               <span className="min-w-0 flex-1 truncate">{p.name}</span>
                               {kindHints[kind] && (
