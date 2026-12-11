@@ -28,12 +28,26 @@ pub struct Game {
     pub mo2: GameSupport,
     pub archive: Checker,
     pub rules: Rules,
+    #[serde(default)]
+    pub modpack: Option<Modpack>,
+    /// The folder of `plugins/` the game came from; none for a built-in one.
+    #[serde(skip)]
+    pub plugin_dir: Option<PathBuf>,
     /// The `basic_games` plugin `mo2.basic_games` names.
     #[serde(skip)]
     pub basic_games_plugin: Option<&'static [u8]>,
     /// `cover.<ext>` next to `game.toml`, 3:4: (MIME type, bytes).
     #[serde(skip)]
     pub cover: Option<(&'static str, &'static [u8])>,
+}
+
+/// A modpack the launcher installs and updates for the game: `[modpack]` of `game.toml`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Modpack {
+    pub name: String,
+    /// The release channel's `manifest.json`; the beta one is `manifest-beta.json` next to it.
+    pub manifest: String,
 }
 
 const COVERS: &[(&str, &str)] = &[("cover.jpg", "image/jpeg"), ("cover.png", "image/png"), ("cover.webp", "image/webp")];
@@ -140,7 +154,7 @@ impl Catalog {
                 false => Ok(game),
             });
             match game {
-                Ok(game) => games.push(Box::leak(Box::new(game))),
+                Ok(game) => games.push(Box::leak(Box::new(Game { plugin_dir: Some(dir), ..game }))),
                 Err(message) => errors.push(PluginError { dir, message }),
             }
         }
@@ -150,6 +164,28 @@ impl Catalog {
     pub fn get(&self, id: &str) -> Option<&'static Game> {
         self.games.iter().copied().find(|g| g.id == id)
     }
+}
+
+/// Copies the game folder `source` into `plugins/<id>`; the launcher loads it on its next start.
+pub fn install_plugin(plugins: &Path, source: &Path) -> Result<PathBuf, String> {
+    let game = Game::load(source)?;
+    if Catalog::load(plugins).get(&game.id).is_some() {
+        return Err(format!("id {:?} is already taken", game.id));
+    }
+    let to = plugins.join(&game.id);
+    let part = plugins.join(format!("{}.part", game.id));
+    let _ = std::fs::remove_dir_all(&part);
+    crate::profiles::copy_dir(source, &part).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+    Ok(to)
+}
+
+/// Deletes a plugin's folder; its game stays loaded until the launcher restarts.
+pub fn remove_plugin(plugins: &Path, dir: &Path) -> Result<(), String> {
+    if dir.parent() != Some(plugins) || dir.file_name().is_none() {
+        return Err(format!("{}: not a folder of {}", dir.display(), plugins.display()));
+    }
+    std::fs::remove_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))
 }
 
 #[cfg(test)]
@@ -187,6 +223,40 @@ private_profile_files = []
         assert!(cyberpunk().basic_games_plugin.is_some());
         assert_eq!(stardew().mo2.executable, "SMAPI");
         assert!(stardew().basic_games_plugin.is_none());
+    }
+
+    #[test]
+    fn a_game_may_have_a_modpack_to_follow() {
+        let lyno = cyberpunk().modpack.as_ref().unwrap();
+        assert_eq!(lyno.name, "LYNO//HARDWIRED");
+        assert!(lyno.manifest.ends_with("/build/manifest.json"));
+        assert!(stardew().modpack.is_none());
+        let text = format!("{MINIMAL}[modpack]\nname = \"W\"\nmanifest = \"https://x/manifest.json\"\n");
+        assert_eq!(Game::parse(&text).unwrap().modpack.unwrap().manifest, "https://x/manifest.json");
+    }
+
+    #[test]
+    fn plugins_install_from_a_folder_and_remove() {
+        let dir = tempfile::tempdir().unwrap();
+        let plugins = dir.path().join("plugins");
+        plugin(dir.path(), "Witcher Plugin v2", &[("game.toml", MINIMAL), ("cover.png", "png")]);
+        let source = dir.path().join("Witcher Plugin v2");
+        let installed = install_plugin(&plugins, &source).unwrap();
+        assert_eq!(installed, plugins.join("witcher3"));
+        assert!(installed.join("cover.png").is_file());
+        let c = Catalog::load(&plugins);
+        assert_eq!(c.get("witcher3").unwrap().plugin_dir.as_deref(), Some(installed.as_path()));
+        assert_eq!(cyberpunk().plugin_dir, None);
+
+        assert!(install_plugin(&plugins, &source).unwrap_err().contains("witcher3"), "taken by the installed one");
+        plugin(dir.path(), "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher3\"", "id = \"stardewvalley\""))]);
+        assert!(install_plugin(&plugins, &dir.path().join("twin")).is_err(), "a built-in id");
+        plugin(dir.path(), "broken", &[("game.toml", "api = 1")]);
+        assert!(install_plugin(&plugins, &dir.path().join("broken")).is_err());
+
+        remove_plugin(&plugins, &installed).unwrap();
+        assert!(!installed.exists());
+        assert!(remove_plugin(&plugins, dir.path()).is_err(), "only folders of plugins/");
     }
 
     #[test]

@@ -102,7 +102,7 @@ pub fn select(inst: &Instance, name: &str) -> Result<()> {
     std::fs::write(&path, out).map_err(|e| Error::io(&path, e))
 }
 
-fn copy_dir(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).map_err(|e| Error::io(to, e))?;
     for e in std::fs::read_dir(from).map_err(|e| Error::io(from, e))? {
         let e = e.map_err(|e| Error::io(from, e))?;
