@@ -58,6 +58,7 @@ interface Field {
   cols: number;
   rows: number;
   density: Float32Array;
+  rowFade: Float32Array;
   image: ImageData;
 }
 
@@ -218,7 +219,7 @@ function paint(field: Field, ripples: Ripple[], now: number) {
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const index = row * cols + col;
-      let value = density[index];
+      let value = density[index] * field.rowFade[row];
       let glow = 0;
       if (ripples.length > 0) {
         const [shift, crest] = rippleShift(ripples, col * CELL_PX, row * CELL_PX, now);
@@ -254,7 +255,7 @@ function usePictureSrc(source: Background["source"], path: string | null): strin
   return source === "custom" && path && allowed === path ? convertFileSrc(path) : null;
 }
 
-export function BackgroundLayer({ className }: { className: string }) {
+export function BackgroundLayer({ className, fade = false }: { className: string; fade?: boolean }) {
   const { source, path, intensity } = useBackground();
   const picture = usePictureSrc(source, path);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -299,7 +300,8 @@ export function BackgroundLayer({ className }: { className: string }) {
       const cols = Math.ceil(host.clientWidth / CELL_PX);
       const rows = Math.ceil(host.clientHeight / CELL_PX);
       if (cols === 0 || rows === 0) return;
-      const next: Field = { cols, rows, density: new Float32Array(cols * rows), image: new ImageData(cols, rows) };
+      const rowFade = Float32Array.from({ length: rows }, (_, row) => (fade ? 1 - smoothstep(0.15, 0.95, row / rows) : 1));
+      const next: Field = { cols, rows, density: new Float32Array(cols * rows), rowFade, image: new ImageData(cols, rows) };
       const loaded = picture ? await loadPicture(picture) : null;
       if (disposed) return;
       animate = !(loaded && writeImage(next, loaded)) && !reduceMotion;
@@ -346,7 +348,7 @@ export function BackgroundLayer({ className }: { className: string }) {
       document.removeEventListener("visibilitychange", onVisibility);
       setReady(false);
     };
-  }, [source, picture]);
+  }, [source, picture, fade]);
 
   if (source === "none") return null;
   const dot = `radial-gradient(circle at center, #000 ${DOT_RADIUS_PX}px, transparent ${DOT_RADIUS_PX + 0.4}px)`;

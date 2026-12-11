@@ -136,7 +136,7 @@ export default function App() {
       <div className="flex h-full">
         <Sidebar />
         <div className="relative isolate flex min-w-0 flex-1 flex-col">
-          <BackgroundLayer className="absolute inset-x-0 top-0 -z-10 h-38 [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
+          <BackgroundLayer fade className="absolute inset-x-0 top-0 -z-10 h-34 [mask-image:linear-gradient(to_bottom,#000_70%,transparent)]" />
           <Topbar />
           <main className={`relative min-h-0 flex-1 overflow-y-auto ${page === "mods" ? "" : "px-6 pt-5 pb-6"}`}>
             <PageView />
