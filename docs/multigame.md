@@ -49,10 +49,32 @@ Game (plugin)       cyberpunk2077, witcher3, ...
 6. **Modpacks for any game.** `game` in the manifest (`serde(default)`: Cyberpunk, no schema bump),
    `lyno-pack --game` / `--name`. Check: e2e build → install → update for the second game. *Done*: `Installer::apply`
    refuses a manifest of another game, `build` a `previous` of another game; REDmod and patch names (`game_exe`)
-   only for Cyberpunk. The launcher takes the build's game from its instance (`Settings::build_game`, Cyberpunk before
-   one is installed) and refuses a channel manifest of another game. Still one channel (`manifest_url`) for the
-   launcher: a modpack per game, each with its own channel, comes with plugin management.
-7. **Plugin management in the UI.**
+   only for Cyberpunk. The launcher refuses a channel manifest of another game.
+7. **Plugin management in the UI, a modpack per game.** *Done*: `[modpack]` of `game.toml` names the game's channel
+   (LYNO//HARDWIRED is Cyberpunk's), `Settings::manifest_urls` overrides it per game (older `manifestUrl` becomes
+   Cyberpunk's); one build instance per game (`Settings::build_instance`, by default `games/<id>/modpack`, Cyberpunk's
+   stays at `instance`). Settings → Игра lists games and broken plugins, adds a plugin from its folder
+   (`games::install_plugin`: a copy into `plugins/<id>`), deletes one, restarts the launcher to load the change.
+   Still global: author mode and its repository (`author_repo`), the Saves folder (Cyberpunk's).
+
+## Writing a game plugin
+
+A folder with `game.toml` (and the files it names), added in Settings → Игра or copied into `plugins/` of the
+launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-in games are the examples:
+`crates/core/games/<id>/game.toml`. Fields (unknown ones are errors):
+
+| Field | What |
+|---|---|
+| `api = 1` | The format version; another one is refused |
+| `id`, `name`, `nexus` | Id (`a-z0-9_-`, also the folder in `plugins/`), name shown, Nexus domain |
+| `[mo2]` `game_name`, `executable` | MO2's game plugin name (`gameName`) and the title of the executable to play with |
+| `[mo2]` `binary` | Optional: what `executable` starts, from the game folder, when not the game's exe (a loader) |
+| `[mo2]` `basic_games` | Optional: a `basic_games` `.py` next to `game.toml`, put into a downloaded MO2 |
+| `[detect]` `exe`, `process`, `steam_dir`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids |
+| `[archive]` `data_dirs`, `drop`, `moves`, `folder_with` | MO2's mod data checker: valid top folders, extensions to drop, loose files to move, a file that makes a folder a mod |
+| `[rules]` `runtime`, `settings`, `private_profile_files` | Globs: generated files never shipped, settings kept for the player, profile files not shipped |
+| `[modpack]` `name`, `manifest` | Optional: a modpack the launcher installs and updates for the game |
+| `cover.jpg` / `.png` / `.webp` | Optional, 3:4 |
 
 ## Constraints
 
