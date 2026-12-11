@@ -360,9 +360,10 @@ impl NexusApi {
 
 pub const CATALOG_PAGE: u64 = 20;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CatalogSort {
+    #[default]
     Endorsements,
     Updated,
     Created,
@@ -378,13 +379,53 @@ impl CatalogSort {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub enum CatalogPeriod {
+    Day,
+    Week,
+    Month,
+    Year,
+}
+
+impl CatalogPeriod {
+    const fn secs(self) -> u64 {
+        match self {
+            CatalogPeriod::Day => 86_400,
+            CatalogPeriod::Week => 7 * 86_400,
+            CatalogPeriod::Month => 30 * 86_400,
+            CatalogPeriod::Year => 365 * 86_400,
+        }
+    }
+}
+
+const AI_TAGS: [&str; 3] = ["AI-Generated Content", "AI Media", "AI Assisted"];
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct CatalogQuery {
     pub text: String,
     pub sort: CatalogSort,
     pub adult: bool,
     pub offset: u64,
+    pub category: Option<String>,
+    pub tags: Vec<String>,
+    pub period: Option<CatalogPeriod>,
+    pub hide_ai: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Facet {
+    pub name: String,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogFacets {
+    pub categories: Vec<Facet>,
+    pub tags: Vec<Facet>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -418,7 +459,15 @@ impl NexusApi {
         const QUERY: &str = "query($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: Int) { \
             mods(filter: $filter, sort: $sort, offset: $offset, count: $count) { totalCount nodes { \
             modId name summary version downloads endorsements updatedAt adultContent thumbnailUrl pictureUrl uploader { name } } } }";
-        Ok(catalog_page(&self.graphql(QUERY, catalog_variables(game, query))?, game))
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        Ok(catalog_page(&self.graphql(QUERY, catalog_variables(game, query, now))?, game))
+    }
+
+    pub fn catalog_facets(&self, game: &str, adult: bool) -> Result<CatalogFacets> {
+        const QUERY: &str = "query($filter: ModsFilter) { mods(filter: $filter, count: 0, facets: { categoryName: [], tag: [] }) { facetsData } }";
+        let query = CatalogQuery { adult, ..CatalogQuery::default() };
+        let variables = serde_json::json!({ "filter": catalog_variables(game, &query, 0)["filter"] });
+        Ok(catalog_facets(&self.graphql(QUERY, variables)?))
     }
 
     pub fn description(&self, game: &str, mod_id: u64) -> Result<String> {
@@ -428,7 +477,7 @@ impl NexusApi {
     }
 }
 
-fn catalog_variables(game: &str, query: &CatalogQuery) -> serde_json::Value {
+fn catalog_variables(game: &str, query: &CatalogQuery, now: u64) -> serde_json::Value {
     let mut filter = serde_json::json!({ "gameDomainName": [{ "value": game, "op": "EQUALS" }] });
     let text = query.text.trim();
     if !text.is_empty() {
@@ -436,6 +485,19 @@ fn catalog_variables(game: &str, query: &CatalogQuery) -> serde_json::Value {
     }
     if !query.adult {
         filter["adultContent"] = serde_json::json!([{ "value": false, "op": "EQUALS" }]);
+    }
+    if let Some(category) = &query.category {
+        filter["categoryName"] = serde_json::json!([{ "value": category, "op": "EQUALS" }]);
+    }
+    let shown = query.tags.iter().map(|t| serde_json::json!({ "value": t, "op": "EQUALS" }));
+    let hidden = AI_TAGS.iter().filter(|_| query.hide_ai).map(|t| serde_json::json!({ "value": t, "op": "NOT_EQUALS" }));
+    let tags: Vec<_> = shown.chain(hidden).collect();
+    if !tags.is_empty() {
+        filter["tag"] = serde_json::Value::Array(tags);
+    }
+    if let Some(period) = query.period {
+        let field = if query.sort == CatalogSort::Updated { "updatedAt" } else { "createdAt" };
+        filter[field] = serde_json::json!([{ "value": now.saturating_sub(period.secs()).to_string(), "op": "GTE" }]);
     }
     serde_json::json!({
         "filter": filter,
@@ -471,6 +533,21 @@ fn catalog_page(v: &serde_json::Value, game: &str) -> CatalogPage {
         })
         .collect();
     CatalogPage { game: game.to_owned(), total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
+}
+
+fn catalog_facets(v: &serde_json::Value) -> CatalogFacets {
+    let facets = &v["data"]["mods"]["facetsData"];
+    let list = |key: &str| {
+        let mut list: Vec<_> = facets[key]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, count)| Some(Facet { name: unescape(name), count: count.as_u64()? }))
+            .collect();
+        list.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+        list
+    };
+    CatalogFacets { categories: list("categoryName"), tags: list("tag") }
 }
 
 fn plain_text(bbcode: &str) -> String {
@@ -650,18 +727,60 @@ mod tests {
 
     #[test]
     fn catalog_query_filters_by_game_text_and_adult_content() {
-        let query = CatalogQuery { text: "  vehicle ".into(), sort: CatalogSort::Updated, adult: false, offset: 40 };
-        let v = catalog_variables("cyberpunk2077", &query);
+        let query = CatalogQuery { text: "  vehicle ".into(), sort: CatalogSort::Updated, offset: 40, ..CatalogQuery::default() };
+        let v = catalog_variables("cyberpunk2077", &query, 0);
         assert_eq!(v["filter"]["gameDomainName"], serde_json::json!([{ "value": "cyberpunk2077", "op": "EQUALS" }]));
         assert_eq!(v["filter"]["nameStemmed"], serde_json::json!([{ "value": "vehicle", "op": "MATCHES" }]));
         assert_eq!(v["filter"]["adultContent"], serde_json::json!([{ "value": false, "op": "EQUALS" }]));
         assert_eq!(v["sort"], serde_json::json!([{ "updatedAt": { "direction": "DESC" } }]));
         assert_eq!((v["offset"].as_u64(), v["count"].as_u64()), (Some(40), Some(CATALOG_PAGE)));
 
-        let all = CatalogQuery { text: " ".into(), sort: CatalogSort::Endorsements, adult: true, offset: 0 };
-        let v = catalog_variables("cyberpunk2077", &all);
-        assert!(v["filter"].get("nameStemmed").is_none() && v["filter"].get("adultContent").is_none(), "{v}");
+        let all = CatalogQuery { text: " ".into(), adult: true, ..CatalogQuery::default() };
+        let v = catalog_variables("cyberpunk2077", &all, 0);
+        assert_eq!(v["filter"].as_object().unwrap().keys().collect::<Vec<_>>(), ["gameDomainName"]);
         assert_eq!(v["sort"], serde_json::json!([{ "endorsements": { "direction": "DESC" } }]));
+    }
+
+    #[test]
+    fn catalog_query_narrows_by_category_tags_period_and_ai_content() {
+        let now = 1_800_000_000;
+        let query = CatalogQuery {
+            category: Some("Vehicles".into()),
+            tags: vec!["Quality of Life".into()],
+            period: Some(CatalogPeriod::Week),
+            hide_ai: true,
+            ..CatalogQuery::default()
+        };
+        let v = catalog_variables("cyberpunk2077", &query, now);
+        assert_eq!(v["filter"]["categoryName"], serde_json::json!([{ "value": "Vehicles", "op": "EQUALS" }]));
+        assert_eq!(
+            v["filter"]["tag"],
+            serde_json::json!([
+                { "value": "Quality of Life", "op": "EQUALS" },
+                { "value": "AI-Generated Content", "op": "NOT_EQUALS" },
+                { "value": "AI Media", "op": "NOT_EQUALS" },
+                { "value": "AI Assisted", "op": "NOT_EQUALS" },
+            ])
+        );
+        assert_eq!(v["filter"]["createdAt"], serde_json::json!([{ "value": (now - 7 * 86_400).to_string(), "op": "GTE" }]));
+        assert!(v["filter"].get("updatedAt").is_none(), "{v}");
+
+        let updated = CatalogQuery { sort: CatalogSort::Updated, period: Some(CatalogPeriod::Day), ..CatalogQuery::default() };
+        let v = catalog_variables("cyberpunk2077", &updated, now);
+        assert_eq!(v["filter"]["updatedAt"], serde_json::json!([{ "value": (now - 86_400).to_string(), "op": "GTE" }]));
+        assert!(v["filter"].get("createdAt").is_none() && v["filter"].get("tag").is_none(), "{v}");
+    }
+
+    #[test]
+    fn reads_catalog_facets_most_used_first() {
+        let v = serde_json::json!({ "data": { "mods": { "facetsData": {
+            "categoryName": { "Audio": 10, "Gameplay": 50, "Odd": "x" },
+            "tag": { "Rare": 1, "Common": 3 },
+        } } } });
+        let facets = catalog_facets(&v);
+        let names = |list: &[Facet]| list.iter().map(|f| (f.name.clone(), f.count)).collect::<Vec<_>>();
+        assert_eq!(names(&facets.categories), [("Gameplay".into(), 50), ("Audio".into(), 10)]);
+        assert_eq!(names(&facets.tags), [("Common".into(), 3), ("Rare".into(), 1)]);
     }
 
     #[test]

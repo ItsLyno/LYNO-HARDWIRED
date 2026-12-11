@@ -1,7 +1,8 @@
-import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, Puzzle, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { AppWindow, Check, ChevronDown, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, Puzzle, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { api, gameDir, setGameDir, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
+import { api, gameDir, setGameDir, type ChangelogEntry, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
+import { Changelog, noteLines, upcoming } from "../components/Changelog";
 import { InstanceSetup } from "../components/InstanceSetup";
 import { Integrity } from "../components/Integrity";
 import { NexusAccount } from "../components/NexusAccount";
@@ -376,10 +377,11 @@ function Updates() {
           : {
               current: installed,
               next: isRepairOnly(build) ? undefined : build.latestVersion,
-              state: { tone: "accent", text: isRepairOnly(build) ? "Нужно восстановить файлы" : installed ? "Есть обновление" : "Не установлена" },
+              state: { tone: "accent", text: isRepairOnly(build) ? "Нужно восстановить файлы" : installed ? "Доступна" : "Не установлена" },
               detail: `${build.changes} ${plural(build.changes, "изменение", "изменения", "изменений")} · ${downloadLabel(build)}`,
+              changes: upcoming(build.changelog, installed),
               action: (
-                <Button disabled={busy} onClick={updateBuild}>
+                <Button variant="primary" disabled={busy} onClick={updateBuild}>
                   {installed ? "Обновить" : "Установить"}
                 </Button>
               ),
@@ -401,15 +403,14 @@ function Updates() {
         <VersionRow
           icon={<AppWindow size={17} />}
           title="Лаунчер"
-          hint="Это приложение"
           current={version}
           next={launcherUpdate?.version}
-          state={launcherUpdate ? { tone: "accent", text: "Есть обновление" } : { tone: "ok", text: "Последняя версия" }}
-          detail={launcherUpdate?.notes ?? undefined}
+          state={launcherUpdate ? { tone: "accent", text: "Доступна" } : { tone: "ok", text: "Последняя версия" }}
+          changes={launcherUpdate?.notes ? [{ version: launcherUpdate.version, notes: noteLines(launcherUpdate.notes) }] : undefined}
           action={
             launcherUpdate && (
-              <Button onClick={installLauncher} disabled={installing || busy}>
-                {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+              <Button variant="primary" onClick={installLauncher} disabled={installing || busy}>
+                {installing && <Loader2 size={14} className="animate-spin" />}
                 {installing ? "Загрузка…" : "Обновить"}
               </Button>
             )
@@ -422,7 +423,7 @@ function Updates() {
               key={r.name}
               icon={<Puzzle size={17} />}
               title={r.name}
-              hint={`Обязательный · ${r.github}`}
+              hint={`обязательный · ${r.github}`}
               current={r.installed}
               next={action === "update" ? (r.latest ?? undefined) : undefined}
               state={
@@ -431,14 +432,14 @@ function Updates() {
                   : action === "install"
                   ? { tone: "accent", text: "Не установлен" }
                   : action === "update"
-                    ? { tone: "accent", text: "Есть обновление" }
+                    ? { tone: "accent", text: "Доступна" }
                     : r.latest
                       ? { tone: "ok", text: "Последняя версия" }
                       : { tone: "muted", text: "Нет связи с GitHub" }
               }
               action={
                 action && (
-                  <Button disabled={busy} onClick={() => void startRequiresInstall()}>
+                  <Button variant="primary" disabled={busy} onClick={() => void startRequiresInstall()}>
                     {action === "install" ? "Установить" : "Обновить"}
                   </Button>
                 )
@@ -447,7 +448,7 @@ function Updates() {
           );
         })}
         {isBuild && (
-          <VersionRow icon={<Layers size={17} />} title="Сборка модов" hint={build ? `Для патча игры ${build.gameVersion}${status?.gamePatch ? ` · у вас ${status.gamePatch}` : ""}` : "LYNO//HARDWIRED"} {...buildRow} />
+          <VersionRow icon={<Layers size={17} />} title="Сборка модов" hint={build ? `для патча игры ${build.gameVersion}${status?.gamePatch ? ` · у вас ${status.gamePatch}` : ""}` : "LYNO//HARDWIRED"} {...buildRow} />
         )}
       </ul>
       <div className="px-5 py-5">
@@ -566,46 +567,59 @@ function OtherVersions({ busy, installed }: { busy: boolean; installed: string |
 
 type Tone = "ok" | "accent" | "muted";
 
-const toneClass: Record<Tone, string> = {
-  ok: "bg-ok/10 text-ok",
-  accent: "bg-accent/10 text-accent",
-  muted: "bg-raised text-muted",
+const dotClass: Record<Tone, string> = {
+  ok: "bg-ok",
+  accent: "bg-accent",
+  muted: "bg-faint",
 };
 
 interface VersionRowProps {
   icon: ReactNode;
   title: string;
-  hint: string;
+  hint?: string;
   current: string | null;
   next?: string;
   state: { tone: Tone; text: string };
   detail?: string;
+  changes?: ChangelogEntry[];
   action?: ReactNode;
 }
 
-function VersionRow({ icon, title, hint, current, next, state, detail, action }: VersionRowProps) {
+function VersionRow({ icon, title, hint, current, next, state, detail, changes, action }: VersionRowProps) {
+  const [open, setOpen] = useState(false);
+  const hasChanges = !!changes?.length;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_8rem_minmax(0,1.4fr)_7rem] items-center gap-4 py-3.5">
-      <div className="flex min-w-0 items-center gap-3">
+    <li className="py-3">
+      <div className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-raised text-muted">{icon}</span>
-        <div className="min-w-0">
-          <div className="truncate text-sm">{title}</div>
-          <div className="text-[12px] text-faint">{hint}</div>
-        </div>
-      </div>
-      <div className="font-mono text-[13px] tabular-nums">
-        <span className={next ? "text-muted" : ""}>{current ?? "—"}</span>
-        {next && <span className="text-accent"> → {next}</span>}
-      </div>
-      <div className="min-w-0">
-        <span className={`inline-block rounded-full px-2.5 py-0.5 text-[12px] ${toneClass[state.tone]}`}>{state.text}</span>
-        {detail && (
-          <div className="mt-1 line-clamp-2 text-[12px] text-faint" title={detail}>
-            {detail}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm">
+            {title}
+            {hint && <span className="text-faint"> · {hint}</span>}
           </div>
-        )}
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted">
+            <span className={`size-1.5 shrink-0 rounded-full ${dotClass[state.tone]}`} />
+            <span>
+              {state.text}
+              {next && <span className="font-mono text-fg tabular-nums"> {next}</span>}
+            </span>
+            {detail && <span>· {detail}</span>}
+            {hasChanges && (
+              <button onClick={() => setOpen(!open)} aria-expanded={open} className="inline-flex items-center gap-0.5 underline-offset-2 hover:text-fg hover:underline">
+                · что нового
+                <ChevronDown size={12} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+              </button>
+            )}
+          </div>
+        </div>
+        <span className="w-20 shrink-0 text-right font-mono text-[13px] text-muted tabular-nums">{current ?? "—"}</span>
+        <div className="flex w-32 shrink-0 justify-end">{action}</div>
       </div>
-      <div className="flex justify-end">{action}</div>
+      {open && hasChanges && (
+        <div className="mt-3 ml-12 max-h-72 overflow-y-auto rounded-control bg-raised/50 pt-4">
+          <Changelog entries={changes} installed={current} />
+        </div>
+      )}
     </li>
   );
 }

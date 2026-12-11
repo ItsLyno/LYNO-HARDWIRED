@@ -191,6 +191,7 @@ pub fn run() {
             nexus::nexus_clear_jobs,
             nexus::nexus_download,
             nexus::nexus_catalog,
+            nexus::nexus_catalog_facets,
             nexus::nexus_catalog_mod,
             nexus::nexus_fomod,
             nexus::nexus_fomod_eval,

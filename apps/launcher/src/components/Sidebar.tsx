@@ -6,6 +6,7 @@ import Wordmark from "../assets/tessera-logo.svg?react";
 import { activeInstance, useApp } from "../store";
 import { GamePicker } from "./GamePicker";
 import { ProfileDialog, type ProfileEdit } from "./ProfileDialog";
+import { BetaBadge } from "./BetaBadge";
 import { Skeleton } from "./Skeleton";
 import { Downloads, Limits, Updates } from "./SidebarStatus";
 import { slotRef } from "./Slot";
@@ -105,8 +106,10 @@ function MainNav() {
         <Label>Nexus</Label>
         <button onClick={() => setPage("catalog")} className={`${ROW} ${rowTone(page === "catalog")}`}>
           <LayoutGrid size={16} className="text-faint" />
-          Каталог модов
+          <span className="min-w-0 flex-1 truncate">Каталог модов</span>
+          <BetaBadge />
         </button>
+        {page === "catalog" && <div ref={slotRef("catalogFilters")} />}
         {settings?.authorMode && isBuild && (
           <>
             <Label>Автор</Label>

@@ -26,7 +26,7 @@ use lyno_core::games::{Catalog, Game};
 use lyno_core::meta::ModMeta;
 use lyno_core::mo2::Instance;
 use lyno_core::mod_install::{self, BuildMod, Context, Download, DownloadItem, Fomod, Outcome, Progress, Target};
-use lyno_core::nexus::{CatalogPage, CatalogQuery, FileInfo, NexusApi, RateLimit, User};
+use lyno_core::nexus::{CatalogFacets, CatalogPage, CatalogQuery, FileInfo, NexusApi, RateLimit, User};
 use lyno_core::nexus_sso;
 use lyno_core::nxm::{self, HandlerStatus, NxmLink};
 use lyno_core::tracking::{self, Cache, Need, Status, Tracked};
@@ -885,6 +885,14 @@ pub async fn nexus_catalog(app: AppHandle, query: CatalogQuery) -> CmdResult<Cat
     let api = catalog_api();
     let page = tauri::async_runtime::spawn_blocking(move || api.catalog(&game, &query)).await.map_err(err)?;
     page.map_err(|e| nexus_error(&e))
+}
+
+#[tauri::command]
+pub async fn nexus_catalog_facets(app: AppHandle, adult: bool) -> CmdResult<CatalogFacets> {
+    let game = app.state::<AppState>().game().nexus.clone();
+    let api = catalog_api();
+    let facets = tauri::async_runtime::spawn_blocking(move || api.catalog_facets(&game, adult)).await.map_err(err)?;
+    facets.map_err(|e| nexus_error(&e))
 }
 
 #[derive(Serialize)]

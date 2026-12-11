@@ -3,6 +3,7 @@
 // The data is illustrative, not the real build.
 import type {
   CatalogDetails,
+  CatalogFacets,
   CatalogPage,
   CatalogQuery,
   ArchiveTarget,
@@ -542,6 +543,7 @@ const catalogMods = catalogNames.map((name, i) => ({
   endorsements: 90_000 - i * 3_300,
   updatedAt: new Date(Date.UTC(2026, 11, 10 - i)).toISOString(),
   adult: i === 7,
+  category: ["Gameplay", "Vehicles", "Visuals and Graphics", "User Interface"][i % 4],
   thumbnail: null,
   picture: null,
   pageUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${100 + i * 37}`,
@@ -1001,8 +1003,17 @@ export const mock = {
     const text = query.text.trim().toLowerCase();
     const found = catalogMods
       .filter((m) => (query.adult || !m.adult) && m.name.toLowerCase().includes(text))
+      .filter((m) => query.category === null || m.category === query.category)
       .sort((a, b) => (query.sort === "endorsements" ? b.endorsements - a.endorsements : b.updatedAt.localeCompare(a.updatedAt)));
     return { game: "cyberpunk2077", total: found.length, mods: found.slice(query.offset, query.offset + 20) };
+  },
+  nexusCatalogFacets: async (adult: boolean): Promise<CatalogFacets> => {
+    await delay(200);
+    const counted = (names: string[]) => names.map((name, i) => ({ name, count: 5000 - i * 380 }));
+    return {
+      categories: counted(["Gameplay", "Armour and Clothing", "Appearance", "Weapons", "Visuals and Graphics", "User Interface", "Audio", "Vehicles"]),
+      tags: counted(["Gameplay", "Quality of Life", "Clothing", "User Interface", "Weapons", "Vehicles", "Bug Fixes", "Overhaul", ...(adult ? ["Sexualised"] : [])]),
+    };
   },
   nexusCatalogMod: async (modId: number): Promise<CatalogDetails> => {
     await delay(300);

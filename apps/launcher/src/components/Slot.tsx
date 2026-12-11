@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 
-type SlotName = "title" | "categories";
+type SlotName = "title" | "categories" | "catalogFilters";
 
 const useSlots = create<Partial<Record<SlotName, HTMLElement | null>>>(() => ({}));
 

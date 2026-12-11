@@ -1,12 +1,24 @@
 import { Check, Download, ExternalLink, Search, ThumbsUp, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { api, type CatalogDetails, type CatalogFile, type CatalogMod, type CatalogPage, type CatalogSort } from "../api";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  api,
+  type CatalogDetails,
+  type CatalogFacets,
+  type CatalogFile,
+  type CatalogMod,
+  type CatalogPage,
+  type CatalogPeriod,
+  type CatalogSort,
+  type Facet,
+} from "../api";
+import { BetaBadge } from "../components/BetaBadge";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { PageTitle } from "../components/PageTitle";
 import { Skeleton } from "../components/Skeleton";
-import { compactCount, downloadWay } from "../catalog";
+import { Slot } from "../components/Slot";
+import { compactCount, downloadWay, filtersActive, NO_FILTERS, toggleTag, type CatalogFilters } from "../catalog";
 import { formatBytes, plural } from "../format";
 import { useApp } from "../store";
 
@@ -15,6 +27,16 @@ const SORTS: [CatalogSort, string][] = [
   ["updated", "Обновлённые"],
   ["created", "Новые"],
 ];
+
+const PERIODS: [CatalogPeriod | null, string][] = [
+  [null, "За всё время"],
+  ["day", "24 часа"],
+  ["week", "Неделя"],
+  ["month", "Месяц"],
+  ["year", "Год"],
+];
+
+const TAGS_SHOWN = 16;
 
 const SEARCH_DELAY_MS = 400;
 
@@ -31,7 +53,8 @@ export function Catalog() {
   const [input, setInput] = useState("");
   const [text, setText] = useState("");
   const [sort, setSort] = useState<CatalogSort>("endorsements");
-  const [adult, setAdult] = useState(false);
+  const [filters, setFilters] = useState<CatalogFilters>(NO_FILTERS);
+  const [facets, setFacets] = useState<CatalogFacets | null>(null);
   const [page, setPage] = useState<CatalogPage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +71,7 @@ export function Catalog() {
     setLoading(true);
     setError(null);
     try {
-      const next = await api.nexusCatalog({ text, sort, adult, offset });
+      const next = await api.nexusCatalog({ text, sort, offset, ...filters });
       if (id !== request.current) return;
       setPage((prev) => (offset > 0 && prev ? { ...next, mods: [...prev.mods, ...next.mods] } : next));
     } catch (e) {
@@ -61,11 +84,23 @@ export function Catalog() {
   useEffect(() => {
     setPage(null);
     void load(0);
-  }, [text, sort, adult]);
+  }, [text, sort, filters]);
+
+  useEffect(() => {
+    api.nexusCatalogFacets(filters.adult).then(setFacets, () => setFacets(null));
+  }, [filters.adult]);
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <PageTitle sub={page ? `${page.total} ${plural(page.total, "мод", "мода", "модов")}` : undefined}>Каталог Nexus</PageTitle>
+      <PageTitle sub={page ? `${page.total} ${plural(page.total, "мод", "мода", "модов")}` : undefined}>
+        <span className="flex items-center gap-2">
+          Каталог Nexus
+          <BetaBadge />
+        </span>
+      </PageTitle>
+      <Slot name="catalogFilters">
+        <Filters filters={filters} sort={sort} facets={facets} onChange={setFilters} />
+      </Slot>
 
       <div className="flex flex-wrap items-center gap-3">
         <label className="relative w-72">
@@ -94,10 +129,6 @@ export function Catalog() {
             </button>
           ))}
         </div>
-        <label className="ml-auto flex cursor-pointer items-center gap-2 text-[13px] text-muted">
-          <Checkbox checked={adult} onChange={setAdult} />
-          Показывать 18+
-        </label>
       </div>
 
       <WayHint />
@@ -126,6 +157,123 @@ export function Catalog() {
       )}
 
       {open && page && <ModCard game={page.game} mod={open} onClose={() => setOpen(null)} />}
+    </div>
+  );
+}
+
+function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: CatalogFacets | null; onChange: (f: CatalogFilters) => void }) {
+  const { filters, facets, onChange } = props;
+  const [allTags, setAllTags] = useState(false);
+  const set = (patch: Partial<CatalogFilters>) => onChange({ ...filters, ...patch });
+  const tags = facets ? (allTags ? facets.tags : facets.tags.slice(0, TAGS_SHOWN)) : [];
+  const shownTags = [...filters.tags.filter((t) => !tags.some((f) => f.name === t)).map((name) => ({ name, count: 0 })), ...tags];
+  return (
+    <div className="space-y-1 pb-2">
+      <FilterLabel action={filtersActive(filters) ? <ResetButton onClick={() => onChange(NO_FILTERS)} /> : undefined}>
+        {props.sort === "updated" ? "Обновлены за" : "Опубликованы за"}
+      </FilterLabel>
+      <div className="flex flex-wrap gap-1 px-2">
+        {PERIODS.map(([value, label]) => (
+          <Pill key={label} on={filters.period === value} onClick={() => set({ period: value })}>
+            {label}
+          </Pill>
+        ))}
+      </div>
+
+      <FilterLabel>Категории</FilterLabel>
+      {!facets && <FacetSkeleton />}
+      {facets && (
+        <div>
+          <FacetRow on={filters.category === null} onClick={() => set({ category: null })} name="Все категории" />
+          {facets.categories.map((c) => (
+            <FacetRow key={c.name} on={filters.category === c.name} onClick={() => set({ category: c.name })} name={c.name} count={c.count} />
+          ))}
+        </div>
+      )}
+
+      <FilterLabel>Теги</FilterLabel>
+      {!facets && <FacetSkeleton />}
+      {facets && (
+        <div className="flex flex-wrap gap-1 px-2">
+          {shownTags.map((t) => (
+            <Pill key={t.name} on={filters.tags.includes(t.name)} onClick={() => set({ tags: toggleTag(filters.tags, t.name) })}>
+              {t.name}
+            </Pill>
+          ))}
+          {facets.tags.length > TAGS_SHOWN && (
+            <button onClick={() => setAllTags(!allTags)} className="h-6 rounded-md px-2 text-[11px] text-faint hover:text-fg">
+              {allTags ? "Меньше" : `Ещё ${facets.tags.length - TAGS_SHOWN}`}
+            </button>
+          )}
+        </div>
+      )}
+      {filters.tags.length > 1 && <div className="px-2 text-[11px] text-faint">Моды со всеми выбранными тегами</div>}
+
+      <FilterLabel>Содержимое</FilterLabel>
+      <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
+        <Checkbox checked={filters.hideAi} onChange={(hideAi) => set({ hideAi })} />
+        Скрыть ИИ-контент
+      </label>
+      <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
+        <Checkbox checked={filters.adult} onChange={(adult) => set({ adult })} />
+        Показывать 18+
+      </label>
+    </div>
+  );
+}
+
+function FilterLabel(props: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex h-8 items-center justify-between pt-3 pr-1 pl-2 text-[11px] font-medium text-faint">
+      {props.children}
+      {props.action}
+    </div>
+  );
+}
+
+function ResetButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="rounded-md px-1.5 py-0.5 text-[11px] text-faint transition-colors hover:bg-raised hover:text-fg">
+      Сбросить
+    </button>
+  );
+}
+
+function Pill(props: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={props.onClick}
+      aria-pressed={props.on}
+      className={`h-6 max-w-full truncate rounded-md px-2 text-[11px] transition-colors ${
+        props.on ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-raised/60 text-muted hover:bg-raised hover:text-fg"
+      }`}
+    >
+      {props.children}
+    </button>
+  );
+}
+
+function FacetRow(props: Partial<Facet> & { name: string; on: boolean; onClick: () => void }) {
+  return (
+    <button
+      onClick={props.onClick}
+      aria-pressed={props.on}
+      className={`flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors ${
+        props.on ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"
+      }`}
+    >
+      <span className="min-w-0 flex-1 truncate">{props.name}</span>
+      {props.count !== undefined && <span className="font-mono text-[11px] text-faint tabular-nums">{compactCount(props.count)}</span>}
+    </button>
+  );
+}
+
+function FacetSkeleton() {
+  return (
+    <div className="space-y-2 px-2 py-1">
+      {["w-24", "w-32", "w-20"].map((w) => (
+        <Skeleton key={w} shape="pill" className={`h-3 ${w}`} />
+      ))}
     </div>
   );
 }

@@ -1,5 +1,17 @@
 import type { ChangelogEntry } from "../api";
 
+export function upcoming(entries: ChangelogEntry[], installed: string | null): ChangelogEntry[] {
+  const at = entries.findIndex((e) => e.version === installed);
+  return at === -1 ? entries : entries.slice(0, at);
+}
+
+export function noteLines(notes: string): string[] {
+  return notes
+    .split("\n")
+    .map((l) => l.trim().replace(/^[-*]\s+/, ""))
+    .filter(Boolean);
+}
+
 export function Changelog({ entries, installed }: { entries: ChangelogEntry[]; installed: string | null }) {
   return (
     <ol className="space-y-5 px-5 pb-5">

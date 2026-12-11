@@ -440,11 +440,27 @@ export interface NexusUser {
 
 export type CatalogSort = "endorsements" | "updated" | "created";
 
+export type CatalogPeriod = "day" | "week" | "month" | "year";
+
 export interface CatalogQuery {
   text: string;
   sort: CatalogSort;
   adult: boolean;
   offset: number;
+  category: string | null;
+  tags: string[];
+  period: CatalogPeriod | null;
+  hideAi: boolean;
+}
+
+export interface Facet {
+  name: string;
+  count: number;
+}
+
+export interface CatalogFacets {
+  categories: Facet[];
+  tags: Facet[];
 }
 
 export interface CatalogMod {
@@ -854,6 +870,7 @@ export const api = isTauri()
       /** Premium only: downloads the file without a visit to the site. */
       nexusDownload: (game: string, modId: number, fileId: number) => invoke<number>("nexus_download", { game, modId, fileId }),
       nexusCatalog: (query: CatalogQuery) => invoke<CatalogPage>("nexus_catalog", { query }),
+      nexusCatalogFacets: (adult: boolean) => invoke<CatalogFacets>("nexus_catalog_facets", { adult }),
       nexusCatalogMod: (modId: number) => invoke<CatalogDetails>("nexus_catalog_mod", { modId }),
       nexusLimits: () => invoke<RateLimit | null>("nexus_limits"),
       downloadsRecent: () => invoke<DownloadItem[]>("downloads_recent"),
