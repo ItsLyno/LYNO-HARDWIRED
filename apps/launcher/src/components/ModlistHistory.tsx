@@ -4,6 +4,7 @@ import { api, type HistoryRow } from "../api";
 import { plural } from "../format";
 import { useApp } from "../store";
 import { Button } from "./Button";
+import { Skeleton } from "./Skeleton";
 import { Dialog, DialogClose } from "./Dialog";
 
 /** Earlier states of the mod list, taken before the launcher changed it: one click back after a wrong change. */
@@ -43,7 +44,17 @@ export function ModlistHistory({ locked, lockReason, onClose, onRestored }: { lo
           не вернётся, установленный позже останется, но выключится.
         </p>
         {rows === null ? (
-          <p className="text-muted">Загрузка…</p>
+          <ul role="status" aria-label="Загрузка истории…" className="divide-y divide-line/60">
+            {["w-3/5", "w-2/5", "w-1/2"].map((w) => (
+              <li key={w} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton shape="pill" className={`h-3 ${w}`} />
+                  <Skeleton shape="pill" className="h-2.5 w-48" />
+                </div>
+                <Skeleton className="h-8 w-24 rounded-control" />
+              </li>
+            ))}
+          </ul>
         ) : rows.length === 0 ? (
           <p className="text-muted">Пока ничего: снимки появятся после первых изменений.</p>
         ) : (

@@ -515,7 +515,7 @@ function Duel(props: { loser: Side; winner: Side; self: "loser" | "winner"; item
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] text-faint tabular-nums">#{props.number(s.folder)}</span>
           <span className={`truncate text-[13px] ${won ? "text-fg" : "text-muted line-through decoration-faint/60"}`}>{mine ? "этот мод" : props.title(s.folder)}</span>
-          {won && <span className="ml-auto shrink-0 rounded-full bg-ok/15 px-2 py-px text-[10px] font-semibold tracking-wide text-ok uppercase">в игре</span>}
+          {won && <span className="ml-auto shrink-0 rounded-full bg-ok/15 px-2 py-px text-[10px] font-semibold text-ok">в игре</span>}
         </div>
         {s.archive && <div className="mt-0.5 truncate font-mono text-[11px] text-faint">{s.archive}</div>}
       </button>

@@ -3,6 +3,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { accentRgb, useAccent, type Rgb } from "./accent";
 import { api } from "./api";
 import defaultImage from "./assets/background.gif";
 
@@ -27,7 +28,6 @@ export const useBackground = create<Background>()(
 
 const CELL_PX = 2;
 const DOT_RADIUS_PX = 0.8;
-const ACCENT: Rgb = [243, 230, 0];
 const WAVE_FRAME_MS = 1000 / 15;
 const RIPPLE_FRAME_MS = 1000 / 40;
 const RIPPLE_SPEED_PX_PER_MS = 0.5;
@@ -44,8 +44,6 @@ const BAYER_8 = Uint8Array.from(
   ],
   (v) => Math.round(((v + 0.5) / 64) * 255),
 );
-
-type Rgb = [number, number, number];
 
 interface Ripple {
   x: number;
@@ -212,10 +210,10 @@ function rippleShift(ripples: Ripple[], x: number, y: number, now: number): [num
   return [shift, crest];
 }
 
-function paint(field: Field, ripples: Ripple[], now: number) {
+function paint(field: Field, ripples: Ripple[], now: number, accent: Rgb) {
   const { cols, rows, density, image } = field;
   const bytes = image.data;
-  const lit: Rgb = [ACCENT[0] + (255 - ACCENT[0]) * 0.6, ACCENT[1] + (255 - ACCENT[1]) * 0.6, ACCENT[2] + (255 - ACCENT[2]) * 0.6];
+  const lit: Rgb = [accent[0] + (255 - accent[0]) * 0.6, accent[1] + (255 - accent[1]) * 0.6, accent[2] + (255 - accent[2]) * 0.6];
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
       const index = row * cols + col;
@@ -227,9 +225,9 @@ function paint(field: Field, ripples: Ripple[], now: number) {
         glow = Math.min(1, crest * 1.4);
       }
       const base = index * 4;
-      bytes[base] = ACCENT[0] + (lit[0] - ACCENT[0]) * glow;
-      bytes[base + 1] = ACCENT[1] + (lit[1] - ACCENT[1]) * glow;
-      bytes[base + 2] = ACCENT[2] + (lit[2] - ACCENT[2]) * glow;
+      bytes[base] = accent[0] + (lit[0] - accent[0]) * glow;
+      bytes[base + 1] = accent[1] + (lit[1] - accent[1]) * glow;
+      bytes[base + 2] = accent[2] + (lit[2] - accent[2]) * glow;
       const opacity = MIN_DOT_OPACITY + (1 - MIN_DOT_OPACITY) * Math.min(1, density[index] / WAVE_MAX);
       bytes[base + 3] = value * 255 > BAYER_8[(row & 7) * 8 + (col & 7)] ? Math.round(255 * Math.max(opacity, glow)) : 0;
     }
@@ -258,16 +256,23 @@ function usePictureSrc(source: Background["source"], path: string | null): strin
 export function BackgroundLayer({ className, fade = false }: { className: string; fade?: boolean }) {
   const { source, path, intensity } = useBackground();
   const picture = usePictureSrc(source, path);
+  if (source === "none" || (source !== "waves" && !picture)) return null;
+  return <DitherLayer picture={source === "waves" ? "waves" : picture!} className={className} fade={fade} opacity={intensity / 100} />;
+}
+
+export function DitherLayer(props: { picture: string; className: string; fade?: boolean; opacity: number; ripples?: boolean }) {
+  const { picture, className, fade = false, opacity, ripples: withRipples = true } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
+  const accent = useAccent();
 
   useEffect(() => {
+    const rgb = accentRgb(accent);
     const host = hostRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (source === "none" || !host || !canvas || !ctx) return;
-    if (source !== "waves" && !picture) return;
+    if (!host || !canvas || !ctx) return;
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const start = performance.now();
     let field: Field | null = null;
@@ -281,7 +286,7 @@ export function BackgroundLayer({ className, fade = false }: { className: string
       if (!field) return;
       ripples = ripples.filter((r) => now - r.start < RIPPLE_LIFETIME_MS);
       if (animate) writeWaves(field, (now - start) / 1000);
-      paint(field, ripples, now);
+      paint(field, ripples, now, rgb);
       ctx.putImageData(field.image, 0, 0);
     };
     const schedule = () => {
@@ -302,7 +307,7 @@ export function BackgroundLayer({ className, fade = false }: { className: string
       if (cols === 0 || rows === 0) return;
       const rowFade = Float32Array.from({ length: rows }, (_, row) => (fade ? 1 - smoothstep(0.15, 0.95, row / rows) : 1));
       const next: Field = { cols, rows, density: new Float32Array(cols * rows), rowFade, image: new ImageData(cols, rows) };
-      const loaded = picture ? await loadPicture(picture) : null;
+      const loaded = picture === "waves" ? null : await loadPicture(picture);
       if (disposed) return;
       animate = !(loaded && writeImage(next, loaded)) && !reduceMotion;
       if (!animate && !loaded) writeWaves(next, 0);
@@ -322,7 +327,7 @@ export function BackgroundLayer({ className, fade = false }: { className: string
       resizeTimer = window.setTimeout(() => void build(), 150);
     };
     const onPress = (e: PointerEvent) => {
-      if (e.button !== 0 || reduceMotion || (e.target instanceof Element && e.target.closest(INTERACTIVE))) return;
+      if (!withRipples || e.button !== 0 || reduceMotion || (e.target instanceof Element && e.target.closest(INTERACTIVE))) return;
       const box = host.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
       const ripple = { x: e.clientX - box.left, y: e.clientY - box.top, start: performance.now(), phase: Math.random() * 6.28 };
@@ -348,16 +353,15 @@ export function BackgroundLayer({ className, fade = false }: { className: string
       document.removeEventListener("visibilitychange", onVisibility);
       setReady(false);
     };
-  }, [source, picture, fade]);
+  }, [picture, fade, withRipples, accent]);
 
-  if (source === "none") return null;
   const dot = `radial-gradient(circle at center, #000 ${DOT_RADIUS_PX}px, transparent ${DOT_RADIUS_PX + 0.4}px)`;
   return (
     <div
       ref={hostRef}
       aria-hidden
       className={`pointer-events-none overflow-hidden transition-opacity duration-700 ease-out forced-colors:hidden ${className}`}
-      style={{ opacity: ready ? intensity / 100 : 0 }}
+      style={{ opacity: ready ? opacity : 0 }}
     >
       <canvas
         ref={canvasRef}

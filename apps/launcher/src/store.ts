@@ -113,6 +113,8 @@ interface AppStore {
   startMo2Setup: (dir?: string | null) => Promise<void>;
   /** Full-screen onboarding wizard opened explicitly from Settings. */
   onboardingOpen: boolean;
+  /** The tour of launcher 2 was finished or closed here; players coming from older launchers have not seen it. */
+  tourSeen: boolean;
   openOnboarding: () => void;
   closeOnboarding: () => void;
   setModEnabled: (id: string, enabled: boolean) => Promise<void>;
@@ -168,6 +170,24 @@ function seenProblems(): string[] {
   }
 }
 
+const TOUR_SEEN = "lyno-tour-2";
+
+function loadTourSeen(): boolean {
+  try {
+    return localStorage.getItem(TOUR_SEEN) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function saveTourSeen() {
+  try {
+    localStorage.setItem(TOUR_SEEN, "1");
+  } catch {
+    // Not remembered: the tour shows again on the next start.
+  }
+}
+
 function saveSeenProblems(keys: string[]) {
   try {
     localStorage.setItem(SEEN_PROBLEMS, JSON.stringify([...new Set(keys)].slice(-MAX_SEEN)));
@@ -214,7 +234,11 @@ export const useApp = create<AppStore>((set, get) => ({
   launchedAt: null,
   onboardingOpen: false,
   openOnboarding: () => set({ onboardingOpen: true }),
-  closeOnboarding: () => set({ onboardingOpen: false }),
+  tourSeen: loadTourSeen(),
+  closeOnboarding: () => {
+    saveTourSeen();
+    set({ onboardingOpen: false, tourSeen: true });
+  },
   dismissRunReport: (forget) => {
     const report = get().runReport;
     if (forget && report) saveSeenProblems([...seenProblems(), ...report.problems.map((p) => p.key)]);

@@ -5,6 +5,7 @@ import { downloadLabel, formatBytes, plural } from "../format";
 import { Button } from "./Button";
 import { Changelog } from "./Changelog";
 import { pressToDrag } from "./DragGhost";
+import { Skeleton } from "./Skeleton";
 import { activeInstance, isJobActive, isRepairOnly, useApp } from "../store";
 
 const ROW = "flex h-8 w-full items-center rounded-md px-2 text-[13px]";
@@ -100,7 +101,16 @@ export function Downloads() {
             </button>
           </div>
           <div className="min-h-0 overflow-y-auto pb-1">
-            {downloads === null && <p className="px-4 py-3 text-muted">Загрузка…</p>}
+            {downloads === null && (
+              <div role="status" aria-label="Загрузка списка загрузок…" className="space-y-3 px-4 py-3">
+                {["w-3/5", "w-2/5", "w-1/2"].map((w) => (
+                  <div key={w} className="space-y-1.5">
+                    <Skeleton shape="pill" className={`h-3 ${w}`} />
+                    <Skeleton shape="pill" className="h-2.5 w-24" />
+                  </div>
+                ))}
+              </div>
+            )}
             {downloads?.length === 0 && (
               <p className="px-4 pb-3 text-[13px] text-muted">
                 Пусто. Скачайте мод кнопкой «Mod Manager Download» на Nexus или перетащите архив из проводника в окно лаунчера.

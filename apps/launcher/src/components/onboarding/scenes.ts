@@ -1,0 +1,20 @@
+import city from "../../assets/background.gif";
+import type { StepId } from "./flow";
+
+const ARRIVAL = "waves";
+const TOUR = city;
+const HOME = city;
+
+export function sceneOf(step: StepId): string {
+  switch (step) {
+    case "welcome":
+    case "game":
+    case "mode":
+      return ARRIVAL;
+    case "almost":
+    case "done":
+      return HOME;
+    default:
+      return TOUR;
+  }
+}

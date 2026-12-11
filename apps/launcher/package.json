@@ -1,5 +1,5 @@
 {
-  "name": "lyno-hardwired-launcher",
+  "name": "tessera-launcher",
   "private": true,
   "version": "2.0.0",
   "type": "module",
@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "app": "tauri dev --config src-tauri/tauri.dev.conf.json"
+    "app": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -18,6 +19,7 @@
     "@tauri-apps/plugin-opener": "^2.7.0",
     "class-variance-authority": "^0.7.1",
     "lucide-react": "^1.52.0",
+    "motion": "^15.0.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwind-merge": "^3.7.3",
@@ -31,6 +33,8 @@
     "@vitejs/plugin-react": "^6.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.3.2"
+    "vite": "^8.3.2",
+    "vite-plugin-svgr": "^5.2.0",
+    "vitest": "^5.1.2"
   }
 }

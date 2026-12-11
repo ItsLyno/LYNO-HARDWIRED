@@ -19,6 +19,24 @@
   --color-ok: var(--color-emerald-400);
   --color-warn: var(--color-amber-400);
   --color-bad: var(--color-red-400);
+
+  --animate-skeleton: skeleton 2.4s infinite;
+
+  @keyframes skeleton {
+    0%,
+    42% {
+      opacity: 1;
+      animation-timing-function: steps(4);
+    }
+    50%,
+    92% {
+      opacity: 0.55;
+      animation-timing-function: steps(4);
+    }
+    100% {
+      opacity: 1;
+    }
+  }
 }
 
 html,
@@ -84,39 +102,4 @@ input {
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-line);
   background: var(--color-surface);
-}
-
-@keyframes onboarding-fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes onboarding-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-.onboarding-step {
-  animation: onboarding-fade-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.onboarding-fade {
-  animation: onboarding-fade 360ms ease-out both;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-step,
-  .onboarding-fade {
-    animation: none;
-  }
 }

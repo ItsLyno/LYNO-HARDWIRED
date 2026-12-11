@@ -266,6 +266,8 @@ export interface GameInfo {
   exe: string;
   /** `data:` URL; null: initials instead. */
   cover: string | null;
+  /** `#rrggbb`; null: the launcher's own. */
+  accent: string | null;
   /** Its folder: the one set, else the first found. */
   dir: string | null;
   /** Where it was found; null for a folder set by hand. */

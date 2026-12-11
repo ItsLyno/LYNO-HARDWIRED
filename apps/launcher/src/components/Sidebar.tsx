@@ -1,27 +1,61 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type PointerEvent, type ReactNode } from "react";
 import { api, type InstanceProfiles, type ProfileRow } from "../api";
-import logo from "../assets/logo.webp";
+import Wordmark from "../assets/tessera-logo.svg?react";
 import { activeInstance, useApp } from "../store";
 import { GamePicker } from "./GamePicker";
 import { ProfileDialog, type ProfileEdit } from "./ProfileDialog";
+import { Skeleton } from "./Skeleton";
 import { Downloads, Limits, Updates } from "./SidebarStatus";
 import { slotRef } from "./Slot";
 
 const ROW = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors";
 const rowTone = (on: boolean) => (on ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg");
 
+const WIDTH_KEY = "lyno.sidebarWidth";
+const WIDTH_MIN = 240;
+const WIDTH_MAX = 480;
+const WIDTH_DEFAULT = 288;
+const clampWidth = (w: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, w));
+
+function useSidebarWidth() {
+  const [width, setWidth] = useState(() => {
+    const saved = Number(localStorage.getItem(WIDTH_KEY));
+    return saved ? clampWidth(saved) : WIDTH_DEFAULT;
+  });
+  const resize = (to: number) => {
+    const next = clampWidth(to);
+    setWidth(next);
+    localStorage.setItem(WIDTH_KEY, String(next));
+  };
+  return { width, resize };
+}
+
 export function Sidebar() {
+  const { width, resize } = useSidebarWidth();
+  const drag = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.buttons !== 1) return;
+    resize(e.clientX);
+  };
   return (
-    <aside className="relative z-30 flex w-64 shrink-0 flex-col border-r border-line bg-bg">
+    <aside style={{ width }} className="relative z-30 flex shrink-0 flex-col border-r border-line bg-bg">
       <div data-tauri-drag-region className="flex h-12 shrink-0 items-center px-4">
-        <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-4.5 w-auto" />
+        <Wordmark role="img" aria-label="Tessera" className="pointer-events-none h-4 w-auto text-accent" />
       </div>
       <div className="shrink-0 px-2 pb-1">
         <GamePicker variant="card" />
       </div>
       <MainNav />
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Ширина боковой панели"
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={drag}
+        onDoubleClick={() => resize(WIDTH_DEFAULT)}
+        className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize after:absolute after:inset-y-0 after:left-1/2 after:w-px after:-translate-x-1/2 after:transition-colors hover:after:bg-accent/60 active:after:bg-accent"
+      />
     </aside>
   );
 }
@@ -34,7 +68,8 @@ function MainNav() {
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {profileTree.length === 0 && (
+        {!settings && <ProfilesSkeleton />}
+        {settings && profileTree.length === 0 && (
           <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
             Профили
           </Label>
@@ -147,9 +182,25 @@ function ProfileMark({ profile }: { profile: ProfileRow }) {
   );
 }
 
+function ProfilesSkeleton() {
+  return (
+    <div role="status" aria-label="Загрузка профилей…">
+      <div className="flex h-8 items-center pt-3 pl-2">
+        <Skeleton shape="pill" className="h-2.5 w-14" />
+      </div>
+      {["w-24", "w-16", "w-20"].map((w) => (
+        <div key={w} className="flex h-8 items-center gap-2 px-2">
+          <Skeleton className="size-4" />
+          <Skeleton shape="pill" className={`h-3 ${w}`} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Label(props: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex h-8 items-center justify-between pt-3 pr-1 pl-2 text-[11px] font-medium tracking-wide text-faint uppercase">
+    <div className="flex h-8 items-center justify-between pt-3 pr-1 pl-2 text-[11px] font-medium text-faint">
       {props.children}
       {props.action}
     </div>

@@ -4,6 +4,7 @@ import { api, type LogFile } from "../api";
 import { formatBytes } from "../format";
 import { Chip } from "./Chip";
 import { Dialog, DialogClose } from "./Dialog";
+import { Skeleton } from "./Skeleton";
 
 type Level = "error" | "warn";
 
@@ -89,7 +90,17 @@ export function LogViewer({ onClose, initialPath }: { onClose: () => void; initi
       ) : (
         <div className="flex min-h-0 flex-1">
           <div className="w-80 shrink-0 overflow-y-auto border-r border-line py-1.5">
-            {logs === null && <p className="px-4 py-2 text-[13px] text-muted">Загрузка…</p>}
+            {logs === null && (
+              <div role="status" aria-label="Загрузка логов…">
+                {["w-2/5", "w-3/5", "w-1/3", "w-1/2"].map((w) => (
+                  <div key={w} className="space-y-1.5 px-4 py-2">
+                    <Skeleton shape="pill" className={`h-3 ${w}`} />
+                    <Skeleton shape="pill" className="h-2.5 w-4/5" />
+                    <Skeleton shape="pill" className="h-2.5 w-24" />
+                  </div>
+                ))}
+              </div>
+            )}
             {logs?.map((l) => {
               const cut = l.path.lastIndexOf("/");
               return (

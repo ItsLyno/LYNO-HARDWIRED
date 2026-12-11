@@ -1,11 +1,12 @@
 import { useEffect } from "react";
+import { useAccentTheme } from "./accent";
 import { api } from "./api";
 import { BackgroundLayer } from "./background";
 import { DragGhost } from "./components/DragGhost";
 import { FomodWizard } from "./components/FomodWizard";
 import { GameRunning } from "./components/GameRunning";
 import { InstallDialog } from "./components/InstallDialog";
-import { Onboarding } from "./components/Onboarding";
+import { Onboarding } from "./components/onboarding/Onboarding";
 import { RootPicker } from "./components/RootPicker";
 import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
@@ -42,15 +43,17 @@ export default function App() {
     progress,
     settings,
     onboardingOpen,
+    tourSeen,
     closeOnboarding,
     setPage,
     startUpdate,
   } = useApp();
-  // First start without any MO2 instance, or explicitly re-opened from Settings. A game without one shows its
-  // own setup in place of the mod list.
+  // First start without any MO2 instance, a player updating from a launcher before the tour, or re-opened from
+  // Settings. A game without an instance shows its own setup in place of the mod list.
   const firstRun = primaryAction(status, build, !!progress, settings) === "setup" && settings?.instances.length === 0;
-  const showOnboarding = onboardingOpen || firstRun;
+  const showOnboarding = onboardingOpen || firstRun || (!!settings && !tourSeen);
   const PageView = pages[page];
+  useAccentTheme();
 
   useEffect(() => {
     const {
@@ -117,18 +120,15 @@ export default function App() {
 
   if (showOnboarding) {
     return (
-      <>
-        <BackgroundLayer className="fixed inset-0 -z-10" />
-        <Onboarding
-          canClose={onboardingOpen && !firstRun}
-          onClose={closeOnboarding}
-          onFinish={(startBuildInstall) => {
-            closeOnboarding();
-            setPage("mods");
-            if (startBuildInstall) void startUpdate();
-          }}
-        />
-      </>
+      <Onboarding
+        canClose={onboardingOpen && !firstRun && tourSeen}
+        onClose={closeOnboarding}
+        onFinish={(startBuildInstall) => {
+          closeOnboarding();
+          setPage("mods");
+          if (startBuildInstall) void startUpdate();
+        }}
+      />
     );
   }
 

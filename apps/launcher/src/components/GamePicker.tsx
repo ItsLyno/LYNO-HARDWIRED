@@ -5,6 +5,7 @@ import type { GameInfo } from "../api";
 import { plural } from "../format";
 import { cn } from "../lib/cn";
 import { useApp } from "../store";
+import { Skeleton } from "./Skeleton";
 
 export function GameCover(props: { game: Pick<GameInfo, "name" | "cover">; className?: string }) {
   const initials = props.game.name
@@ -38,8 +39,22 @@ export function GamePicker(props: { variant?: "field" | "card" }) {
     if (!games) void refreshGames();
   }, [games, refreshGames]);
   const active = games?.games.find((g) => g.id === settings?.activeGame);
-  if (!games || !active) return <div className={props.variant === "card" ? "h-13" : "h-12"} />;
   const card = props.variant === "card";
+  if (!games || !active) {
+    return (
+      <div
+        role="status"
+        aria-label="Загрузка игры…"
+        className={cn("flex w-full items-center gap-2.5 rounded-lg border border-line p-1.5", card ? "bg-surface" : "bg-bg pr-3")}
+      >
+        <Skeleton className={cn("shrink-0 rounded-md", card ? "h-10 w-7.5" : "h-9 w-7")} />
+        <span className="min-w-0 flex-1 space-y-2">
+          <Skeleton shape="pill" className="h-3 w-28" />
+          <Skeleton shape="pill" className="h-2.5 w-40 max-w-full" />
+        </span>
+      </div>
+    );
+  }
   return (
     <Select.Root
       value={active.id}

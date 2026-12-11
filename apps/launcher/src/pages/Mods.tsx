@@ -11,6 +11,7 @@ import { ModlistHistory } from "../components/ModlistHistory";
 import { pressToDrag } from "../components/DragGhost";
 import { Notices } from "../components/Notices";
 import { PageTitle } from "../components/PageTitle";
+import { Skeleton } from "../components/Skeleton";
 import { Slot } from "../components/Slot";
 import { formatBytes, plural } from "../format";
 import { activeInstance, useApp } from "../store";
@@ -252,15 +253,17 @@ export function Mods() {
 
   // The player's own MO2: the whole list is their section.
   const isBuild = !!activeInstance(settings)?.build;
+  if (!settings) return <ModsSkeleton />;
   if (!activeInstance(settings) || (!isBuild && status && !status.mo2Installed)) return <NoInstance />;
-  if (!build && isBuild) {
+  if (isBuild && !build && buildError) {
     return (
-      <div className="mx-auto max-w-[1600px]">
-        <p className="text-muted">{buildError ?? "Загрузка списка модов…"}</p>
+      <div className="mx-auto max-w-[1600px] px-6 pt-4">
+        <p className="text-muted">{buildError}</p>
         <Notices />
       </div>
     );
   }
+  if ((isBuild && !build) || (!isBuild && userMods === null)) return <ModsSkeleton />;
   const last = build?.lastUpdate ?? null;
   // Where an archive being dragged or dropped from Explorer, or a row of the player, would land: in the player's
   // section, over the build (the author's anywhere). Only those rows are drop targets.
@@ -1504,6 +1507,58 @@ function navSections(nav: NavItem[]): NavEntry[] {
 }
 
 /** The game has no MO2 yet, or the one it had is gone: where to get one, in place of the list. */
+const SKELETON_GROUPS = [
+  { title: "w-28", rows: ["w-2/5", "w-1/3", "w-1/2", "w-1/4"] },
+  { title: "w-20", rows: ["w-1/3", "w-3/5", "w-2/5"] },
+  { title: "w-32", rows: ["w-1/2", "w-1/4", "w-2/5", "w-1/3", "w-3/5"] },
+];
+
+function ModsSkeleton() {
+  return (
+    <div role="status" aria-label="Загрузка списка модов…" className="flex h-full flex-col">
+      <PageTitle sub={<Skeleton shape="pill" className="mt-1 h-3 w-40" />}>
+        <Skeleton shape="pill" className="my-1 h-3.5 w-16" />
+      </PageTitle>
+      <div className="px-6 pt-4">
+        <div className="flex items-center justify-end gap-3">
+          <Skeleton className="h-8 w-64 rounded-control" />
+          <Skeleton className="size-8 rounded-control" />
+          <Skeleton className="h-8 w-36 rounded-control" />
+        </div>
+        <Notices />
+      </div>
+      <div className="mt-4 min-h-0 flex-1 overflow-hidden border-t border-line">
+        <div className="flex h-9 items-center gap-6 border-b border-line pl-5">
+          <Skeleton shape="pill" className="h-2.5 w-3" />
+          <Skeleton shape="pill" className="h-2.5 w-20" />
+        </div>
+        {SKELETON_GROUPS.map((g, i) => (
+          <div key={i}>
+            <div className="flex h-8 items-center gap-2 border-b border-line bg-surface pl-4">
+              <Skeleton className="size-3.5" />
+              <Skeleton shape="pill" className={`h-3 ${g.title}`} />
+              <Skeleton className="h-4 w-6 rounded-md" />
+            </div>
+            {g.rows.map((w, j) => (
+              <div key={j} className="flex h-10 items-center border-b border-line/60 pr-5 pl-5">
+                <Skeleton shape="pill" className="h-2.5 w-4" />
+                <div className="ml-7 min-w-0 flex-1">
+                  <Skeleton shape="pill" className={`h-3 ${w}`} />
+                </div>
+                <Skeleton shape="pill" className="h-2.5 w-14" />
+                <div className="flex w-24 items-center justify-end gap-2">
+                  <Skeleton shape="pill" className="h-[18px] w-8" />
+                  <Skeleton className="size-5" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function NoInstance() {
   const { settings, games } = useApp();
   const game = games?.games.find((g) => g.id === settings?.activeGame);
