@@ -47,7 +47,11 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    *Done but the manual run.* Still Cyberpunk-only and not gated by game: log diagnostics and archive conflicts
    (empty for other games), the patch name (shown for Cyberpunk only).
 6. **Modpacks for any game.** `game` in the manifest (`serde(default)`: Cyberpunk, no schema bump),
-   `lyno-pack --game`. Check: e2e build → install → update for the second game.
+   `lyno-pack --game` / `--name`. Check: e2e build → install → update for the second game. *Done*: `Installer::apply`
+   refuses a manifest of another game, `build` a `previous` of another game; REDmod and patch names (`game_exe`)
+   only for Cyberpunk. The launcher takes the build's game from its instance (`Settings::build_game`, Cyberpunk before
+   one is installed) and refuses a channel manifest of another game. Still one channel (`manifest_url`) for the
+   launcher: a modpack per game, each with its own channel, comes with plugin management.
 7. **Plugin management in the UI.**
 
 ## Constraints
