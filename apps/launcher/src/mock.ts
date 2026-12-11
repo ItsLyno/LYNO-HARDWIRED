@@ -2,6 +2,9 @@
 // so screens can be built and screenshotted without Windows or MO2.
 // The data is illustrative, not the real build.
 import type {
+  CatalogDetails,
+  CatalogPage,
+  CatalogQuery,
   ArchiveTarget,
   AuthorMetadata,
   MetadataRow,
@@ -501,6 +504,50 @@ async function simulateInstall(id: number, file: string, after: string | null, n
   nexusHandlers?.limits(limits);
   nexusHandlers?.changed();
 }
+const catalogNames = [
+  "Cyber Engine Tweaks",
+  "Better Vehicle Handling",
+  "Appearance Menu Mod",
+  "Night City Interactions",
+  "Cyber Vehicle Overhaul",
+  "Virtual Car Dealer",
+  "Immersive Rippers",
+  "Better Netrunning",
+  "Weather Probability Rebalance",
+  "Street Vendors",
+  "Nova LUT",
+  "Preem Water",
+  "Ripperdoc Reworked",
+  "Night Market Clothes",
+  "Better Apartments",
+  "Wannabe Edgerunner",
+  "Silent Silencers",
+  "Better Lighting",
+  "Limited HUD",
+  "Kiroshi Crowd Scanner",
+  "Cyberware Overhaul",
+  "Mileage Counter",
+  "Better Minimap",
+  "Gun Mods Rebalance",
+  "Fast Travel Overhaul",
+];
+
+const catalogMods = catalogNames.map((name, i) => ({
+  modId: 100 + i * 37,
+  name,
+  summary: `${name}: мод для проверки каталога без настоящего Nexus.`,
+  version: `1.${i}`,
+  author: i % 3 ? "modder" : "NC Modding Collective",
+  downloads: 3_000_000 - i * 117_000,
+  endorsements: 90_000 - i * 3_300,
+  updatedAt: new Date(Date.UTC(2026, 11, 10 - i)).toISOString(),
+  adult: i === 7,
+  thumbnail: null,
+  picture: null,
+  pageUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${100 + i * 37}`,
+  filesUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${100 + i * 37}?tab=files`,
+}));
+
 let nexusHandlers: NexusHandlers | null = null;
 let jobSeq = 0;
 
@@ -948,6 +995,31 @@ export const mock = {
     // Every second download carries a FOMOD installer.
     void simulateDownload(job, jobSeq % 2 === 0);
     return job.id;
+  },
+  nexusCatalog: async (query: CatalogQuery): Promise<CatalogPage> => {
+    await delay(300);
+    const text = query.text.trim().toLowerCase();
+    const found = catalogMods
+      .filter((m) => (query.adult || !m.adult) && m.name.toLowerCase().includes(text))
+      .sort((a, b) => (query.sort === "endorsements" ? b.endorsements - a.endorsements : b.updatedAt.localeCompare(a.updatedAt)));
+    return { game: "cyberpunk2077", total: found.length, mods: found.slice(query.offset, query.offset + 20) };
+  },
+  nexusCatalogMod: async (modId: number): Promise<CatalogDetails> => {
+    await delay(300);
+    const file = (fileId: number, name: string, category: string, size: number) => ({
+      file_id: fileId,
+      name,
+      version: "1.2",
+      category_name: category,
+      file_name: `${name}-${modId}-${fileId}.zip`,
+      size_in_bytes: size,
+      size_kb: null,
+      uploaded_timestamp: now() - fileId * 3600,
+    });
+    return {
+      description: "Описание мода с Nexus.\n\nТребования:\nCyber Engine Tweaks\nArchiveXL",
+      files: nexus.account?.premium ? [file(2, "Main File", "MAIN", 12_400_000), file(3, "Optional Patch", "OPTIONAL", 820_000)] : null,
+    };
   },
   nexusLimits: async () => (nexus.account ? limits : null),
   downloadsRecent: async () => downloads,

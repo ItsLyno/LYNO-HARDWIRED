@@ -25,7 +25,7 @@ import {
   type VerifyReport,
 } from "./api";
 
-export type Page = "mods" | "release";
+export type Page = "mods" | "catalog" | "release";
 export type SettingsTab = "game" | "games" | "background" | "updates" | "nexus" | "tools";
 
 export interface Progress {

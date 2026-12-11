@@ -11,6 +11,7 @@ import { RootPicker } from "./components/RootPicker";
 import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
 import { Topbar } from "./components/Topbar";
+import { Catalog } from "./pages/Catalog";
 import { Mods } from "./pages/Mods";
 import { Release } from "./pages/Release";
 import { Settings } from "./pages/Settings";
@@ -27,6 +28,7 @@ function checkIfDue() {
 
 const pages: Record<Page, () => React.JSX.Element | null> = {
   mods: Mods,
+  catalog: Catalog,
   release: Release,
 };
 

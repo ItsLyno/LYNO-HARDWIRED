@@ -1,5 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
-import { Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
+import { LayoutGrid, Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
 import { useState, type PointerEvent, type ReactNode } from "react";
 import { api, type InstanceProfiles, type ProfileRow } from "../api";
 import Wordmark from "../assets/tessera-logo.svg?react";
@@ -102,6 +102,11 @@ function MainNav() {
           </div>
         ))}
         {edit && <ProfileDialog edit={edit.edit} instance={edit.instance} onClose={() => setEdit(null)} />}
+        <Label>Nexus</Label>
+        <button onClick={() => setPage("catalog")} className={`${ROW} ${rowTone(page === "catalog")}`}>
+          <LayoutGrid size={16} className="text-faint" />
+          Каталог модов
+        </button>
         {settings?.authorMode && isBuild && (
           <>
             <Label>Автор</Label>

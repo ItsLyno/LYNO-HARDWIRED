@@ -438,6 +438,53 @@ export interface NexusUser {
   premium: boolean;
 }
 
+export type CatalogSort = "endorsements" | "updated" | "created";
+
+export interface CatalogQuery {
+  text: string;
+  sort: CatalogSort;
+  adult: boolean;
+  offset: number;
+}
+
+export interface CatalogMod {
+  modId: number;
+  name: string;
+  summary: string;
+  version: string | null;
+  author: string;
+  downloads: number;
+  endorsements: number;
+  updatedAt: string;
+  adult: boolean;
+  thumbnail: string | null;
+  picture: string | null;
+  pageUrl: string;
+  filesUrl: string;
+}
+
+export interface CatalogPage {
+  game: string;
+  total: number;
+  mods: CatalogMod[];
+}
+
+export interface CatalogFile {
+  file_id: number;
+  name: string;
+  version: string | null;
+  category_name: string | null;
+  file_name: string;
+  size_in_bytes: number | null;
+  size_kb: number | null;
+  uploaded_timestamp: number;
+}
+
+export interface CatalogDetails {
+  description: string;
+  files: CatalogFile[] | null;
+}
+
 export interface NxmHandler {
   /** Registering is possible here (Windows). */
   supported: boolean;
@@ -806,6 +853,8 @@ export const api = isTauri()
       nexusClearJobs: () => invoke<void>("nexus_clear_jobs"),
       /** Premium only: downloads the file without a visit to the site. */
       nexusDownload: (game: string, modId: number, fileId: number) => invoke<number>("nexus_download", { game, modId, fileId }),
+      nexusCatalog: (query: CatalogQuery) => invoke<CatalogPage>("nexus_catalog", { query }),
+      nexusCatalogMod: (modId: number) => invoke<CatalogDetails>("nexus_catalog_mod", { modId }),
       nexusLimits: () => invoke<RateLimit | null>("nexus_limits"),
       downloadsRecent: () => invoke<DownloadItem[]>("downloads_recent"),
       deleteDownload: (file: string) => invoke<void>("delete_download", { file }),

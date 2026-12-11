@@ -25,7 +25,7 @@ list is the player's: no `LYNO USER MODS` section.
 Core modules: `publish.rs` (author side: build manifest, reuse unchanged packages),
 `release.rs` (publish a build in the safe order over a `Host`: releases + manifest; `lyno-pack` implements it with `gh`/`git`),
 `author.rs` (author mode: the author releases from their launcher instance; `pending` mod-list changes since the installed build, `adopt` a just-published build as installed),
-`github.rs` (`release::Host` over the GitHub REST API with a token: what the launcher publishes with), `nexus.rs` (mod authors for `build`; `NexusApi`: the player's account),
+`github.rs` (`release::Host` over the GitHub REST API with a token: what the launcher publishes with), `nexus.rs` (mod authors for `build`; `NexusApi`: the player's account, the catalog search over GraphQL v2),
 `nexus_sso.rs` (log in with Nexus; needs an application slug, `LYNO_NEXUS_APP` at build time), `nxm.rs` (nxm:// links, registering the launcher as their handler),
 `tracking.rs` (version tracking of mods from Nexus, cache `.lyno/nexus.json`; `needs`: requirements on a mod's Nexus page, GraphQL v2, that the list doesn't meet), `archive.rs` (zip/7z/rar layout by MO2's Cyberpunk checker; `roots`/`map_under` for the manual "pick the mod folder" install), `fomod.rs` (FOMOD installers: parse, evaluate steps/flags, files to install; the UI wizard only shows its results),
 `mod_install.rs` (install a Nexus download, an archive of MO2's `downloads/` or one from disk; stops halfway with `Outcome::Fomod` / `Manual` / `Deferred` (MO2 running) for the launcher's queue to park),

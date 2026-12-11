@@ -408,6 +408,7 @@ pub struct CatalogMod {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogPage {
+    pub game: String,
     pub total: u64,
     pub mods: Vec<CatalogMod>,
 }
@@ -469,7 +470,7 @@ fn catalog_page(v: &serde_json::Value, game: &str) -> CatalogPage {
             })
         })
         .collect();
-    CatalogPage { total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
+    CatalogPage { game: game.to_owned(), total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
 }
 
 fn plain_text(bbcode: &str) -> String {
@@ -674,7 +675,7 @@ mod tests {
             { "name": "No id" },
         ] } } });
         let page = catalog_page(&v, "cyberpunk2077");
-        assert_eq!(page.total, 362);
+        assert_eq!((page.game.as_str(), page.total), ("cyberpunk2077", 362));
         assert_eq!(page.mods.len(), 2);
         let m = &page.mods[0];
         assert_eq!((m.mod_id, m.name.as_str(), m.summary.as_str()), (210, "Better & Faster", "A .ini \\ file"));
