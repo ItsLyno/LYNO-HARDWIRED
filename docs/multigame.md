@@ -28,10 +28,11 @@ Game (plugin)       cyberpunk2077, witcher3, ...
 
 ## Phases
 
-1. **Cyberpunk behind the game definition, no behavior change.** Rules, archive layout, detection,
-   executables, MO2 game name and Nexus domain come from `games/cyberpunk2077.toml`; exe version,
-   REDmod, archive conflicts, diagnostics and Coop become the Cyberpunk extension. Check: existing tests
-   and `e2e.rs` pass unchanged.
+1. **Cyberpunk behind the game definition, no behavior change.** *Done for the data part* (rules, archive
+   checker, detection, MO2 support, Nexus domain); the launcher passes `games::cyberpunk()` until phase 3.
+   Exe version naming, REDmod, archive conflicts, diagnostics and Coop become the Cyberpunk extension
+   with phase 5, where a second game makes the gating testable. Check: existing tests and `e2e.rs` pass
+   unchanged.
 2. **External game files.** Loader for `game.toml` from the launcher's `plugins/`, `api` version,
    errors shown instead of crashing.
 3. **Settings v2.** `games → instances → profiles`, `active_game`; migration from older `settings.json`.

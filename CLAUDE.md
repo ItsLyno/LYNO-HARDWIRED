@@ -35,9 +35,10 @@ Core modules: `publish.rs` (author side: build manifest, reuse unchanged package
 `files.rs` (per-file hashes recorded at unpack, `.lyno/files/`; launcher-local, not in the manifest), `report.rs` (diagnostic zip),
 `diagnose.rs` (errors in the frameworks' logs of the last run, mapped to the mod they point at), `history.rs` (snapshots of
 `modlist.txt` before the launcher changes it, `.lyno/history/`; restore puts back order and on/off, build section by the build),
-`game.rs` (finding the game; `exe_version`: the patch from `Cyberpunk2077.exe`'s version resource, checked against `Manifest.game_exe`),
+`games/` (`Game`: a game definition, `crates/core/games/<id>/game.toml` — detection, MO2 game plugin, archive checker, file rules, Nexus domain; plan in [Multi-game](docs/multigame.md)),
+`game.rs` (finding the game by its `[detect]`; `exe_version`: the patch from the exe's version resource, checked against `Manifest.game_exe`),
 `package.rs` (tar.zst split into ≤1.9 GB parts), `tree.rs` (tree hash), `rules.rs`
-(which files ship and which are hashed), `coop.rs` (the Coop profile made from the manifest), `mo2.rs`, `modlist.rs`, `meta.rs`, `state.rs`.
+(which files ship and which are hashed; the game's part from its `[rules]`), `coop.rs` (the Coop profile made from the manifest), `mo2.rs`, `modlist.rs`, `meta.rs`, `state.rs`.
 
 ## Commands
 
@@ -70,10 +71,10 @@ updater reads. Launcher logs go through `log::` macros to `tauri-plugin-log`.
   accepts only its own schema, so a new launcher must be released before a build in
   the new format. New optional fields: `#[serde(default)]`, no bump needed.
 - **Never ship runtime files**: `r6/cache/`, `r6/logs/`, `red4ext/logs/`, `*.log`,
-  `archive/pc/mod/modlist.txt` (`rules::is_generated`); never ship profile
-  `saves/`, `UserSettings.json`, `modlist.txt` (`rules::is_private_profile_file`).
-  New generated files from frameworks go into `rules.rs` with a test; so do new
-  settings file types (`rules::is_settings`: not damage in verify, the player's kept on update and repair). Background
+  `archive/pc/mod/modlist.txt` (`Rules::is_generated`); never ship profile
+  `saves/`, `UserSettings.json`, `modlist.txt` (`Rules::is_private_profile_file`).
+  New generated files from frameworks go into the game's `game.toml` `[rules]` with a test in `rules.rs`; so do new
+  settings file types (`Rules::is_settings`: not damage in verify, the player's kept on update and repair). Background
   in `docs/cyberpunk-mo2.md`.
 - **Channels**: `publish` goes to `build/manifest-beta.json`, `release::promote` copies it to
   `build/manifest.json` (no upload, parts are re-checked). Players follow release unless `Settings::beta`;
