@@ -39,9 +39,13 @@ Game (plugin)       cyberpunk2077, witcher3, ...
 3. **Settings v2.** `games → instances → profiles`, `active_game`; migration from older `settings.json`.
    Existing folders stay where they are. Check: migration tests on old settings fixtures. *Done* (backend and
    types): commands use the active game; `games` / `game_select`; an nxm link for another game is refused.
-4. **UI.** Game rail, "add game" from detection over all plugins, instances per game, profile
-   create/copy/rename/delete/switch. Check: `pnpm build`, mock with two games, manual run on Windows.
+4. **UI.** Game picker (a select with covers: sidebar card, settings, onboarding), sidebar sections per instance
+   with their MO2 profiles, profile create/copy/rename/delete, "no MO2 yet" in place of the mod list.
+   "Profile" in the UI means an MO2 profile; instances are "Mod Organizer 2" in the settings.
+   Check: `pnpm build`, mock with two games, manual run on Windows. *Done but the manual run.*
 5. **Stardew Valley.** Built in. Check: install of a SMAPI pack (`mod_install` test); manual run through MO2 + SMAPI.
+   *Done but the manual run.* Still Cyberpunk-only and not gated by game: log diagnostics and archive conflicts
+   (empty for other games), the patch name (shown for Cyberpunk only).
 6. **Modpacks for any game.** `game` in the manifest (`serde(default)`: Cyberpunk, no schema bump),
    `lyno-pack --game`. Check: e2e build → install → update for the second game.
 7. **Plugin management in the UI.**
