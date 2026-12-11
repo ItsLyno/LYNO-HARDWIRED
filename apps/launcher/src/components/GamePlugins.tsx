@@ -1,6 +1,7 @@
-import { FolderOpen, Plus, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { Copy, FolderOpen, Plus, RotateCw, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
+import { gamePluginPrompt } from "../game-plugin-prompt";
 import { useApp } from "../store";
 import { Button } from "./Button";
 import { GameCover } from "./GamePicker";
@@ -14,7 +15,17 @@ export function GamePlugins() {
   const [removed, setRemoved] = useState<string[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
   if (!games) return null;
+
+  const copyPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(gamePluginPrompt);
+      setCopyStatus("Промпт скопирован");
+    } catch {
+      setCopyStatus("Не удалось скопировать. Раскройте промпт и скопируйте его вручную.");
+    }
+  };
 
   const act = async (action: () => Promise<string>) => {
     setBusy(true);
@@ -132,6 +143,28 @@ export function GamePlugins() {
           <FolderOpen size={15} />
           Папка плагинов
         </Button>
+      </div>
+      <div className="panel space-y-3 px-4 py-4">
+        <div>
+          <h3 className="text-sm font-semibold">Создать плагин с помощью ИИ</h3>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Вставьте промпт в чат с ИИ и назовите свою игру. ИИ проверит поддержку в Mod Organizer 2 и подготовит
+            файлы плагина, которые можно добавить здесь.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button onClick={() => void copyPrompt()}>
+            <Copy size={15} />
+            Скопировать промпт
+          </Button>
+          <span role="status" className="text-[13px] text-muted">{copyStatus}</span>
+        </div>
+        <details>
+          <summary className="cursor-pointer text-[13px] text-muted hover:text-fg">Показать промпт</summary>
+          <pre className="mt-2 max-h-64 overflow-y-auto rounded-control bg-raised p-3 font-sans text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
+            {gamePluginPrompt}
+          </pre>
+        </details>
       </div>
     </section>
   );
