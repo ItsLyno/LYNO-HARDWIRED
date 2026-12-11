@@ -170,7 +170,8 @@ pub fn get_status(state: TauriState<'_, AppState>) -> Status {
         launch.get_or_insert_with(|| std::time::SystemTime::now() - std::time::Duration::from_secs(15));
     }
     let game = state.game();
-    let exe = settings.game_dir().filter(|d| game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
+    // Patch names follow CD Projekt's numbering (`compare_patch`): other games' versions would read wrong.
+    let exe = settings.game_dir().filter(|d| game.id == BUILD_GAME && game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
     let built_for = install::has_build(&inst).then(|| installed_manifest(&inst)).flatten();
     let game_mismatch = exe.as_ref().zip(built_for.as_ref()).and_then(|(exe, m)| game::check(&m.game_version, m.game_exe.as_deref(), exe));
     let coop_available = built_for.as_ref().is_some_and(|m| m.has_coop());
