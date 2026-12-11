@@ -32,6 +32,16 @@ pub struct GameSupport {
     /// A `basic_games` plugin of the game that replaces the one MO2 ships, by file name.
     #[serde(default)]
     pub basic_games: Option<String>,
+    /// What `executable` starts, from the game folder, when it is not the game's exe: a mod loader the
+    /// player installs into the game (SMAPI), not as an MO2 mod. Missing, MO2 starts nothing and says nothing.
+    #[serde(default)]
+    pub binary: Option<String>,
+}
+
+impl GameSupport {
+    pub fn missing_binary(&self, game_dir: &Path) -> Option<&str> {
+        self.binary.as_deref().filter(|b| !game_dir.join(b).is_file())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -435,6 +445,16 @@ mod tests {
                 Executable { title: "Tool, two".into(), binary: "C:\\Tools\\a.exe".into() },
             ]
         );
+    }
+
+    #[test]
+    fn the_game_executable_needs_its_binary_in_the_game_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let stardew = &crate::games::stardew().mo2;
+        assert_eq!(stardew.missing_binary(dir.path()), Some("StardewModdingAPI.exe"));
+        std::fs::write(dir.path().join("StardewModdingAPI.exe"), "").unwrap();
+        assert_eq!(stardew.missing_binary(dir.path()), None);
+        assert_eq!(crate::games::cyberpunk().mo2.missing_binary(dir.path()), None);
     }
 
     #[test]

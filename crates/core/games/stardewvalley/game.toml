@@ -8,6 +8,7 @@ nexus = "stardewvalley"
 [mo2]
 game_name = "Stardew Valley"
 executable = "SMAPI"
+binary = "StardewModdingAPI.exe"
 
 [detect]
 exe = "Stardew Valley.exe"

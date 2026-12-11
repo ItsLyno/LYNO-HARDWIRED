@@ -1377,6 +1377,12 @@ pub fn launch_game(state: TauriState<'_, AppState>, executable: Option<String>) 
     let Some(game_dir) = settings.game_dir().filter(|d| game.detect.is_game_dir(d)) else {
         return Err(format!("Не найдена папка {}. Укажите её в настройках.", game.name));
     };
+    if let Some(binary) = game.mo2.missing_binary(game_dir).filter(|_| executable.is_none()) {
+        return Err(format!(
+            "{} не установлен: в папке {} нет {binary}. Он ставится в папку игры своим установщиком, а не как мод MO2.",
+            game.mo2.executable, game.name
+        ));
+    }
     let inst = Instance::new(&settings.instance_dir);
     let manifest = installed_manifest(&inst);
     let redmod = manifest.as_ref().is_some_and(|m| m.redmod);
