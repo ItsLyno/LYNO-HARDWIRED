@@ -233,7 +233,7 @@ export interface OwnCopy {
   renamedFrom: string | null;
 }
 
-export type Folder = "instance" | "game" | "saves" | "logs" | "downloads" | "overwrite";
+export type Folder = "instance" | "game" | "saves" | "logs" | "downloads" | "overwrite" | "plugins";
 
 export interface BuildInfo {
   name: string;
@@ -270,6 +270,8 @@ export interface GameInfo {
   /** Where it was found; null for a folder set by hand. */
   store: string | null;
   instances: number;
+  /** Loaded from this folder of `plugins/`; null: built in. */
+  plugin: string | null;
   /** The name of the game's modpack, the build the launcher installs for it; null: none. */
   modpack: string | null;
 }
@@ -691,6 +693,10 @@ export const api = isTauri()
       games: () => invoke<Games>("games"),
       /** Shows the game: its first instance, or none until one is set up. */
       gameSelect: (id: string) => invoke<void>("game_select", { id }),
+      /** Copies a game plugin's folder into `plugins/`; returns the game's name. Loaded on restart. */
+      pluginInstall: (dir: string) => invoke<string>("plugin_install", { dir }),
+      pluginRemove: (dir: string) => invoke<void>("plugin_remove", { dir }),
+      restart: () => invoke<void>("restart"),
       /** The active game's instances with their profiles. */
       profiles: () => invoke<InstanceProfiles[]>("profiles"),
       profileSelect: (dir: string, name: string) => invoke<void>("profile_select", { dir, name }),

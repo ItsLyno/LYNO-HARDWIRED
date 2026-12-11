@@ -1,0 +1,116 @@
+import { FolderOpen, Plus, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { api } from "../api";
+import { useApp } from "../store";
+import { Button } from "./Button";
+import { GameCover } from "./GamePicker";
+
+const folderName = (dir: string) => dir.split(/[\\/]/).pop() ?? dir;
+
+/** Built-in games and the ones from `plugins/`: a plugin is installed from its folder and loads on the next start. */
+export function GamePlugins() {
+  const { games, settings, progress, run, refreshGames } = useApp();
+  const [changes, setChanges] = useState<string[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!games) return null;
+
+  const act = async (action: () => Promise<string>) => {
+    setBusy(true);
+    await run(async () => {
+      const change = await action();
+      setChanges((c) => [...c, change]);
+      await refreshGames();
+    });
+    setBusy(false);
+  };
+  const install = async () => {
+    const dir = await api.pickFolder();
+    if (dir) await act(async () => `Добавлена ${await api.pluginInstall(dir)}`);
+  };
+  const remove = (dir: string, label: string) =>
+    act(async () => {
+      await api.pluginRemove(dir);
+      setRemoved((r) => [...r, dir]);
+      setConfirm(null);
+      return `Удалена ${label}`;
+    });
+
+  const rows = [
+    ...games.games.map((g) => ({ key: g.id, dir: g.plugin, label: g.name, game: g, error: null as string | null })),
+    ...games.errors.map((e) => ({ key: e.dir, dir: e.dir, label: `plugins/${folderName(e.dir)}`, game: null, error: e.message })),
+  ].filter((r) => !r.dir || !removed.includes(r.dir));
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold">Игры и плагины</h3>
+        <p className="mt-0.5 text-[13px] text-muted">
+          Другие игры добавляются плагинами: папка с game.toml, которую MO2 знает по своему плагину игры. Плагин подключается
+          при следующем запуске лаунчера.
+        </p>
+      </div>
+      {changes.length > 0 && (
+        <div className="panel flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1 text-[13px]">
+            <div>{changes.join(" · ")}</div>
+            <div className="text-muted">Изменения вступят в силу после перезапуска лаунчера.</div>
+          </div>
+          <Button variant="primary" disabled={!!progress} onClick={() => void run(api.restart)}>
+            <RotateCw size={15} />
+            Перезапустить
+          </Button>
+        </div>
+      )}
+      <div className="panel divide-y divide-line/60">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center gap-3 px-4 py-2.5">
+            {r.game ? (
+              <GameCover game={r.game} className="h-10 w-7.5 text-[11px]" />
+            ) : (
+              <span className="flex h-10 w-7.5 shrink-0 items-center justify-center rounded-md border border-line bg-raised">
+                <TriangleAlert size={14} className="text-bad" />
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium">{r.label}</div>
+              <div className={`truncate text-[12px] ${r.error ? "text-bad" : "text-faint"}`} title={r.dir ?? undefined}>
+                {r.error ?? (r.dir ? `Плагин · plugins/${folderName(r.dir)}` : "Встроенная")}
+              </div>
+            </div>
+            {r.dir &&
+              (confirm === r.dir ? (
+                <>
+                  <Button disabled={busy} onClick={() => setConfirm(null)}>
+                    Отмена
+                  </Button>
+                  <Button variant="danger" disabled={busy} onClick={() => void remove(r.dir!, r.label)}>
+                    Удалить
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  disabled={busy || r.game?.id === settings?.activeGame}
+                  title={r.game?.id === settings?.activeGame ? "Сначала выберите другую игру" : undefined}
+                  onClick={() => setConfirm(r.dir)}
+                >
+                  <Trash2 size={15} />
+                </Button>
+              ))}
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Button disabled={busy} onClick={() => void install()}>
+          <Plus size={15} />
+          Добавить плагин…
+        </Button>
+        <Button onClick={() => void run(() => api.openFolder("plugins"))}>
+          <FolderOpen size={15} />
+          Папка плагинов
+        </Button>
+      </div>
+    </section>
+  );
+}

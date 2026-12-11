@@ -601,9 +601,15 @@ function useInstance(entry: InstanceEntry) {
   ownProfiles[entry.dir] ??= { list: ["Default"], selected: "Default" };
 }
 
-const GAMES = [
-  { id: "cyberpunk2077", name: "Cyberpunk 2077", exe: "bin/x64/Cyberpunk2077.exe", dir: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam" },
-  { id: "stardewvalley", name: "Stardew Valley", exe: "Stardew Valley.exe", dir: "C:\\GOG Games\\Stardew Valley", store: "GOG" },
+const PLUGINS = "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\plugins";
+const BG3 = `${PLUGINS}\\bg3`;
+const WITCHER = `${PLUGINS}\\witcher3`;
+let mockPlugins = [WITCHER, BG3];
+
+const GAMES: { id: string; name: string; exe: string; dir: string | null; store: string | null; plugin: string | null }[] = [
+  { id: "cyberpunk2077", name: "Cyberpunk 2077", exe: "bin/x64/Cyberpunk2077.exe", dir: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam", plugin: null },
+  { id: "stardewvalley", name: "Stardew Valley", exe: "Stardew Valley.exe", dir: "C:\\GOG Games\\Stardew Valley", store: "GOG", plugin: null },
+  { id: "witcher3", name: "The Witcher 3", exe: "bin/x64/witcher3.exe", dir: null, store: null, plugin: WITCHER },
 ];
 
 const ownProfiles: Record<string, { list: string[]; selected: string }> = {};
@@ -1030,14 +1036,29 @@ export const mock = {
   games: async (): Promise<Games> => {
     await delay(150);
     return {
-      games: GAMES.map((g) => ({ ...g, cover: null, instances: settings.instances.filter((i) => i.game === g.id).length, modpack: g.id === "cyberpunk2077" ? "LYNO//HARDWIRED" : null })),
-      errors: [{ dir: "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\plugins\\bg3", message: "api = 2: этот лаунчер читает api = 1" }],
+      games: GAMES.filter((g) => !g.plugin || mockPlugins.includes(g.plugin)).map((g) => ({
+        ...g,
+        cover: null,
+        instances: settings.instances.filter((i) => i.game === g.id).length,
+        modpack: g.id === "cyberpunk2077" ? "LYNO//HARDWIRED" : null,
+      })),
+      errors: mockPlugins.includes(BG3) ? [{ dir: BG3, message: "api = 2: этот лаунчер читает api = 1" }] : [],
     };
   },
+  pluginInstall: async (dir: string) => {
+    await delay(300);
+    if (!dir.toLowerCase().includes("witcher")) throw new Error(`Это не плагин игры, который можно поставить: ${dir}\\game.toml: No such file`);
+    return "The Witcher 3";
+  },
+  pluginRemove: async (dir: string) => {
+    mockPlugins = mockPlugins.filter((p) => p !== dir);
+  },
+  restart: async () => location.reload(),
   gameSelect: async (id: string) => {
     const first = settings.instances.find((i) => i.game === id);
-    settings = { ...settings, activeGame: id, instanceDir: first?.dir ?? "", gameDirs: { ...settings.gameDirs, [id]: GAMES.find((g) => g.id === id)!.dir } };
-    status = { ...status, mo2Installed: !!first, installedVersion: first?.build ? build.installedVersion : null, gameDir: gameDir(settings), gameFound: true };
+    const dir = GAMES.find((g) => g.id === id)!.dir;
+    settings = { ...settings, activeGame: id, instanceDir: first?.dir ?? "", gameDirs: dir ? { ...settings.gameDirs, [id]: dir } : settings.gameDirs };
+    status = { ...status, mo2Installed: !!first, installedVersion: first?.build ? build.installedVersion : null, gameDir: gameDir(settings), gameFound: !!dir };
   },
   profiles: async (): Promise<InstanceProfiles[]> =>
     settings.instances

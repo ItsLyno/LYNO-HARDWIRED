@@ -1291,6 +1291,8 @@ pub enum Folder {
     Downloads,
     /// What the game wrote through MO2's virtual file system.
     Overwrite,
+    /// Game plugins: a folder each, with its `game.toml`.
+    Plugins,
 }
 
 /// Opens one picture to the webview's asset protocol (its scope is empty otherwise): the player's background.
@@ -1320,6 +1322,11 @@ pub fn open_folder(app: AppHandle, folder: Folder) -> CmdResult<()> {
             dir
         }
         Folder::Overwrite => Instance::new(&settings.instance_dir).overwrite_dir(),
+        Folder::Plugins => {
+            let dir = plugins_dir(&app)?;
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            dir
+        }
     };
     open_dir(&path)
 }
@@ -1619,6 +1626,8 @@ pub struct GameInfo {
     /// Where it was found; none for a folder set by hand or no folder.
     store: Option<&'static str>,
     instances: usize,
+    /// Loaded from this folder of `plugins/`; none: built in.
+    plugin: Option<PathBuf>,
     /// The name of the game's modpack, the build the launcher installs for it.
     modpack: Option<String>,
 }
@@ -1651,6 +1660,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     dir: set.or(found.map(|f| f.path)),
                     instances: settings.instances.iter().filter(|i| i.game == g.id).count(),
                     modpack: settings.modpack_name(g),
+                    plugin: g.plugin_dir.clone(),
                 }
             })
             .collect::<Vec<_>>()
@@ -1788,6 +1798,39 @@ pub fn profile_delete(state: TauriState<'_, AppState>, name: String) -> CmdResul
     lyno_core::profiles::remove(&inst, &name).map_err(err)?;
     log::info!("profile {name:?} deleted");
     Ok(())
+}
+
+pub fn plugins_dir(app: &AppHandle) -> CmdResult<PathBuf> {
+    Ok(app.path().app_local_data_dir().map_err(err)?.join("plugins"))
+}
+
+/// Copies a game plugin's folder into `plugins/`; the game shows after a restart. Returns its name.
+#[tauri::command]
+pub fn plugin_install(app: AppHandle, dir: PathBuf) -> CmdResult<String> {
+    let plugins = plugins_dir(&app)?;
+    std::fs::create_dir_all(&plugins).map_err(|e| format!("{}: {e}", plugins.display()))?;
+    let installed = lyno_core::games::install_plugin(&plugins, &dir).map_err(|e| format!("Это не плагин игры, который можно поставить: {e}"))?;
+    let text = std::fs::read_to_string(installed.join("game.toml")).map_err(err)?;
+    let name = Game::parse(&text).map(|g| g.name).map_err(err)?;
+    log::info!("plugin {} installed from {}", installed.display(), dir.display());
+    Ok(name)
+}
+
+/// Deletes a folder of `plugins/`, a game's or a broken one; a game stays until a restart. Not the game shown.
+#[tauri::command]
+pub fn plugin_remove(app: AppHandle, dir: PathBuf) -> CmdResult<()> {
+    let state = app.state::<AppState>();
+    if state.game().plugin_dir.as_ref() == Some(&dir) {
+        return Err("Сначала выберите другую игру".into());
+    }
+    lyno_core::games::remove_plugin(&plugins_dir(&app)?, &dir)?;
+    log::info!("plugin {} removed", dir.display());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn restart(app: AppHandle) {
+    app.restart();
 }
 
 /// Shows another game: its first instance, or none until the player sets one up.

@@ -10,6 +10,7 @@ import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, useApp, type SettingsTab } from "../store";
 import { GamePicker } from "../components/GamePicker";
+import { GamePlugins } from "../components/GamePlugins";
 import { Slider } from "../components/Slider";
 
 export function Settings() {
@@ -138,6 +139,7 @@ export function Settings() {
           </span>
         )}
       </div>
+      <GamePlugins />
         </>
       )}
       {tab === "background" && (
