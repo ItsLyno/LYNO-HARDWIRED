@@ -1395,7 +1395,7 @@ function SeparatorRow(props: {
   const tint = { "--sep": props.color ?? "var(--color-faint)" } as React.CSSProperties;
   return (
     <tr data-drop-after={props.dropKey} className={props.lineClass}>
-      <td colSpan={4} className="sticky top-9 z-[5] p-0">
+      <td colSpan={4} className="sticky top-[35px] z-[5] p-0">
         <div
           style={tint}
           onPointerDown={props.onPress}
