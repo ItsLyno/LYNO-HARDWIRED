@@ -1,6 +1,8 @@
 import { ChevronRight, ExternalLink, Power, PowerOff, FolderOpen, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, type LucideIcon, TriangleAlert, Undo2, ArrowUp, Plus, RotateCw, CircleArrowUp, Wrench, Palette, Eraser, PackagePlus, SeparatorHorizontal, ScrollText, History, Anchor, Info, Link2, UserRound, Layers } from "lucide-react";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Badge } from "../components/Badge";
+import { segmentedGroupClassName } from "../components/SegmentedControl";
 import { api, OVERWRITE, type ModRow, type Need, type UserRow } from "../api";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -360,7 +362,7 @@ export function Mods() {
         {/* What the list shows, then what to do with it: icon buttons for the rare ones, a label for the main one. */}
         <div className="flex items-center gap-3">
           {(offCount > 0 || changeCount > 0 || updateCount > 0 || filter !== "all") && (
-            <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5">
+            <div role="group" aria-label="Фильтр модов" className={segmentedGroupClassName}>
               <Chip active={filter === "all"} onClick={() => setFilter("all")}>
                 Все
               </Chip>
@@ -519,18 +521,18 @@ export function Mods() {
                       <span title={m.description ?? undefined} className={`truncate ${m.enabled && !m.removed ? "" : "text-faint"}`}>{m.title ?? m.name}</span>
                       <span className="flex shrink-0 items-center gap-1">
                       {/* Switched off reads from the faded name and the switch; the rest is an icon, its words in the tooltip. */}
-                      {m.removed && <Badge tone="state" icon={Trash2} title="Вы удалили этот мод: обновления сборки его не вернут" />}
+                      {m.removed && <ModBadge tone="outline" icon={Trash2} title="Вы удалили этот мод: обновления сборки его не вернут" />}
                       {m.recent && last && (
-                        <Badge tone="info" icon={m.recent === "added" ? Plus : ArrowUp} title={`${m.recent === "added" ? "Добавлен" : "Обновлён"} в версии ${last.to}`} />
+                        <ModBadge tone="success" icon={m.recent === "added" ? Plus : ArrowUp} title={`${m.recent === "added" ? "Добавлен" : "Обновлён"} в версии ${last.to}`} />
                       )}
-                      {m.outdated && <Badge tone="pending" icon={ArrowUp} title="Обновится со следующим обновлением сборки" />}
+                      {m.outdated && <ModBadge tone="secondary" icon={ArrowUp} title="Обновится со следующим обновлением сборки" />}
                       {m.damaged && !m.outdated && (
-                        <Badge tone="pending" icon={Wrench} title="Восстановится: проверка нашла изменённые или удалённые файлы" />
+                        <ModBadge tone="secondary" icon={Wrench} title="Восстановится: проверка нашла изменённые или удалённые файлы" />
                       )}
-                      {!m.installed && !m.removed && build?.installedVersion && <Badge tone="pending" icon={Plus} title="Новый: установится со следующим обновлением сборки" />}
-                      {m.requires.length > 0 && <Badge tone="state" icon={Link2} title={`Обязательные моды: ${m.requires.map((id) => all.find((r) => r.id === id)?.title ?? all.find((r) => r.id === id)?.name ?? id).join(", ")}`}>{String(m.requires.length)}</Badge>}
-                      {requiredBy(m.id).length > 0 && <Badge tone="state" icon={Anchor} title={dependencyReason(m.id)} />}
-                      {m.enabled && m.requires.some((id) => !all.some((r) => r.id === id && r.installed && r.enabled && !r.removed)) && <Badge tone="problem" icon={TriangleAlert} title="Обязательный мод выключен или отсутствует">нет зависимости</Badge>}
+                      {!m.installed && !m.removed && build?.installedVersion && <ModBadge tone="secondary" icon={Plus} title="Новый: установится со следующим обновлением сборки" />}
+                      {m.requires.length > 0 && <ModBadge tone="outline" icon={Link2} title={`Обязательные моды: ${m.requires.map((id) => all.find((r) => r.id === id)?.title ?? all.find((r) => r.id === id)?.name ?? id).join(", ")}`}>{String(m.requires.length)}</ModBadge>}
+                      {requiredBy(m.id).length > 0 && <ModBadge tone="outline" icon={Anchor} title={dependencyReason(m.id)} />}
+                      {m.enabled && m.requires.some((id) => !all.some((r) => r.id === id && r.installed && r.enabled && !r.removed)) && <ModBadge tone="warning" icon={TriangleAlert} title="Обязательный мод выключен или отсутствует">нет зависимости</ModBadge>}
                       <NeedsBadge needs={needs.get(m.name)} />
                       </span>
                      </div>
@@ -618,7 +620,7 @@ export function Mods() {
                   <td>
                     <div className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-muted">Overwrite</span>
-                      <Badge tone="state">{`${overwrite!.files} ${plural(overwrite!.files, "файл", "файла", "файлов")} · ${formatBytes(overwrite!.size)}`}</Badge>
+                      <ModBadge tone="outline">{`${overwrite!.files} ${plural(overwrite!.files, "файл", "файла", "файлов")} · ${formatBytes(overwrite!.size)}`}</ModBadge>
                     </div>
                   </td>
                   <td />
@@ -1212,28 +1214,12 @@ const DROP_LINE =
   "[&>td:not(.sticky)]:relative [&>td]:after:pointer-events-none [&>td]:after:absolute [&>td]:after:inset-x-0 [&>td]:after:-bottom-px [&>td]:after:z-10 [&>td]:after:h-0.5 [&>td]:after:bg-accent [&>td]:after:shadow-[0_0_8px_var(--color-accent)] " +
   "[&>td:first-child]:before:pointer-events-none [&>td:first-child]:before:absolute [&>td:first-child]:before:bottom-[-4px] [&>td:first-child]:before:left-2 [&>td:first-child]:before:z-20 [&>td:first-child]:before:size-2 [&>td:first-child]:before:rounded-full [&>td:first-child]:before:bg-accent";
 
-const badgeTones = {
-  state: "text-faint",
-  info: "bg-ok/10 text-ok",
-  pending: "bg-white/4 text-muted",
-  problem: "bg-warn/15 font-medium text-warn",
-};
-
-/** Without text, an icon whose meaning is its `title`; a count or a short word may follow it. */
-function Badge(props: { children?: string; tone: keyof typeof badgeTones; icon?: LucideIcon; title?: string }) {
-  const Icon = props.icon;
-  const bare = !props.children;
-  const shape = props.tone === "state" ? "" : bare ? "size-5 justify-center" : "h-5 px-1.5";
+function ModBadge({ children, tone, icon: Icon, title }: { children?: string; tone: "outline" | "success" | "secondary" | "warning"; icon?: LucideIcon; title?: string }) {
   return (
-    <span
-      title={props.title}
-      role={bare ? "img" : undefined}
-      aria-label={bare ? props.title : undefined}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md text-[11px] leading-4 ${shape} ${badgeTones[props.tone]}`}
-    >
-      {Icon && <Icon size={bare ? 14 : 12} />}
-      {props.children}
-    </span>
+    <Badge variant={tone} title={title} role={children ? undefined : "img"} aria-label={children ? undefined : title}>
+      {Icon && <Icon aria-hidden />}
+      {children}
+    </Badge>
   );
 }
 
@@ -1243,9 +1229,9 @@ function NeedsBadge({ needs }: { needs?: Need[] }) {
   if (missing.length === 0) return null;
   const lines = missing.map((n) => (n.disabled ? `${n.name} — выключен` : `${n.name} — не установлен`));
   return (
-    <Badge tone="state" icon={Info} title={`Nexus: ${missing.length} ${plural(missing.length, "подсказка", "подсказки", "подсказок")}. Указано на странице Nexus (может относиться к другим вариантам установки):\n${lines.join("\n")}\n\nЭто подсказки, а не подтверждённые зависимости сборки. Ссылки — в меню мода`}>
+    <ModBadge tone="outline" icon={Info} title={`Nexus: ${missing.length} ${plural(missing.length, "подсказка", "подсказки", "подсказок")}. Указано на странице Nexus (может относиться к другим вариантам установки):\n${lines.join("\n")}\n\nЭто подсказки, а не подтверждённые зависимости сборки. Ссылки — в меню мода`}>
       {String(missing.length)}
-    </Badge>
+    </ModBadge>
   );
 }
 
@@ -1271,17 +1257,19 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
   };
   return (
     <td className="truncate" onClick={(e) => e.stopPropagation()}>
-      <button
+      <Badge
+        render={<button type="button" />}
+        variant="warning"
         onClick={() => run(() => api.openUrl(update.url))}
         onMouseEnter={show}
         onMouseLeave={() => setTip(null)}
         onFocus={show}
         onBlur={() => setTip(null)}
         aria-label={`Новая версия на Nexus: ${update.version ?? "без номера"}`}
-        className="rounded-md bg-warn/10 px-1.5 py-0.5 font-mono text-xs text-warn tabular-nums transition-colors outline-none hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-warn/50"
+        className="font-mono tabular-nums"
       >
         {version ?? "—"}
-      </button>
+      </Badge>
       {tip && (
         <div role="tooltip" style={tip} className="popover pointer-events-none fixed z-50 w-72 px-3.5 py-2.5 shadow-2xl">
           <div className="flex items-center gap-2 text-[13px]">
@@ -1361,7 +1349,7 @@ function UserModRow(props: {
           <span className={`truncate ${r.enabled ? "" : "text-faint"}`}>{r.name}</span>
           <span className="flex shrink-0 items-center gap-1">
             {r.buildId && (
-              <Badge tone="info" icon={UserRound} title="Своя версия мода сборки: обновления сборки её не трогают. Вернуть версию сборки — в меню мода" />
+              <ModBadge tone="success" icon={UserRound} title="Своя версия мода сборки: обновления сборки её не трогают. Вернуть версию сборки — в меню мода" />
             )}
             <NeedsBadge needs={props.needs} />
           </span>
@@ -1423,7 +1411,7 @@ function SeparatorRow(props: {
           >
             <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${props.open ? "rotate-90" : ""}`} />
             <span className="truncate">{props.title}</span>
-            <span className="rounded-md bg-white/6 px-1.5 font-mono text-[11px] font-normal text-muted tabular-nums">{props.count}</span>
+            <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>
             {props.hint && <span className="truncate text-[12px] font-normal text-faint">{props.hint}</span>}
           </button>
           {onMenu && (

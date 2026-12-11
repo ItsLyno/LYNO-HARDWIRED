@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { animate, AnimatePresence, motion, MotionConfig, useMotionValue, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Badge } from "../Badge";
 import { api, gameDir, setGameDir } from "../../api";
 import Wordmark from "../../assets/tessera-logo.svg?react";
 import { DitherLayer } from "../../background";
@@ -916,10 +917,10 @@ function OptionRow(props: { icon: ReactNode; title: string; sub?: string; right?
 
 function Granted({ children }: { children: string }) {
   return (
-    <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-ok/12 px-3 text-[12px] font-medium text-ok">
+    <Badge variant="success">
       <Check size={13} />
       {children}
-    </span>
+    </Badge>
   );
 }
 

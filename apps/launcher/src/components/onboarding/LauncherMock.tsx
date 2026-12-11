@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Badge } from "../Badge";
+import { segmentedGroupClassName, segmentedItemClassName } from "../SegmentedControl";
 import type { GameInfo } from "../../api";
 import Wordmark from "../../assets/tessera-logo.svg?react";
 import { DitherLayer } from "../../background";
@@ -206,7 +208,7 @@ function MockSidebar({ step, phase, game, gameFound, version, nexusName }: Demo)
         <div className={`${ROW} gap-2 bg-raised font-medium text-fg`}>
           <span className="mx-1 size-2 shrink-0 rounded-full bg-accent" />
           <span className="min-w-0 flex-1 truncate">LYNO</span>
-          <span className="rounded-full border border-line px-1.5 text-[10px] font-normal text-faint">сборка</span>
+          <Badge variant="outline" size="sm">сборка</Badge>
         </div>
         <div className="mt-0.5 ml-6 w-fit rounded-md px-2 py-0.5 text-[11px] text-faint">Свернуть все</div>
         <nav className="py-0.5">
@@ -274,7 +276,7 @@ function MockSidebar({ step, phase, game, gameFound, version, nexusName }: Demo)
             {downloading && phase !== 1 ? <Loader2 size={16} className="animate-spin text-accent" /> : <Download size={16} className="text-faint" />}
             Загрузки
             {downloading && (
-              <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${phase === 1 ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"}`}>1</span>
+              <Badge variant={phase === 1 ? "warning" : "info"} size="sm" className="font-mono tabular-nums">1</Badge>
             )}
             <ChevronRight size={13} className="ml-auto text-faint" />
           </div>
@@ -363,15 +365,19 @@ function MockTopbar({ step, phase, version }: Demo) {
             <Bell size={16} />
             <AnimatePresence>
               {problem && (
-                <motion.span
-                  initial={{ scale: 0 }}
-                  animate={{ scale: 1 }}
-                  exit={{ scale: 0 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 18 }}
-                  className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-bad px-1 text-[10px] font-semibold text-white tabular-nums"
+                <Badge
+                  variant="destructive"
+                  size="sm"
+                  className="absolute -top-1 -right-1 tabular-nums"
+                  render={<motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    transition={{ type: "spring", stiffness: 500, damping: 18 }}
+                  />}
                 >
                   1
-                </motion.span>
+                </Badge>
               )}
             </AnimatePresence>
           </span>
@@ -466,7 +472,7 @@ function MockMods({ step, phase, round }: Demo & { round: number }) {
     <main className="relative flex min-h-0 flex-1 flex-col">
       <div className="px-6 pt-4">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5">
+          <div className={segmentedGroupClassName}>
             <Chip active>Все</Chip>
             <Chip count={13}>Выключенные</Chip>
             <Chip count={5}>Изменения</Chip>
@@ -565,7 +571,7 @@ function Separator(props: { title: string; color?: string; count: number; hint?:
       <span className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-[13px] font-semibold text-fg">
         <ChevronRight size={14} className="shrink-0 rotate-90 text-muted" />
         <span className="truncate">{props.title}</span>
-        <span className="rounded-md bg-white/6 px-1.5 font-mono text-[11px] font-normal text-muted tabular-nums">{props.count}</span>
+        <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>
         {props.hint && <span className="truncate text-[12px] font-normal text-faint">{props.hint}</span>}
       </span>
     </div>
@@ -586,11 +592,11 @@ function ModRow({ row, n, tone }: { row: Row; n: number; tone?: keyof typeof TON
       <span className="flex min-w-0 flex-1 items-center gap-2">
         <span className={`truncate ${off ? "text-faint" : ""}`}>{row.name}</span>
         <AnimatePresence>
-          {row.badge === "up" && <Badge key="up" tone="bg-ok/10 text-ok" icon={ArrowUp} />}
-          {row.badge === "pending" && <Badge key="pending" tone="bg-white/4 text-muted" icon={ArrowUp} />}
+          {row.badge === "up" && <AnimatedModBadge key="up" variant="success" icon={ArrowUp} />}
+          {row.badge === "pending" && <AnimatedModBadge key="pending" variant="secondary" icon={ArrowUp} />}
         </AnimatePresence>
         {tone === "bad" && (
-          <span className="inline-flex h-5 items-center gap-1 rounded-md bg-warn/15 px-1.5 text-[11px] font-medium text-warn">ошибка в логе</span>
+          <Badge variant="warning">ошибка в логе</Badge>
         )}
       </span>
       <span className="w-32 shrink-0 truncate font-mono text-xs text-muted tabular-nums">
@@ -622,25 +628,27 @@ function ModRow({ row, n, tone }: { row: Row; n: number; tone?: keyof typeof TON
   );
 }
 
-function Badge({ tone, icon: Icon }: { tone: string; icon: LucideIcon }) {
+function AnimatedModBadge({ variant, icon: Icon }: { variant: "success" | "secondary"; icon: LucideIcon }) {
   return (
-    <motion.span
-      initial={{ scale: 0, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      exit={{ scale: 0, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 500, damping: 22 }}
-      className={`inline-flex size-5 items-center justify-center rounded-md ${tone}`}
+    <Badge
+      variant={variant}
+      render={<motion.span
+        initial={{ scale: 0, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0, opacity: 0 }}
+        transition={{ type: "spring", stiffness: 500, damping: 22 }}
+      />}
     >
-      <Icon size={14} />
-    </motion.span>
+      <Icon />
+    </Badge>
   );
 }
 
 function Chip(props: { active?: boolean; count?: number; children: string }) {
   return (
-    <span className={`flex h-8 items-center rounded-md px-3.5 text-[13px] ${props.active ? "bg-raised text-fg" : "text-muted"}`}>
+    <span className={segmentedItemClassName} data-pressed={props.active ? "" : undefined}>
       {props.children}
-      {props.count !== undefined && <span className="ml-1.5 font-mono text-[11px] text-faint tabular-nums">{props.count}</span>}
+      {props.count !== undefined && <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>}
     </span>
   );
 }

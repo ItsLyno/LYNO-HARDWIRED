@@ -1,5 +1,6 @@
 import { Check, ExternalLink, KeyRound, Link2, Loader2, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Badge } from "./Badge";
 import { api } from "../api";
 import { useApp } from "../store";
 import { Button } from "./Button";
@@ -62,9 +63,9 @@ function Account() {
           <div className="flex items-center gap-2 text-sm">
             <Check size={15} className="text-ok" />
             {nexus.account.name}
-            <span className={`rounded-full px-2 py-0.5 text-[11px] ${nexus.account.premium ? "bg-accent/15 text-accent" : "bg-raised text-muted"}`}>
+            <Badge variant={nexus.account.premium ? "info" : "secondary"}>
               {nexus.account.premium ? "Premium" : "бесплатный"}
-            </span>
+            </Badge>
           </div>
           <p className="mt-1.5 text-[13px] text-muted">
             {nexus.account.premium

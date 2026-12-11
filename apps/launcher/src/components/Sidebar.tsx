@@ -1,6 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { LayoutGrid, Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
 import { useState, type PointerEvent, type ReactNode } from "react";
+import { Badge } from "./Badge";
 import { api, type InstanceProfiles, type ProfileRow } from "../api";
 import Wordmark from "../assets/tessera-logo.svg?react";
 import { activeInstance, useApp } from "../store";
@@ -147,7 +148,7 @@ function ProfileButton(props: { instance: InstanceProfiles; row: ProfileRow; onE
     >
       <ProfileMark profile={row} />
       <span className="min-w-0 flex-1 truncate">{row.name}</span>
-      {row.kind === "build" && instance.profiles.length > 0 && <span className="rounded-full border border-line px-1.5 text-[10px] text-faint">сборка</span>}
+      {row.kind === "build" && instance.profiles.length > 0 && <Badge variant="outline" size="sm">сборка</Badge>}
     </button>
   );
   if (row.kind !== "own" || !instance.active || !props.onEdit) return button;

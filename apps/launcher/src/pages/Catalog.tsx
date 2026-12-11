@@ -11,6 +11,7 @@ import {
   type CatalogSort,
   type Facet,
 } from "../api";
+import { SegmentedGroup, SegmentedItem } from "../components/SegmentedControl";
 import { BetaBadge } from "../components/BetaBadge";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -115,20 +116,17 @@ export function Catalog() {
             className="h-8 w-full rounded-control border border-input bg-surface pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
           />
         </label>
-        <div className="flex gap-1.5">
+        <SegmentedGroup
+          aria-label="Сортировка модов"
+          value={[sort]}
+          onValueChange={([next]) => {
+            if (next) setSort(next);
+          }}
+        >
           {SORTS.map(([value, label]) => (
-            <button
-              key={value}
-              onClick={() => setSort(value)}
-              aria-pressed={sort === value}
-              className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
-                sort === value ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
-              }`}
-            >
-              {label}
-            </button>
+            <SegmentedItem key={value} value={value}>{label}</SegmentedItem>
           ))}
-        </div>
+        </SegmentedGroup>
       </div>
 
       <WayHint />
@@ -172,13 +170,18 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
       <FilterLabel action={filtersActive(filters) ? <ResetButton onClick={() => onChange(NO_FILTERS)} /> : undefined}>
         {props.sort === "updated" ? "Обновлены за" : "Опубликованы за"}
       </FilterLabel>
-      <div className="flex flex-wrap gap-1 px-2">
+      <SegmentedGroup
+        aria-label={props.sort === "updated" ? "Обновлены за" : "Опубликованы за"}
+        className="mx-2 max-w-[calc(100%_-_1rem)] flex-wrap"
+        value={[filters.period ?? "all"]}
+        onValueChange={([next]) => {
+          if (next) set({ period: next === "all" ? null : next });
+        }}
+      >
         {PERIODS.map(([value, label]) => (
-          <Pill key={label} on={filters.period === value} onClick={() => set({ period: value })}>
-            {label}
-          </Pill>
+          <SegmentedItem key={value ?? "all"} value={value ?? "all"}>{label}</SegmentedItem>
         ))}
-      </div>
+      </SegmentedGroup>
 
       <FilterLabel>Категории</FilterLabel>
       {!facets && <FacetSkeleton />}
@@ -196,9 +199,14 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
       {facets && (
         <div className="flex flex-wrap gap-1 px-2">
           {shownTags.map((t) => (
-            <Pill key={t.name} on={filters.tags.includes(t.name)} onClick={() => set({ tags: toggleTag(filters.tags, t.name) })}>
-              {t.name}
-            </Pill>
+            <SegmentedItem
+              key={t.name}
+              pressed={filters.tags.includes(t.name)}
+              onClick={() => set({ tags: toggleTag(filters.tags, t.name) })}
+              className="max-w-full"
+            >
+              <span className="truncate">{t.name}</span>
+            </SegmentedItem>
           ))}
           {facets.tags.length > TAGS_SHOWN && (
             <button onClick={() => setAllTags(!allTags)} className="h-6 rounded-md px-2 text-[11px] text-faint hover:text-fg">
@@ -235,20 +243,6 @@ function ResetButton({ onClick }: { onClick: () => void }) {
   return (
     <button onClick={onClick} className="rounded-md px-1.5 py-0.5 text-[11px] text-faint transition-colors hover:bg-raised hover:text-fg">
       Сбросить
-    </button>
-  );
-}
-
-function Pill(props: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      onClick={props.onClick}
-      aria-pressed={props.on}
-      className={`h-6 max-w-full truncate rounded-md px-2 text-[11px] transition-colors ${
-        props.on ? "bg-accent/15 text-accent ring-1 ring-accent/40" : "bg-raised/60 text-muted hover:bg-raised hover:text-fg"
-      }`}
-    >
-      {props.children}
     </button>
   );
 }

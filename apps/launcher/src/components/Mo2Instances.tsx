@@ -1,5 +1,6 @@
 import { Check, FolderOpen, Plus, Unlink, Users } from "lucide-react";
 import { useState } from "react";
+import { Badge } from "./Badge";
 import { api, type InstanceProfiles, type ProfileRow } from "../api";
 import { profileActions, type ProfileAction } from "../profiles";
 import { useApp } from "../store";
@@ -38,7 +39,7 @@ function InstanceCard({ instance, onEdit }: { instance: InstanceProfiles; onEdit
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium">{instance.name}</span>
-            <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{instance.build ? "сборка" : "свой MO2"}</span>
+            <Badge variant="secondary">{instance.build ? "сборка" : "свой MO2"}</Badge>
             {instance.active && (
               <span className="flex items-center gap-1 text-[12px] text-accent">
                 <Check size={13} />

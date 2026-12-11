@@ -1,5 +1,6 @@
 import { Check, ChevronRight, Download, FolderOpen, Loader2, Package, Plus, Rocket, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { Badge } from "./Badge";
 import { api, type BuildInfo, type DownloadItem, type NexusJob, type RateLimit } from "../api";
 import { downloadLabel, formatBytes, plural } from "../format";
 import { Button } from "./Button";
@@ -50,19 +51,19 @@ export function Downloads() {
         {active.length > asking ? <Loader2 size={16} className="animate-spin text-accent" /> : <Download size={16} className="text-faint" />}
         Загрузки
         {active.length > 0 && (
-          <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${asking ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"}`}>
+          <Badge variant={asking ? "warning" : "info"} size="sm" className="font-mono tabular-nums">
             {active.length}
-          </span>
+          </Badge>
         )}
         {pending > 0 && (
-          <span className="rounded-full bg-raised px-1.5 font-mono text-[10px] text-fg tabular-nums" title="Скачаны, но не установлены">
+          <Badge variant="secondary" size="sm" className="font-mono tabular-nums" title="Скачаны, но не установлены">
             {pending}
-          </span>
+          </Badge>
         )}
         {failed.length > 0 && (
-          <span className="rounded-full bg-bad/15 px-1.5 font-mono text-[10px] text-bad tabular-nums" title="Загрузки с ошибкой">
+          <Badge variant="error" size="sm" className="font-mono tabular-nums" title="Загрузки с ошибкой">
             {failed.length}
-          </span>
+          </Badge>
         )}
         <ChevronRight size={13} className="ml-auto text-faint" />
       </button>

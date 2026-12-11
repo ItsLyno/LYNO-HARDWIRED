@@ -1,3 +1,4 @@
+import { Badge } from "./Badge";
 import type { ChangelogEntry } from "../api";
 
 export function upcoming(entries: ChangelogEntry[], installed: string | null): ChangelogEntry[] {
@@ -20,7 +21,7 @@ export function Changelog({ entries, installed }: { entries: ChangelogEntry[]; i
           <div className="flex items-baseline gap-2">
             <span className="font-mono text-[13px] font-semibold tabular-nums">{e.version}</span>
             {e.version === installed && (
-              <span className="rounded-full bg-ok/10 px-2 py-0.5 text-[11px] text-ok">установлена</span>
+              <Badge variant="success">установлена</Badge>
             )}
             {e.date && (
               <span className="ml-auto font-mono text-[11px] text-faint tabular-nums">

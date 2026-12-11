@@ -1,5 +1,6 @@
 import { AppWindow, Check, ChevronDown, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, Puzzle, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { SegmentedItem, segmentedGroupClassName } from "../components/SegmentedControl";
 import { api, gameDir, setGameDir, type ChangelogEntry, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
 import { Changelog, noteLines, upcoming } from "../components/Changelog";
@@ -297,17 +298,15 @@ function BackgroundSettings() {
         hint="Точечный дизеринг цветом акцента. Волны медленно движутся, картинка переводится в точки по яркости: GIF, PNG, JPG или WebP, у анимированного берётся первый кадр. Файл не копируется. Клик по пустому месту пускает рябь."
       >
         <div className="flex flex-wrap items-center gap-2">
-          <div role="radiogroup" className="flex items-center gap-0.5 rounded-lg border border-line bg-bg/40 p-0.5">
+          <div role="group" aria-label="Источники фона" className={segmentedGroupClassName}>
             {choices.map(([id, label]) => (
-              <button
+              <SegmentedItem
                 key={id}
-                role="radio"
-                aria-checked={bg.source === id}
+                pressed={bg.source === id}
                 onClick={() => (id === "custom" && !bg.path ? pick() : set({ source: id }))}
-                className={`h-7 rounded-md px-3 text-[13px] transition-colors ${bg.source === id ? "bg-raised text-fg shadow-xs ring-1 ring-input" : "text-muted hover:text-fg"}`}
               >
                 {label}
-              </button>
+              </SegmentedItem>
             ))}
           </div>
           {bg.source === "custom" && <Button onClick={pick}>Выбрать файл…</Button>}
@@ -456,18 +455,15 @@ function Updates() {
         <div className="mt-0.5 text-[13px] text-muted">
           Лаунчер и сборка: пока лаунчер открыт, а если он был закрыт дольше — сразу при запуске. Найденное появится над списком модов. Версии модов с Nexus проверяются кнопкой на странице «Моды».
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Частота проверки обновлений" className={`mt-3 flex-wrap ${segmentedGroupClassName}`}>
           {CHECK_HOURS.map(([hours, label]) => (
-            <button
+            <SegmentedItem
               key={hours}
               onClick={() => setHours(hours)}
-              aria-pressed={settings.updateCheckHours === hours}
-              className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
-                settings.updateCheckHours === hours ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
-              }`}
+              pressed={settings.updateCheckHours === hours}
             >
               {label}
-            </button>
+            </SegmentedItem>
           ))}
         </div>
       </div>
@@ -478,18 +474,15 @@ function Updates() {
             Новые версии сборки приходят сюда раньше, чем ко всем остальным, и могут быть сырыми. Выключите бету, и лаунчер
             предложит версию из релиза.
           </div>
-          <div className="mt-3 flex gap-1.5">
+          <div role="group" aria-label="Канал обновлений" className={`mt-3 flex-wrap ${segmentedGroupClassName}`}>
             {([false, true] as const).map((on) => (
-              <button
+              <SegmentedItem
                 key={String(on)}
                 onClick={() => void setBeta(on)}
-                aria-pressed={settings.beta === on}
-                className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
-                  settings.beta === on ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
-                }`}
+                pressed={settings.beta === on}
               >
                 {on ? "Бета" : "Релиз"}
-              </button>
+              </SegmentedItem>
             ))}
           </div>
         </div>

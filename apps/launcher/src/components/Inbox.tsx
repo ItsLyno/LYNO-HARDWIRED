@@ -1,5 +1,6 @@
 import { Bell, Bug, ChevronDown, Copy, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Badge } from "./Badge";
 import { api, type LastUpdate, type OwnCopy, type RunReport } from "../api";
 import { plural } from "../format";
 import { activeInstance, useApp } from "../store";
@@ -59,13 +60,14 @@ export function Inbox() {
         >
           <Bell size={16} />
           {count > 0 && (
-            <span
-              className={`absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
-                runReport?.scriptsFailed ? "bg-bad text-white" : "bg-accent text-accent-fg"
-              }`}
+            <Badge
+              variant={runReport?.scriptsFailed ? "destructive" : "default"}
+              size="sm"
+              className="absolute -top-1 -right-1 tabular-nums"
+              aria-hidden
             >
               {count}
-            </span>
+            </Badge>
           )}
         </button>
         {open && (

@@ -1,5 +1,6 @@
 import { Check, Copy, RefreshCw, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { segmentedGroupClassName } from "./SegmentedControl";
 import { api, type LogFile } from "../api";
 import { formatBytes } from "../format";
 import { Chip } from "./Chip";
@@ -122,15 +123,17 @@ export function LogViewer({ onClose, initialPath }: { onClose: () => void; initi
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="flex shrink-0 items-center gap-1.5 border-b border-line px-4 py-2">
-              <Chip active={!level} onClick={() => setLevel(null)}>
-                Все
-              </Chip>
-              <Chip active={level === "error"} onClick={() => setLevel("error")} count={errors}>
-                Ошибки
-              </Chip>
-              <Chip active={level === "warn"} onClick={() => setLevel("warn")} count={warnings}>
-                Предупреждения
-              </Chip>
+              <div role="group" aria-label="Уровень журнала" className={segmentedGroupClassName}>
+                <Chip active={!level} onClick={() => setLevel(null)}>
+                  Все
+                </Chip>
+                <Chip active={level === "error"} onClick={() => setLevel("error")} count={errors}>
+                  Ошибки
+                </Chip>
+                <Chip active={level === "warn"} onClick={() => setLevel("warn")} count={warnings}>
+                  Предупреждения
+                </Chip>
+              </div>
               <label className="relative ml-auto w-72">
                 <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
                 <input

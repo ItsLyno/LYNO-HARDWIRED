@@ -1,5 +1,7 @@
 import { ArrowRight, Boxes, ChevronDown, ChevronUp, FileStack, RefreshCw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
+import { SegmentedGroup, SegmentedItem, segmentedGroupClassName } from "./SegmentedControl";
+import { Badge } from "./Badge";
 import { api, OVERWRITE, type ArchiveConflicts, type Conflicts, type ModConflicts } from "../api";
 import { plural } from "../format";
 import { useApp } from "../store";
@@ -166,7 +168,7 @@ export function ConflictViewer({
                   className="h-8 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
                 />
               </label>
-              <div className="flex gap-1">
+              <div role="group" aria-label="Фильтр конфликтов" className={segmentedGroupClassName}>
                 <Chip active={filter === "all"} onClick={() => setFilter("all")} count={mods.length}>
                   Все
                 </Chip>
@@ -222,20 +224,26 @@ export function ConflictViewer({
                   <span className="font-mono text-sm text-faint tabular-nums">#{number(current)}</span>
                   <h2 className="min-w-0 truncate text-lg font-semibold">{title(current)}</h2>
                 </div>
-                <div className="mt-4 flex gap-1 border-b border-line">
-                  <TabButton active={activeTab === "files"} disabled={!f} onClick={() => setTab("files")} icon={FileStack} count={f ? f.lost + sum(f.wins.map((o) => o.files)) : 0}>
+                <SegmentedGroup
+                  aria-label="Виды конфликтов"
+                  className="mt-4"
+                  value={[activeTab]}
+                  onValueChange={([next]) => {
+                    if (next) setTab(next);
+                  }}
+                >
+                  <TabButton value="files" disabled={!f} icon={FileStack} count={f ? f.lost + sum(f.wins.map((o) => o.files)) : 0}>
                     Файлы
                   </TabButton>
                   <TabButton
-                    active={activeTab === "archives"}
+                    value="archives"
                     disabled={!a}
-                    onClick={() => setTab("archives")}
                     icon={Boxes}
                     count={a ? sum(a.wins.map((o) => o.resources)) + sum(a.loses.map((o) => o.resources)) : 0}
                   >
                     Ресурсы архивов
                   </TabButton>
-                </div>
+                </SegmentedGroup>
                 {moveError && <p className="mt-4 text-[13px] text-bad">{moveError}</p>}
                 {activeTab === "files" && f ? (
                   <Ladder key={`files|${current}`} {...fileLadder(f, rank)} self={current} rule={ORDER_RULE.files} unit={FILES} move={move} {...names} />
@@ -271,20 +279,14 @@ function Tally({ icon: Icon, won, lost }: { icon: typeof FileStack; won: number;
   );
 }
 
-function TabButton(props: { active: boolean; disabled: boolean; onClick: () => void; icon: typeof FileStack; count: number; children: string }) {
+function TabButton(props: { value: Tab; disabled: boolean; icon: typeof FileStack; count: number; children: string }) {
   const Icon = props.icon;
   return (
-    <button
-      onClick={props.onClick}
-      disabled={props.disabled}
-      className={`-mb-px inline-flex h-9 items-center gap-2 border-b-2 px-3 text-[13px] transition-colors disabled:cursor-default disabled:text-faint ${
-        props.active ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
-      }`}
-    >
+    <SegmentedItem value={props.value} disabled={props.disabled}>
       <Icon size={14} />
       {props.children}
-      <span className="font-mono text-[11px] text-faint tabular-nums">{props.count}</span>
-    </button>
+      <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>
+    </SegmentedItem>
   );
 }
 
@@ -515,7 +517,7 @@ function Duel(props: { loser: Side; winner: Side; self: "loser" | "winner"; item
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] text-faint tabular-nums">#{props.number(s.folder)}</span>
           <span className={`truncate text-[13px] ${won ? "text-fg" : "text-muted line-through decoration-faint/60"}`}>{mine ? "этот мод" : props.title(s.folder)}</span>
-          {won && <span className="ml-auto shrink-0 rounded-full bg-ok/15 px-2 py-px text-[10px] font-semibold text-ok">в игре</span>}
+          {won && <Badge variant="success" size="sm" className="ml-auto">в игре</Badge>}
         </div>
         {s.archive && <div className="mt-0.5 truncate font-mono text-[11px] text-faint">{s.archive}</div>}
       </button>

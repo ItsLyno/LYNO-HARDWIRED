@@ -1,13 +1,11 @@
+import { Badge } from "./Badge";
+import { SegmentedItem } from "./SegmentedControl";
+
 export function Chip(props: { active: boolean; onClick: () => void; count?: number; children: string }) {
   return (
-    <button
-      onClick={props.onClick}
-      className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
-        props.active ? "bg-raised text-fg" : "text-muted hover:bg-raised/60 hover:text-fg"
-      }`}
-    >
+    <SegmentedItem pressed={props.active} onClick={props.onClick}>
       {props.children}
-      {props.count !== undefined && <span className="ml-1.5 font-mono text-[11px] text-faint tabular-nums">{props.count}</span>}
-    </button>
+      {props.count !== undefined && <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>}
+    </SegmentedItem>
   );
 }
