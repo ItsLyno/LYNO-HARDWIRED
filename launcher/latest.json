@@ -1,11 +1,11 @@
 {
-  "version": "2.0.2",
-  "notes": "Исправлено: выпадающие меню («Программы», «Ещё») теперь поверх списка, подсказка о новой версии мода не выходит за окно.",
-  "pub_date": "2026-12-11T16:51:49Z",
+  "version": "2.1.0",
+  "notes": "Каталог модов Nexus (beta): поиск, фильтры по категориям, тегам и периоду; с Premium моды скачиваются прямо из лаунчера. На кнопке загрузок — число скачанных, но не установленных архивов.",
+  "pub_date": "2026-12-11T17:33:45Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/ItsLyno/Tessera/releases/download/launcher-v2.0.2/Tessera_2.0.2_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZk1ueGVRUUpVSktEL2R3VVo1a1pMK3pSeXl0Rms1MkZId2pORWk5MGJxMlN0ajhqclpmR3A2S3RGWnhwUFdMby9yS3czUTY4OVFZWFFBL0lWZ2UwSEFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDA3OTA5CWZpbGU6VGVzc2VyYV8yLjAuMl94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4wLjIKbnhSblo0dE5CQWVxc1JDZzhRK1E2SXpTRWc2MVhqSXFadDlsOUJBVTBFVTBuMGJQRU40VGszZ3g5aSs5TS85UzJId2NWR21mRDZneFNuOTV0a1RrRGc9PQo="
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZk4yamUrOWZXLzE4VDV4eVZCdk1JVHBydXpqVEp6QnhpZFFzd25GaUhaVjlWVlVRampLb3A2bGRXVldoQm0wdEJvRlZGL1RmSEpLMCtkUXBsYjhSUmdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEwNDI0CWZpbGU6VGVzc2VyYV8yLjEuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4xLjAKYnBGc2VtRXpmVGxSQVhtYVV0ZmpCV2FINnZFQThFUHZYMkVxVkFQY0VkSUlyeVRmejZMaHFoNDFZVUFaYTdrREc1dFVTall5bjM0R0pZODAxTmp3QlE9PQo=",
+      "url": "https://github.com/ItsLyno/Tessera/releases/download/launcher-v2.1.0/Tessera_2.1.0_x64-setup.exe"
     }
   }
 }
