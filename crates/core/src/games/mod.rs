@@ -88,10 +88,14 @@ impl Game {
     }
 }
 
-/// `game.toml` of each built-in game and the `basic_games` plugin it names.
-const BUILT_IN: &[(&str, Option<&[u8]>)] = &[
-    (include_str!("../../games/cyberpunk2077/game.toml"), Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py"))),
-    (include_str!("../../games/stardewvalley/game.toml"), None),
+/// `game.toml` of each built-in game, the `basic_games` plugin it names and its cover: Steam's library capsule.
+const BUILT_IN: &[(&str, Option<&[u8]>, &[u8])] = &[
+    (
+        include_str!("../../games/cyberpunk2077/game.toml"),
+        Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py")),
+        include_bytes!("../../games/cyberpunk2077/cover.jpg"),
+    ),
+    (include_str!("../../games/stardewvalley/game.toml"), None, include_bytes!("../../games/stardewvalley/cover.jpg")),
 ];
 
 pub fn built_in() -> &'static [Game] {
@@ -99,9 +103,10 @@ pub fn built_in() -> &'static [Game] {
     GAMES.get_or_init(|| {
         BUILT_IN
             .iter()
-            .map(|(text, plugin)| {
+            .map(|(text, plugin, cover)| {
                 let mut game = Game::parse(text).unwrap_or_else(|e| panic!("built-in game.toml: {e}"));
                 game.basic_games_plugin = *plugin;
+                game.cover = Some(("image/jpeg", cover));
                 game
             })
             .collect()
@@ -288,7 +293,8 @@ private_profile_files = []
         assert_eq!(ids, ["cyberpunk2077", "stardewvalley", "witcher3"]);
         assert_eq!(c.get("witcher3").unwrap().basic_games_plugin, Some(&b"plugin"[..]));
         assert_eq!(c.get("witcher3").unwrap().cover_url().as_deref(), Some("data:image/png;base64,cG5n"));
-        assert_eq!(cyberpunk().cover_url(), None);
+        assert!(cyberpunk().cover_url().unwrap().starts_with("data:image/jpeg;base64,/9j/"), "a JPEG");
+        assert!(stardew().cover.is_some());
         let failed: Vec<&str> = c.errors.iter().map(|e| e.dir.file_name().unwrap().to_str().unwrap()).collect();
         assert_eq!(failed, ["broken", "empty", "no-py", "twin"]);
         assert!(c.errors[3].message.contains("already taken"), "{:?}", c.errors[3]);
