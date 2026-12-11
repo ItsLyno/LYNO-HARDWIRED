@@ -350,6 +350,173 @@ impl NexusApi {
     }
 }
 
+pub const CATALOG_PAGE: u64 = 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogSort {
+    Endorsements,
+    Updated,
+    Created,
+}
+
+impl CatalogSort {
+    fn field(self) -> &'static str {
+        match self {
+            CatalogSort::Endorsements => "endorsements",
+            CatalogSort::Updated => "updatedAt",
+            CatalogSort::Created => "createdAt",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogQuery {
+    pub text: String,
+    pub sort: CatalogSort,
+    pub adult: bool,
+    pub offset: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogMod {
+    pub mod_id: u64,
+    pub name: String,
+    pub summary: String,
+    pub version: Option<String>,
+    pub author: String,
+    pub downloads: u64,
+    pub endorsements: u64,
+    pub updated_at: String,
+    pub adult: bool,
+    pub thumbnail: Option<String>,
+    pub picture: Option<String>,
+    pub page_url: String,
+    pub files_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogPage {
+    pub total: u64,
+    pub mods: Vec<CatalogMod>,
+}
+
+impl NexusApi {
+    pub fn catalog(&self, game: &str, query: &CatalogQuery) -> Result<CatalogPage> {
+        const QUERY: &str = "query($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: Int) { \
+            mods(filter: $filter, sort: $sort, offset: $offset, count: $count) { totalCount nodes { \
+            modId name summary version downloads endorsements updatedAt adultContent thumbnailUrl pictureUrl uploader { name } } } }";
+        Ok(catalog_page(&self.graphql(QUERY, catalog_variables(game, query))?, game))
+    }
+
+    pub fn description(&self, game: &str, mod_id: u64) -> Result<String> {
+        const QUERY: &str = "query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { modId description } } }";
+        let v = self.graphql(QUERY, serde_json::json!({ "ids": [{ "gameDomain": game, "modId": mod_id }] }))?;
+        Ok(plain_text(v["data"]["legacyModsByDomain"]["nodes"][0]["description"].as_str().unwrap_or_default()))
+    }
+}
+
+fn catalog_variables(game: &str, query: &CatalogQuery) -> serde_json::Value {
+    let mut filter = serde_json::json!({ "gameDomainName": [{ "value": game, "op": "EQUALS" }] });
+    let text = query.text.trim();
+    if !text.is_empty() {
+        filter["nameStemmed"] = serde_json::json!([{ "value": text, "op": "MATCHES" }]);
+    }
+    if !query.adult {
+        filter["adultContent"] = serde_json::json!([{ "value": false, "op": "EQUALS" }]);
+    }
+    serde_json::json!({
+        "filter": filter,
+        "sort": [{ query.sort.field(): { "direction": "DESC" } }],
+        "offset": query.offset,
+        "count": CATALOG_PAGE,
+    })
+}
+
+fn catalog_page(v: &serde_json::Value, game: &str) -> CatalogPage {
+    let mods = &v["data"]["mods"];
+    let text = |n: &serde_json::Value, k: &str| unescape(n[k].as_str().unwrap_or_default().trim());
+    let image = |n: &serde_json::Value, k: &str| n[k].as_str().filter(|u| u.starts_with("https://")).map(str::to_owned);
+    let list = mods["nodes"].as_array().into_iter().flatten();
+    let mods_of_page = list
+        .filter_map(|n| {
+            let mod_id = n["modId"].as_u64()?;
+            Some(CatalogMod {
+                mod_id,
+                name: text(n, "name"),
+                summary: text(n, "summary"),
+                version: Some(text(n, "version")).filter(|v| !v.is_empty()),
+                author: text(&n["uploader"], "name"),
+                downloads: n["downloads"].as_u64().unwrap_or_default(),
+                endorsements: n["endorsements"].as_u64().unwrap_or_default(),
+                updated_at: text(n, "updatedAt"),
+                adult: n["adultContent"].as_bool().unwrap_or_default(),
+                thumbnail: image(n, "thumbnailUrl"),
+                picture: image(n, "pictureUrl"),
+                page_url: format!("https://www.nexusmods.com/{game}/mods/{mod_id}"),
+                files_url: crate::nxm::file_page(game, mod_id),
+            })
+        })
+        .collect();
+    CatalogPage { total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
+}
+
+fn plain_text(bbcode: &str) -> String {
+    let mut s = bbcode.replace("\r\n", "\n").replace("\n<br />", "\n").replace("<br />", "\n").replace("<br>", "\n");
+    for tag in ["img", "youtube"] {
+        s = without_blocks(&s, tag);
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s.as_str();
+    while let Some(i) = rest.find('[') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let inner = rest[1..].find(']').map(|e| &rest[1..e + 1]).filter(|t| !t.contains(['[', '\n']));
+        match inner {
+            Some("*") => out.push('\n'),
+            Some(t) if is_tag_name(t.trim_start_matches('/').split('=').next().unwrap_or_default()) => {}
+            _ => {
+                out.push('[');
+                rest = &rest[1..];
+                continue;
+            }
+        }
+        rest = &rest[inner.map_or(0, str::len) + 2..];
+    }
+    out.push_str(rest);
+    let mut text = String::new();
+    let mut blank = 0;
+    for line in unescape(&out).lines().map(str::trim_end) {
+        blank = if line.is_empty() { blank + 1 } else { 0 };
+        if blank < 2 {
+            text.push_str(line);
+            text.push('\n');
+        }
+    }
+    text.trim().to_owned()
+}
+
+fn is_tag_name(name: &str) -> bool {
+    name.len() <= 10 && name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+fn without_blocks(s: &str, tag: &str) -> String {
+    let lower = s.to_ascii_lowercase();
+    let (open, close) = (format!("[{tag}"), format!("[/{tag}]"));
+    let mut out = String::with_capacity(s.len());
+    let mut at = 0;
+    while let Some(start) = lower[at..].find(&open).map(|i| at + i) {
+        let Some(end) = lower[start..].find(&close).map(|i| start + i + close.len()) else { break };
+        out.push_str(&s[at..start]);
+        at = end;
+    }
+    out.push_str(&s[at..]);
+    out
+}
+
 /// One entry of a mod page's requirements.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -444,5 +611,50 @@ mod tests {
         assert_eq!(r[1].notes, "a\\b & c");
         assert_eq!(r[2].url, "https://reshade.me/");
         assert_eq!(unescape("&broken &#99999999; &lt;"), "&broken &#99999999; <");
+    }
+
+    #[test]
+    fn catalog_query_filters_by_game_text_and_adult_content() {
+        let query = CatalogQuery { text: "  vehicle ".into(), sort: CatalogSort::Updated, adult: false, offset: 40 };
+        let v = catalog_variables("cyberpunk2077", &query);
+        assert_eq!(v["filter"]["gameDomainName"], serde_json::json!([{ "value": "cyberpunk2077", "op": "EQUALS" }]));
+        assert_eq!(v["filter"]["nameStemmed"], serde_json::json!([{ "value": "vehicle", "op": "MATCHES" }]));
+        assert_eq!(v["filter"]["adultContent"], serde_json::json!([{ "value": false, "op": "EQUALS" }]));
+        assert_eq!(v["sort"], serde_json::json!([{ "updatedAt": { "direction": "DESC" } }]));
+        assert_eq!((v["offset"].as_u64(), v["count"].as_u64()), (Some(40), Some(CATALOG_PAGE)));
+
+        let all = CatalogQuery { text: " ".into(), sort: CatalogSort::Endorsements, adult: true, offset: 0 };
+        let v = catalog_variables("cyberpunk2077", &all);
+        assert!(v["filter"].get("nameStemmed").is_none() && v["filter"].get("adultContent").is_none(), "{v}");
+        assert_eq!(v["sort"], serde_json::json!([{ "endorsements": { "direction": "DESC" } }]));
+    }
+
+    #[test]
+    fn reads_catalog_page() {
+        let v = serde_json::json!({ "data": { "mods": { "totalCount": 362, "nodes": [
+            { "modId": 210, "name": "Better &amp; Faster", "summary": "A .ini &#92; file", "version": "v1.2", "downloads": 2106387,
+              "endorsements": 45136, "updatedAt": "2024-09-21T18:23:42Z", "adultContent": false,
+              "thumbnailUrl": "https://staticdelivery.nexusmods.com/t.jpeg", "pictureUrl": "https://staticdelivery.nexusmods.com/p.jpeg",
+              "uploader": { "name": "CalinZ2" } },
+            { "modId": 5, "name": "Bare", "thumbnailUrl": "javascript:alert(1)", "pictureUrl": null, "uploader": null },
+            { "name": "No id" },
+        ] } } });
+        let page = catalog_page(&v, "cyberpunk2077");
+        assert_eq!(page.total, 362);
+        assert_eq!(page.mods.len(), 2);
+        let m = &page.mods[0];
+        assert_eq!((m.mod_id, m.name.as_str(), m.summary.as_str()), (210, "Better & Faster", "A .ini \\ file"));
+        assert_eq!((m.version.as_deref(), m.author.as_str(), m.downloads, m.endorsements), (Some("v1.2"), "CalinZ2", 2106387, 45136));
+        assert_eq!(m.thumbnail.as_deref(), Some("https://staticdelivery.nexusmods.com/t.jpeg"));
+        assert_eq!(m.page_url, "https://www.nexusmods.com/cyberpunk2077/mods/210");
+        assert_eq!(m.files_url, "https://www.nexusmods.com/cyberpunk2077/mods/210?tab=files");
+        assert_eq!((page.mods[1].thumbnail.as_deref(), page.mods[1].version.as_deref()), (None, None));
+    }
+
+    #[test]
+    fn description_reads_as_plain_text() {
+        let bbcode = "[size=3]A .ini file, [b]non intrusive[/b] &amp; safe.\n<br />\n<br />[color=#ff0000][u]SUPPORT:\n<br />[/u][/color]\
+            v1.0 is for [url=https://example.com]game 2.0[/url]\n<br />[img]https://x/y.png[/img][youtube]abc[/youtube]\n<br />\n<br />\n<br />\n<br />[list][*]one[*]two[/list] [not a tag";
+        assert_eq!(plain_text(bbcode), "A .ini file, non intrusive & safe.\n\nSUPPORT:\nv1.0 is for game 2.0\n\none\ntwo [not a tag");
     }
 }
