@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type BuildInfo, type DownloadItem, type NexusJob, type RateLimit } from "../api";
 import { downloadLabel, formatBytes, plural } from "../format";
 import { Button } from "./Button";
-import { Changelog } from "./Changelog";
+import { Changelog, upcoming } from "./Changelog";
 import { pressToDrag } from "./DragGhost";
 import { Skeleton } from "./Skeleton";
 import { activeInstance, isJobActive, isRepairOnly, useApp } from "../store";
@@ -16,6 +16,7 @@ export function Downloads() {
   const ref = useRef<HTMLDivElement>(null);
   const active = nexusJobs.filter(isJobActive);
   const failed = nexusJobs.filter((j) => j.state.kind === "failed");
+  const pending = downloads?.filter((d) => !d.installed).length ?? 0;
   const asking = active.filter((j) => ["choosing", "choosingRoot"].includes(j.state.kind)).length;
   // The backend forgets every finished job; done and cancelled ones aren't shown anyway.
   const clearFailed = () =>
@@ -51,6 +52,11 @@ export function Downloads() {
         {active.length > 0 && (
           <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${asking ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"}`}>
             {active.length}
+          </span>
+        )}
+        {pending > 0 && (
+          <span className="rounded-full bg-raised px-1.5 font-mono text-[10px] text-fg tabular-nums" title="Скачаны, но не установлены">
+            {pending}
           </span>
         )}
         {failed.length > 0 && (
@@ -332,9 +338,7 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
       window.removeEventListener("keydown", esc);
     };
   }, [open]);
-  // Newest first: what came after the installed version is what the update brings.
-  const at = b.changelog.findIndex((e) => e.version === b.installedVersion);
-  const upcoming = at === -1 ? b.changelog : b.changelog.slice(0, at);
+  const changes = upcoming(b.changelog, b.installedVersion);
   const label = isRepairOnly(b) ? "Восстановить сборку" : b.installedVersion ? `Сборка ${b.latestVersion}` : "Установить сборку";
 
   return (
@@ -371,9 +375,9 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
               {isRepairOnly(b) ? "Восстановить" : b.installedVersion ? "Обновить" : "Установить"}
             </Button>
           </div>
-          {upcoming.length > 0 && (
+          {changes.length > 0 && (
             <div className="min-h-0 overflow-y-auto px-4 py-3">
-              <Changelog entries={upcoming} installed={b.installedVersion} />
+              <Changelog entries={changes} installed={b.installedVersion} />
             </div>
           )}
         </div>
