@@ -88,14 +88,24 @@ impl Game {
     }
 }
 
-/// `game.toml` of each built-in game, the `basic_games` plugin it names and its cover: Steam's library capsule.
-const BUILT_IN: &[(&str, Option<&[u8]>, &[u8])] = &[
-    (
-        include_str!("../../games/cyberpunk2077/game.toml"),
-        Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py")),
-        include_bytes!("../../games/cyberpunk2077/cover.jpg"),
-    ),
-    (include_str!("../../games/stardewvalley/game.toml"), None, include_bytes!("../../games/stardewvalley/cover.jpg")),
+/// A built-in game's folder: `game.toml`, the `basic_games` plugin it names, its cover (Steam's library capsule).
+struct BuiltIn {
+    toml: &'static str,
+    basic_games: Option<&'static [u8]>,
+    cover: &'static [u8],
+}
+
+const BUILT_IN: &[BuiltIn] = &[
+    BuiltIn {
+        toml: include_str!("../../games/cyberpunk2077/game.toml"),
+        basic_games: Some(include_bytes!("../../games/cyberpunk2077/game_cyberpunk2077.py")),
+        cover: include_bytes!("../../games/cyberpunk2077/cover.jpg"),
+    },
+    BuiltIn {
+        toml: include_str!("../../games/stardewvalley/game.toml"),
+        basic_games: None,
+        cover: include_bytes!("../../games/stardewvalley/cover.jpg"),
+    },
 ];
 
 pub fn built_in() -> &'static [Game] {
@@ -103,10 +113,10 @@ pub fn built_in() -> &'static [Game] {
     GAMES.get_or_init(|| {
         BUILT_IN
             .iter()
-            .map(|(text, plugin, cover)| {
-                let mut game = Game::parse(text).unwrap_or_else(|e| panic!("built-in game.toml: {e}"));
-                game.basic_games_plugin = *plugin;
-                game.cover = Some(("image/jpeg", cover));
+            .map(|b| {
+                let mut game = Game::parse(b.toml).unwrap_or_else(|e| panic!("built-in game.toml: {e}"));
+                game.basic_games_plugin = b.basic_games;
+                game.cover = Some(("image/jpeg", b.cover));
                 game
             })
             .collect()
