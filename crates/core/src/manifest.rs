@@ -59,6 +59,7 @@ pub struct ChangelogEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
+#[allow(clippy::large_enum_variant, reason = "a manifest holds a few hundred entries, read once; a Box only adds noise to every match")]
 pub enum ModEntry {
     Separator {
         title: String,
