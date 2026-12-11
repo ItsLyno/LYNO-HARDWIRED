@@ -76,7 +76,7 @@ function ToolsMenu({ disabled }: { disabled: boolean }) {
         <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
-        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface py-1.5 shadow-2xl">
+        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface rounded-lg p-1 shadow-lg">
           {tools.map((t) => (
             <button
               key={t.title}
@@ -86,7 +86,7 @@ function ToolsMenu({ disabled }: { disabled: boolean }) {
                 setOpen(false);
                 void run(() => api.launchExecutable(t.title));
               }}
-              className="flex h-8 w-full items-center gap-2.5 px-3.5 text-left text-[13px] text-fg outline-none hover:bg-raised focus:bg-raised"
+              className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-fg outline-none hover:bg-raised focus:bg-raised"
             >
               <Play size={13} className="shrink-0 opacity-70" />
               <span className="truncate">{t.title}</span>

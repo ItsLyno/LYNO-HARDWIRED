@@ -78,7 +78,7 @@ export function LogViewer({ onClose, initialPath }: { onClose: () => void; initi
           <div className="text-sm font-semibold">Логи игры</div>
           <div className="truncate text-xs text-muted">Overwrite: что записали RED4ext, CET, redscript, TweakXL и другие моды</div>
         </div>
-        <button onClick={() => void refresh()} title="Обновить" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
+        <button onClick={() => void refresh()} title="Обновить" className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-fg">
           <RefreshCw size={15} />
         </button>
         <DialogClose onClick={onClose} />
@@ -127,14 +127,14 @@ export function LogViewer({ onClose, initialPath }: { onClose: () => void; initi
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Поиск в логе"
                   spellCheck={false}
-                  className="h-8 w-full rounded-full bg-raised pr-4 pl-9 text-[13px] outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+                  className="h-8 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
                 />
               </label>
               <button
                 onClick={() => void copy()}
                 disabled={shown.length === 0}
                 title="Скопировать показанные строки"
-                className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg disabled:text-faint"
+                className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-fg disabled:text-faint"
               >
                 {copied ? <Check size={15} className="text-ok" /> : <Copy size={15} />}
               </button>

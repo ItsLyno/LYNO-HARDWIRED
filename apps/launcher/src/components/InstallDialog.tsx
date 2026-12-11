@@ -55,7 +55,7 @@ function Ask({ target }: { target: ArchiveTarget }) {
             onKeyDown={(e) => e.key === "Enter" && submit()}
             spellCheck={false}
             placeholder="Название мода"
-            className="h-9 w-full rounded-lg bg-raised px-3 text-sm text-fg outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+            className="h-9 w-full rounded-control border border-input bg-input/32 px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
           />
         </label>
         {replacing ? (

@@ -2,7 +2,7 @@ export function Chip(props: { active: boolean; onClick: () => void; count?: numb
   return (
     <button
       onClick={props.onClick}
-      className={`h-8 rounded-full px-3.5 text-[13px] transition-colors ${
+      className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
         props.active ? "bg-raised text-fg" : "text-muted hover:bg-raised/60 hover:text-fg"
       }`}
     >

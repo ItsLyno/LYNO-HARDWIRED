@@ -8,7 +8,7 @@ import { pressToDrag } from "./DragGhost";
 import { activeInstance, isJobActive, isRepairOnly, useApp } from "../store";
 
 // A floating rounded badge: the footer itself has no bar, the pills hover over the page.
-const PILL = "flex h-8 items-center rounded-full border border-line/60 bg-surface shadow-lg shadow-black/30 backdrop-blur";
+const PILL = "flex h-8 items-center rounded-lg border border-line bg-surface shadow-lg shadow-black/30 backdrop-blur";
 
 // The bottom bar, like MO2's status line: downloads on the left, the Nexus allowance on the right.
 export function Footer() {
@@ -212,7 +212,7 @@ function ActiveJob({ job, onOpen }: { job: NexusJob; onOpen: () => void }) {
       {s.kind !== "installing" && (
         <button
           onClick={() => run(() => api.nexusCancelJob(job.id))}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-bad/10 hover:text-bad"
+          className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-bad/10 hover:text-bad"
           title="Отменить"
           aria-label="Отменить"
         >
@@ -243,7 +243,7 @@ function DownloadRow({ item, onDragStart }: { item: DownloadItem; onDragStart: (
       await refreshDownloads();
     });
   };
-  const btn = "flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg";
+  const btn = "flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg";
 
   return (
     <li
@@ -264,7 +264,7 @@ function DownloadRow({ item, onDragStart }: { item: DownloadItem; onDragStart: (
           Удалить?
         </button>
       ) : (
-        <button onPointerDown={(e) => e.stopPropagation()} onClick={remove} className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted opacity-0 hover:bg-bad/10 hover:text-bad group-hover:opacity-100" title="Удалить архив">
+        <button onPointerDown={(e) => e.stopPropagation()} onClick={remove} className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted opacity-0 hover:bg-bad/10 hover:text-bad group-hover:opacity-100" title="Удалить архив">
           <Trash2 size={13} />
         </button>
       )}

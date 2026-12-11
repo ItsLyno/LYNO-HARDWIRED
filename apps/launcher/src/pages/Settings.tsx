@@ -73,8 +73,8 @@ export function Settings() {
               key={id}
               onClick={() => setTab(id)}
               aria-current={tab === id}
-              className={`flex h-9 w-full items-center gap-2.5 rounded-full px-4 text-left text-[13px] transition-colors ${
-                tab === id ? "bg-raised text-fg ring-1 ring-neon/50" : "text-muted hover:bg-raised hover:text-fg"
+              className={`flex h-9 w-full items-center gap-2.5 rounded-md px-4 text-left text-[13px] transition-colors ${
+                tab === id ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
               }`}
             >
               <Icon size={15} />
@@ -493,8 +493,8 @@ function Updates() {
               key={hours}
               onClick={() => setHours(hours)}
               aria-pressed={settings.updateCheckHours === hours}
-              className={`h-8 rounded-full px-3.5 text-[13px] transition-colors ${
-                settings.updateCheckHours === hours ? "bg-raised text-fg ring-1 ring-neon/50" : "text-muted hover:bg-raised hover:text-fg"
+              className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
+                settings.updateCheckHours === hours ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
               }`}
             >
               {label}
@@ -515,8 +515,8 @@ function Updates() {
                 key={String(on)}
                 onClick={() => void setBeta(on)}
                 aria-pressed={settings.beta === on}
-                className={`h-8 rounded-full px-3.5 text-[13px] transition-colors ${
-                  settings.beta === on ? "bg-raised text-fg ring-1 ring-neon/50" : "text-muted hover:bg-raised hover:text-fg"
+                className={`h-8 rounded-md px-3.5 text-[13px] transition-colors ${
+                  settings.beta === on ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
                 }`}
               >
                 {on ? "Бета" : "Релиз"}
@@ -565,7 +565,7 @@ function OtherVersions({ busy, installed }: { busy: boolean; installed: string |
                 setPick(e.target.value);
                 setConfirm(false);
               }}
-              className="h-9 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+              className="h-9 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
             >
               {builds.map((b) => (
                 <option key={b.commit} value={b.commit}>
@@ -619,7 +619,7 @@ function VersionRow({ icon, title, hint, current, next, state, detail, action }:
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_8rem_minmax(0,1.4fr)_7rem] items-center gap-4 py-3.5">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-raised text-muted">{icon}</span>
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-raised text-muted">{icon}</span>
         <div className="min-w-0">
           <div className="truncate text-sm">{title}</div>
           <div className="text-[12px] text-faint">{hint}</div>
@@ -672,7 +672,7 @@ function Input({ value, onChange }: { value: string; onChange: (v: string) => vo
       value={value}
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
-      className="h-9 w-full rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
     />
   );
 }
@@ -722,7 +722,7 @@ function AuthorUnlock({ repo, onEnabled }: { repo: string; onEnabled: () => void
           autoComplete="off"
           placeholder="github_pat_…"
           onChange={(e) => setToken(e.target.value)}
-          className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+          className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
         />
         <Button variant="primary" onClick={enable} disabled={busy || !token.trim()}>
           {busy && <Loader2 size={15} className="animate-spin" />}

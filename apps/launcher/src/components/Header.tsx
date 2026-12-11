@@ -27,19 +27,19 @@ export function Header() {
         {/* pointer-events-none: the drag region only reacts to the element it is set on, not its children. */}
         <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-5 w-auto" />
       </div>
-      <nav className="flex items-center gap-0.5 rounded-full bg-surface p-1">
+      <nav className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5">
         {tabs.filter((t) => (!t.author || authorMode) && (!t.build || isBuild)).map((t) => (
           <button
             key={t.id}
             onClick={() => setPage(t.id)}
-            className={`h-8 rounded-full px-4 text-[13px] transition-colors ${page === t.id ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
+            className={`h-8 rounded-md px-4 text-[13px] transition-colors ${page === t.id ? "bg-raised text-fg" : "text-muted hover:text-fg"}`}
           >
             {t.label}
           </button>
         ))}
       </nav>
       <div data-tauri-drag-region className="h-full flex-1" />
-      <div className="flex items-center gap-1 rounded-full bg-surface p-1">
+      <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-0.5">
         <Inbox />
         <Launch />
       </div>
@@ -64,7 +64,7 @@ function WinButton(props: { label: string; danger?: boolean; onClick: () => void
       aria-label={props.label}
       title={props.label}
       onClick={props.onClick}
-      className={`flex size-9 items-center justify-center rounded-full text-muted transition-colors ${
+      className={`flex size-9 items-center justify-center rounded-control text-muted transition-colors ${
         props.danger ? "hover:bg-bad hover:text-white" : "hover:bg-raised hover:text-fg"
       }`}
     >

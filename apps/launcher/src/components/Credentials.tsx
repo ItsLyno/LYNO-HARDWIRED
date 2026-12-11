@@ -79,7 +79,7 @@ function SecretRow(props: { secret: Secret; saved: boolean; label: string; hint:
           autoComplete="off"
           placeholder={props.saved ? "Новое значение заменит сохранённое" : ""}
           onChange={(e) => setValue(e.target.value)}
-          className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] outline-none focus:ring-1 focus:ring-neon/50"
+          className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
         />
         <Button onClick={() => save(value)} disabled={busy || !value.trim()}>
           {busy && <Loader2 size={15} className="animate-spin" />}

@@ -1,4 +1,5 @@
 import { ChevronRight, ExternalLink, Power, PowerOff, FolderOpen, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, type LucideIcon, TriangleAlert, Undo2, ArrowUp, Plus, RotateCw, CircleArrowUp, Wrench, Palette, Eraser, PackagePlus, SeparatorHorizontal, ScrollText, History, Anchor, Info, Link2, UserRound, Layers } from "lucide-react";
+import { Switch as BaseSwitch } from "@base-ui/react/switch";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { api, OVERWRITE, type ModRow, type Need, type UserRow } from "../api";
 import { Button } from "../components/Button";
@@ -350,7 +351,7 @@ export function Mods() {
         {/* What the list shows, then what to do with it: icon buttons for the rare ones, a label for the main one. */}
         <div className="flex items-center gap-3">
           {(offCount > 0 || changeCount > 0 || updateCount > 0 || filter !== "all") && (
-            <div className="flex items-center gap-0.5 rounded-full bg-surface p-0.5">
+            <div className="flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5">
               <Chip active={filter === "all"} onClick={() => setFilter("all")}>
                 Все
               </Chip>
@@ -385,7 +386,7 @@ export function Mods() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск: просто начните печатать"
               spellCheck={false}
-              className="h-9 w-full rounded-full bg-surface pr-4 pl-9 text-sm outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+              className="h-9 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
             />
           </label>
           {/* The rare actions share one menu; a running one still shows itself next to it. */}
@@ -715,7 +716,7 @@ function MenuButton({ onOpen }: { onOpen: (x: number, y: number) => void }) {
         const r = e.currentTarget.getBoundingClientRect();
         onOpen(r.right, r.bottom + 4);
       }}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted transition-colors hover:bg-raised hover:text-fg"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
       title="Действия с модом"
       aria-haspopup="menu"
     >
@@ -747,7 +748,7 @@ function PageMenu({ items }: { items: Item[] }) {
         <MoreHorizontal size={16} />
       </Button>
       {open && (
-        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface py-1.5 shadow-2xl">
+        <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface rounded-lg p-1 shadow-lg">
           {items.map((it) => (
             <button
               key={it.label}
@@ -758,7 +759,7 @@ function PageMenu({ items }: { items: Item[] }) {
                 setOpen(false);
                 it.onClick();
               }}
-              className="flex h-8 w-full items-center gap-2.5 px-3.5 text-left text-[13px] text-fg outline-none hover:bg-raised focus:bg-raised disabled:cursor-not-allowed disabled:text-faint"
+              className="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-fg outline-none hover:bg-raised focus:bg-raised disabled:cursor-not-allowed disabled:text-faint"
             >
               <it.icon size={14} className="shrink-0 opacity-80" />
               <span className="flex-1 truncate">{it.label}</span>
@@ -970,7 +971,7 @@ function ModMenu(props: {
       role="menu"
       style={pos}
       onContextMenu={(e) => e.preventDefault()}
-      className="panel fixed z-50 w-60 bg-surface py-1.5 shadow-2xl"
+      className="panel fixed z-50 w-60 bg-surface rounded-lg p-1 shadow-lg"
     >
       <div className="truncate px-3.5 pt-1 pb-2 text-[12px] font-semibold text-muted">
         {many ? `Выбрано: ${many.length} ${plural(many.length, "мод", "мода", "модов")}` : t.label}
@@ -988,7 +989,7 @@ function ModMenu(props: {
               props.onClose();
               it.onClick();
             }}
-            className={`flex h-8 w-full items-center gap-2.5 px-3.5 text-left text-[13px] transition-colors outline-none disabled:cursor-not-allowed disabled:text-faint ${
+            className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors outline-none disabled:cursor-not-allowed disabled:text-faint ${
               it.danger ? "text-bad hover:bg-bad/10 focus:bg-bad/10" : "text-fg hover:bg-raised focus:bg-raised"
             }`}
           >
@@ -1034,7 +1035,7 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
       onKeyDown={(e) => e.key === "Enter" && submit()}
       placeholder={dialog.kind === "separator" ? "Название разделителя" : undefined}
       spellCheck={false}
-      className="h-9 w-full rounded-lg bg-raised px-3 text-sm text-fg outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
     />
   );
 
@@ -1295,22 +1296,15 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
 
 function Switch(props: { checked: boolean; disabled?: boolean; title: string; onChange: (v: boolean) => void }) {
   return (
-    <button
-      role="switch"
-      aria-checked={props.checked}
+    <BaseSwitch.Root
+      checked={props.checked}
       disabled={props.disabled}
       title={props.title}
-      onClick={() => props.onChange(!props.checked)}
-      className={`relative mr-1 inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-        props.checked ? "bg-ok/80" : "bg-line"
-      }`}
+      onCheckedChange={props.onChange}
+      className="mr-1 inline-flex h-[18px] w-8 shrink-0 cursor-pointer items-center rounded-full p-[2px] transition-[background-color] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-neon data-checked:bg-neon data-unchecked:bg-input data-disabled:cursor-not-allowed data-disabled:opacity-64"
     >
-      <span
-        className={`inline-block h-3.5 w-3.5 rounded-full bg-fg transition-transform ${
-          props.checked ? "translate-x-4" : "translate-x-0.5"
-        }`}
-      />
-    </button>
+      <BaseSwitch.Thumb className="block size-3.5 rounded-full bg-fg shadow-sm transition-transform duration-150 data-checked:translate-x-3.5" />
+    </BaseSwitch.Root>
   );
 }
 

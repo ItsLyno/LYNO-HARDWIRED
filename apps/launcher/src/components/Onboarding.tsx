@@ -424,7 +424,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
 
             <div className="panel flex items-center justify-between gap-4 px-5 py-4">
               <div className="flex min-w-0 items-center gap-3.5">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-raised text-muted">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-raised text-muted">
                   <Globe size={16} />
                 </span>
                 <div className="min-w-0">
@@ -552,7 +552,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
             {mo2Waiting ? (
               <div className="grid grid-cols-3 gap-3">
                 <div className="panel flex min-h-[156px] flex-col justify-between p-5">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-neon">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-neon">
                     <Loader2 size={17} className="animate-spin" />
                   </span>
                   <div>
@@ -573,7 +573,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                   </div>
                 </div>
                 <div className="panel flex min-h-[156px] flex-col justify-between p-5">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-muted">
                     <HardDrive size={17} />
                   </span>
                   <div>
@@ -588,7 +588,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                   onClick={() => void api.cancelUpdate()}
                   className="panel flex min-h-[156px] flex-col justify-between p-5 text-left transition-colors hover:bg-raised/60"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-muted">
                     <X size={17} />
                   </span>
                   <span className="text-sm font-medium text-fg">Отменить</span>
@@ -671,7 +671,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                           else if (mode === "mo2") setMo2Dir(e.target.value);
                           else setExistingDir(e.target.value);
                         }}
-                        className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] text-fg outline-none focus:ring-1 focus:ring-neon/50"
+                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
                       />
                       <Button
                         type="button"
@@ -704,9 +704,9 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                                 key={String(isBeta)}
                                 type="button"
                                 onClick={() => setBeta(isBeta)}
-                                className={`h-7 rounded-full px-3 text-[12px] transition-colors ${
+                                className={`h-7 rounded-md px-3 text-[12px] transition-colors ${
                                   beta === isBeta
-                                    ? "bg-raised text-fg ring-1 ring-neon/50"
+                                    ? "bg-raised text-fg ring-1 ring-input"
                                     : "text-muted hover:bg-raised hover:text-fg"
                                 }`}
                               >
@@ -775,7 +775,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
 
             {nexus?.account ? (
               <div className="panel flex items-center gap-4 p-5">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-ok/15 text-ok">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-control bg-ok/15 text-ok">
                   <Check size={18} />
                 </span>
                 <div>
@@ -799,7 +799,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
             ) : nexusMode === "sso" ? (
               <div className="grid grid-cols-3 gap-3">
                 <div className="panel flex min-h-[156px] flex-col justify-between p-5">
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-neon">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-neon">
                     <Loader2 size={17} className="animate-spin" />
                   </span>
                   <span className="text-[13px] text-muted">Ожидание браузера…</span>
@@ -809,7 +809,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                   onClick={() => void startNexusSso()}
                   className="panel flex min-h-[156px] flex-col justify-between p-5 text-left transition-colors hover:bg-raised/60"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-muted">
                     <ExternalLink size={17} />
                   </span>
                   <span className="text-sm font-medium text-fg">Открыть снова</span>
@@ -819,7 +819,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                   onClick={() => void cancelNexusSso()}
                   className="panel flex min-h-[156px] flex-col justify-between p-5 text-left transition-colors hover:bg-raised/60"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-muted">
                     <X size={17} />
                   </span>
                   <span className="text-sm font-medium text-fg">Отмена</span>
@@ -881,7 +881,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && apiKey.trim() && !nexusBusy) void submitNexusKey();
                         }}
-                        className="h-9 min-w-0 flex-1 rounded-full bg-raised px-4 font-mono text-[13px] text-fg outline-none focus:ring-1 focus:ring-neon/50"
+                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
                       />
                       <Button variant="primary" disabled={nexusBusy || !apiKey.trim()} onClick={() => void submitNexusKey()}>
                         {nexusBusy && <Loader2 size={14} className="animate-spin" />}
@@ -897,7 +897,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
               <div className="panel flex items-center justify-between gap-4 px-5 py-4">
                 <div className="flex items-center gap-3.5">
                   <span
-                    className={`flex size-9 shrink-0 items-center justify-center rounded-full ${
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-control ${
                       nexus.handler.ours ? "bg-ok/15 text-ok" : "bg-raised text-muted"
                     }`}
                   >
@@ -959,14 +959,14 @@ function StatusBadge({ state }: { state: "checking" | "ready" | "warn" | "muted"
   if (state === "checking") return <Loader2 size={15} className="animate-spin text-muted" />;
   if (state === "ready") {
     return (
-      <span className="flex size-6 items-center justify-center rounded-full bg-ok/15 text-ok">
+      <span className="flex size-6 items-center justify-center rounded-md bg-ok/15 text-ok">
         <Check size={13} />
       </span>
     );
   }
   if (state === "warn") {
     return (
-      <span className="flex size-6 items-center justify-center rounded-full bg-warn/15 text-warn">
+      <span className="flex size-6 items-center justify-center rounded-md bg-warn/15 text-warn">
         <AlertTriangle size={13} />
       </span>
     );
@@ -985,7 +985,7 @@ function CheckCard(props: {
   return (
     <div className="panel flex min-h-[168px] flex-col justify-between p-5">
       <div className="flex items-center justify-between">
-        <span className="flex size-9 items-center justify-center rounded-full bg-raised text-muted">{props.icon}</span>
+        <span className="flex size-9 items-center justify-center rounded-control bg-raised text-muted">{props.icon}</span>
         <StatusBadge state={props.state} />
       </div>
       <div className="mt-5 min-w-0">
@@ -1033,7 +1033,7 @@ function ModeCard(props: {
     >
       <div className="flex items-start justify-between gap-2">
         <span
-          className={`flex size-9 items-center justify-center rounded-full transition-colors ${
+          className={`flex size-9 items-center justify-center rounded-control transition-colors ${
             props.active ? "bg-neon/15 text-neon" : "bg-raised text-muted group-hover:text-fg"
           }`}
         >
@@ -1101,7 +1101,7 @@ function WinControl(props: { label: string; danger?: boolean; onClick: () => voi
       aria-label={props.label}
       title={props.label}
       onClick={props.onClick}
-      className={`flex size-9 items-center justify-center rounded-full text-muted transition-colors ${
+      className={`flex size-9 items-center justify-center rounded-control text-muted transition-colors ${
         props.danger ? "hover:bg-bad hover:text-white" : "hover:bg-raised hover:text-fg"
       }`}
     >

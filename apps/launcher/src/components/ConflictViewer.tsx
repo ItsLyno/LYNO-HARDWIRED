@@ -139,7 +139,7 @@ export function ConflictViewer({
             )}
           </div>
         )}
-        <button onClick={() => void refresh()} title="Перечитать с диска" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
+        <button onClick={() => void refresh()} title="Перечитать с диска" className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-fg">
           <RefreshCw size={15} />
         </button>
         <DialogClose onClick={onClose} />
@@ -163,7 +163,7 @@ export function ConflictViewer({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Поиск мода"
                   spellCheck={false}
-                  className="h-8 w-full rounded-full bg-raised pr-4 pl-9 text-[13px] outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+                  className="h-8 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
                 />
               </label>
               <div className="flex gap-1">
@@ -491,7 +491,7 @@ function MoveButton(props: { dir: "up" | "down"; target: { past: string; after: 
       disabled={!props.target || !!props.locked}
       title={hint ?? undefined}
       aria-label={hint ?? (props.dir === "up" ? "Выше" : "Ниже")}
-      className={`inline-flex size-7 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg disabled:text-faint/40 disabled:hover:bg-transparent ${props.target ? "" : "invisible"}`}
+      className={`inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg disabled:text-faint/40 disabled:hover:bg-transparent ${props.target ? "" : "invisible"}`}
     >
       <Icon size={15} />
     </button>

@@ -55,7 +55,7 @@ export function Inbox() {
           onClick={() => setOpen(!open)}
           aria-label={count > 0 ? `Уведомления: ${count}` : "Уведомления"}
           aria-expanded={open}
-          className={`relative flex size-9 items-center justify-center rounded-full transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
+          className={`relative flex size-9 items-center justify-center rounded-control transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
         >
           <Bell size={16} />
           {count > 0 && (
@@ -194,7 +194,7 @@ function Item(props: {
             <div className="text-muted">{props.text}</div>
           </div>
           {props.onDismiss && (
-            <button onClick={props.onDismiss} aria-label="Скрыть" className="-mt-1 -mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
+            <button onClick={props.onDismiss} aria-label="Скрыть" className="-mt-1 -mr-2 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg">
               <X size={14} />
             </button>
           )}
