@@ -94,7 +94,7 @@ function Account() {
               autoComplete="off"
               placeholder="Ключ API"
               onChange={(e) => setKey(e.target.value)}
-              className="h-9 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+              className="h-9 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
             />
           </div>
           <Button variant="primary" onClick={() => login("key")} disabled={!!busy || !key.trim()}>

@@ -16,7 +16,6 @@
   --color-faint: var(--color-neutral-500);
   --color-accent: #f3e600;
   --color-accent-fg: #121200;
-  --color-neon: oklch(0.571 0.21 264);
   --color-ok: var(--color-emerald-400);
   --color-warn: var(--color-amber-400);
   --color-bad: var(--color-red-400);
@@ -45,11 +44,11 @@ input {
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--color-neon) 30%, transparent);
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-neon);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
 

@@ -388,7 +388,7 @@ export function Mods() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск: просто начните печатать"
               spellCheck={false}
-              className="h-8 w-full rounded-control border border-input bg-surface pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+              className="h-8 w-full rounded-control border border-input bg-surface pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
             />
           </label>
           {/* The rare actions share one menu; a running one still shows itself next to it. */}
@@ -457,7 +457,7 @@ export function Mods() {
           onKeyDown={onKey}
           tabIndex={0}
           data-drop-zone
-          className={`panel min-h-0 flex-1 overflow-y-auto outline-none transition-shadow ${dropping ? "ring-1 ring-neon/40" : ""}`}
+          className={`panel min-h-0 flex-1 overflow-y-auto outline-none transition-shadow ${dropping ? "ring-1 ring-accent/40" : ""}`}
         >
           <table className="w-full table-fixed text-left select-none">
             <colgroup>
@@ -568,7 +568,7 @@ export function Mods() {
                 {userOpen && userGroups[0].mods.map(userRow)}
                 {dropping && shownUser.length === 0 && !drag?.move && (
                   <tr data-drop-after={USER_SEPARATOR}>
-                    <td colSpan={4} className="px-5 py-4 text-center text-[13px] text-neon">
+                    <td colSpan={4} className="px-5 py-4 text-center text-[13px] text-accent">
                       Отпустите архив, чтобы установить его в ваши моды
                     </td>
                   </tr>
@@ -1034,7 +1034,7 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
       onKeyDown={(e) => e.key === "Enter" && submit()}
       placeholder={dialog.kind === "separator" ? "Название разделителя" : undefined}
       spellCheck={false}
-      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 text-sm text-fg outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
     />
   );
 
@@ -1201,8 +1201,8 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
 // children. A sticky separator cell keeps `sticky` (it holds the line as well): turned `relative`, it would move away
 // from under the pointer, the line would go, the cell come back, and so on with every pointer move.
 const DROP_LINE =
-  "[&>td:not(.sticky)]:relative [&>td]:after:pointer-events-none [&>td]:after:absolute [&>td]:after:inset-x-0 [&>td]:after:-bottom-px [&>td]:after:z-10 [&>td]:after:h-0.5 [&>td]:after:bg-neon [&>td]:after:shadow-[0_0_8px_var(--color-neon)] " +
-  "[&>td:first-child]:before:pointer-events-none [&>td:first-child]:before:absolute [&>td:first-child]:before:bottom-[-4px] [&>td:first-child]:before:left-2 [&>td:first-child]:before:z-20 [&>td:first-child]:before:size-2 [&>td:first-child]:before:rounded-full [&>td:first-child]:before:bg-neon";
+  "[&>td:not(.sticky)]:relative [&>td]:after:pointer-events-none [&>td]:after:absolute [&>td]:after:inset-x-0 [&>td]:after:-bottom-px [&>td]:after:z-10 [&>td]:after:h-0.5 [&>td]:after:bg-accent [&>td]:after:shadow-[0_0_8px_var(--color-accent)] " +
+  "[&>td:first-child]:before:pointer-events-none [&>td:first-child]:before:absolute [&>td:first-child]:before:bottom-[-4px] [&>td:first-child]:before:left-2 [&>td:first-child]:before:z-20 [&>td:first-child]:before:size-2 [&>td:first-child]:before:rounded-full [&>td:first-child]:before:bg-accent";
 
 const badgeTones = {
   state: "text-faint",
@@ -1303,7 +1303,7 @@ function Switch(props: { checked: boolean; disabled?: boolean; title: string; on
 }
 
 function rowTone(selected: boolean, active: boolean): string {
-  return selected ? "bg-neon/10 hover:bg-neon/15" : active ? "bg-raised/50" : "hover:bg-raised/50";
+  return selected ? "bg-accent/10 hover:bg-accent/15" : active ? "bg-raised/50" : "hover:bg-raised/50";
 }
 
 function rowKey(r: UserRow): string {

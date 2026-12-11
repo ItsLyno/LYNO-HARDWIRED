@@ -67,7 +67,7 @@ export function ModMetadataEditor({ folder, locked, onClose, onSaved }: {
           {([['title', 'Название в лаунчере'], ['author', 'Автор мода'], ['description', 'Краткое описание']] as const).map(([key, label]) => (
             <label key={key} className="block space-y-1"><span>{label}</span>
               <input value={value[key]} disabled={busy || locked} onChange={(e) => patch({ [key]: e.target.value })}
-                className="w-full rounded-control border border-input bg-input/32 px-3 py-2 outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16" />
+                className="w-full rounded-control border border-input bg-input/32 px-3 py-2 outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16" />
             </label>
           ))}
           <label className="flex items-start gap-2.5">
@@ -77,7 +77,7 @@ export function ModMetadataEditor({ folder, locked, onClose, onSaved }: {
           <fieldset disabled={busy || locked} className="space-y-2">
             <legend className="mb-1 font-medium">Для работы этого мода обязательны</legend>
             <p className="text-xs text-muted">Отметьте только необходимые моды. Варианты, рекомендации и требования со страницы Nexus не становятся обязательными автоматически.</p>
-            <input aria-label="Поиск зависимости" placeholder="Найти мод сборки…" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full rounded-control border border-input bg-input/32 px-3 py-2 outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16" />
+            <input aria-label="Поиск зависимости" placeholder="Найти мод сборки…" value={query} onChange={(e) => setQuery(e.target.value)} className="w-full rounded-control border border-input bg-input/32 px-3 py-2 outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16" />
             <div className="max-h-52 overflow-y-auto rounded-xl border border-line p-2">
               {candidates.length === 0 && <p className="p-2 text-muted">Модов не найдено</p>}
               {candidates.map((r) => <label key={r.metadata.id} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-raised">

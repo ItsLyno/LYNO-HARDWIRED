@@ -163,7 +163,7 @@ export function ConflictViewer({
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Поиск мода"
                   spellCheck={false}
-                  className="h-8 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+                  className="h-8 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
                 />
               </label>
               <div className="flex gap-1">
@@ -278,7 +278,7 @@ function TabButton(props: { active: boolean; disabled: boolean; onClick: () => v
       onClick={props.onClick}
       disabled={props.disabled}
       className={`-mb-px inline-flex h-9 items-center gap-2 border-b-2 px-3 text-[13px] transition-colors disabled:cursor-default disabled:text-faint ${
-        props.active ? "border-neon text-fg" : "border-transparent text-muted hover:text-fg"
+        props.active ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg"
       }`}
     >
       <Icon size={14} />
@@ -406,7 +406,7 @@ function Ladder({
             const bulge = Math.min(10 + (Math.abs(y1 - y2) / STEP) * 10, x - 4);
             const lit = !picked || e.loser === picked || e.winner === picked;
             return (
-              <g key={`${e.loser}>${e.winner}`} className={`${mine(e.winner) ? "fill-neon stroke-neon" : "fill-warn stroke-warn"} ${lit ? "opacity-70" : "opacity-15"} transition-opacity`}>
+              <g key={`${e.loser}>${e.winner}`} className={`${mine(e.winner) ? "fill-accent stroke-accent" : "fill-warn stroke-warn"} ${lit ? "opacity-70" : "opacity-15"} transition-opacity`}>
                 {/* The line stops short of the head, which ends at the row. */}
                 <path
                   d={`M${x},${y1} C${x - bulge},${y1} ${x - bulge},${y2} ${x - 5},${y2}`}
@@ -429,7 +429,7 @@ function Ladder({
               <div key={r.key} style={{ height: STEP }} className="py-[3px]">
                 <div
                   className={`flex h-full items-center gap-1 rounded-lg pr-1 transition-colors ${
-                    me ? "bg-neon/10 ring-1 ring-neon/40" : r.key === picked ? "bg-raised ring-1 ring-line" : "bg-raised/40"
+                    me ? "bg-accent/10 ring-1 ring-accent/40" : r.key === picked ? "bg-raised ring-1 ring-line" : "bg-raised/40"
                   }`}
                 >
                   <button
@@ -449,7 +449,7 @@ function Ladder({
                         <>
                           {t > 0 && <span className="text-warn">забирает {t}</span>}
                           {t > 0 && g > 0 && <span className="text-faint"> · </span>}
-                          {g > 0 && <span className="text-neon">уступает {g}</span>}
+                          {g > 0 && <span className="text-accent">уступает {g}</span>}
                         </>
                       )}
                     </span>
@@ -510,7 +510,7 @@ function Duel(props: { loser: Side; winner: Side; self: "loser" | "winner"; item
         onClick={() => !mine && props.onPick(s.folder)}
         disabled={mine}
         title={mine ? undefined : "Открыть конфликты этого мода"}
-        className={`min-w-0 flex-1 rounded-md px-3 py-2 text-left transition-colors ${won ? "bg-ok/10" : "bg-raised/60"} ${mine ? "cursor-default" : "hover:ring-1 hover:ring-neon/50"}`}
+        className={`min-w-0 flex-1 rounded-md px-3 py-2 text-left transition-colors ${won ? "bg-ok/10" : "bg-raised/60"} ${mine ? "cursor-default" : "hover:ring-1 hover:ring-accent/50"}`}
       >
         <div className="flex items-center gap-2">
           <span className="font-mono text-[11px] text-faint tabular-nums">#{props.number(s.folder)}</span>
@@ -539,7 +539,7 @@ function Duel(props: { loser: Side; winner: Side; self: "loser" | "winner"; item
         ))}
       </ul>
       {more > 0 && (
-        <button onClick={() => setAll(!all)} className="mt-1 pl-1 text-xs text-neon hover:underline">
+        <button onClick={() => setAll(!all)} className="mt-1 pl-1 text-xs text-accent hover:underline">
           {all ? "Свернуть" : `Показать ещё ${more}`}
         </button>
       )}

@@ -222,7 +222,7 @@ export function Settings() {
 function SettingsNav() {
   const tab = useApp((s) => s.settingsTab);
   return (
-    <nav className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line bg-bg/40 p-2">
+    <nav className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line p-2">
       <div className="flex h-9 items-center px-2 text-[13px] font-semibold">Настройки</div>
       {SETTINGS_TABS.map(([id, label, Icon]) => (
         <button
@@ -321,7 +321,7 @@ function Profiles() {
             disabled={p.active || !!progress}
             onClick={() => switchInstance(p.select)}
             className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
-              p.active ? "ring-1 ring-neon" : "hover:bg-raised/60 disabled:opacity-60"
+              p.active ? "ring-1 ring-accent" : "hover:bg-raised/60 disabled:opacity-60"
             }`}
           >
             <span className="flex w-full items-center gap-2">
@@ -329,7 +329,7 @@ function Profiles() {
               <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{tags[p.kind]}</span>
               <span className="flex-1" />
               {p.active ? (
-                <span className="flex items-center gap-1 text-[12px] text-neon">
+                <span className="flex items-center gap-1 text-[12px] text-accent">
                   <Check size={13} />
                   Активный
                 </span>
@@ -530,7 +530,7 @@ function OtherVersions({ busy, installed }: { busy: boolean; installed: string |
                 setPick(e.target.value);
                 setConfirm(false);
               }}
-              className="h-9 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+              className="h-9 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
             >
               {builds.map((b) => (
                 <option key={b.commit} value={b.commit}>
@@ -637,7 +637,7 @@ function Input({ value, onChange }: { value: string; onChange: (v: string) => vo
       value={value}
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
-      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
     />
   );
 }
@@ -687,7 +687,7 @@ function AuthorUnlock({ repo, onEnabled }: { repo: string; onEnabled: () => void
           autoComplete="off"
           placeholder="github_pat_…"
           onChange={(e) => setToken(e.target.value)}
-          className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+          className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
         />
         <Button variant="primary" onClick={enable} disabled={busy || !token.trim()}>
           {busy && <Loader2 size={15} className="animate-spin" />}

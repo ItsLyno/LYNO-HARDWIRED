@@ -22,7 +22,7 @@ export function Dialog(props: { onClose: () => void; dismiss?: Dismiss; label?: 
           <Base.Popup
             aria-label={props.label}
             className={cn(
-              "flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl outline-none transition-[scale,opacity] duration-200 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0",
+              "flex w-full flex-col overflow-hidden rounded-2xl border border-line bg-bg shadow-2xl outline-none transition-[scale,opacity] duration-200 data-ending-style:scale-98 data-ending-style:opacity-0 data-starting-style:scale-98 data-starting-style:opacity-0",
               props.className,
             )}
           >

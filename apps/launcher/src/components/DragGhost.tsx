@@ -89,10 +89,10 @@ export function DragGhost() {
   return (
     <div
       ref={ghost}
-      className="pointer-events-none fixed z-[60] flex max-w-96 items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] shadow-xl ring-1 ring-neon/40"
+      className="pointer-events-none fixed z-[60] flex max-w-96 items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] shadow-xl ring-1 ring-accent/40"
       style={{ left: drag.x + 14, top: drag.y + 10 }}
     >
-      <Icon size={13} className="shrink-0 text-neon" />
+      <Icon size={13} className="shrink-0 text-accent" />
       <span className="max-w-40 shrink-0 truncate">{drag.label}</span>
       {/* Where it lands, said as MO2's priority: lower in the list wins a conflict. */}
       <span className="truncate text-faint">

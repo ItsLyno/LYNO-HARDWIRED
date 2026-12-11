@@ -182,7 +182,7 @@ export function ReleaseBuilder({ canPublish, pending }: { canPublish: boolean; p
           value={form.notes}
           rows={4}
           onChange={(e) => setForm({ ...form, notes: e.target.value })}
-          className="w-full rounded-control border border-input bg-input/32 px-3 py-2.5 text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+          className="w-full rounded-control border border-input bg-input/32 px-3 py-2.5 text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
         />
       </Labeled>
       {draft.length > 0 && (
@@ -250,7 +250,7 @@ function TextInput({ value, onChange }: { value: string; onChange: (v: string) =
       value={value}
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
-      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+      className="h-9 w-full rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
     />
   );
 }

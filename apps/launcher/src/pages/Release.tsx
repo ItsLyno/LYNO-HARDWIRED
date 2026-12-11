@@ -217,7 +217,7 @@ export function Release() {
                   setRevertTo(e.target.value);
                   setConfirmRevert(false);
                 }}
-                className="h-9 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+                className="h-9 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
               >
                 {versions.builds.map((b) => (
                   <option key={b.commit} value={b.commit}>

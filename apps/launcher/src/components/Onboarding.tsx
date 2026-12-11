@@ -478,7 +478,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                     <span>RED4ext · Core</span>
                     <span className="size-2 rounded-full bg-ok" />
                   </div>
-                  <div className="rounded-lg bg-neon/10 px-2.5 py-1 font-mono text-[10px] tracking-wider text-neon">
+                  <div className="rounded-lg bg-accent/10 px-2.5 py-1 font-mono text-[10px] tracking-wider text-accent">
                     LYNO USER MODS
                   </div>
                   <div className="flex items-center justify-between px-2 py-1 text-[12px] text-fg">
@@ -491,7 +491,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
               <FeatureCard caption="Поддержка Nexus Mods, установщиков FOMOD и перетаскивания архивов.">
                 <div className="w-full max-w-[290px] space-y-2 rounded-xl bg-bg/85 p-3">
                   <div className="flex items-center gap-2 text-[12px]">
-                    <Download size={13} className="text-neon" />
+                    <Download size={13} className="text-accent" />
                     <span className="truncate text-fg">Nova LUT 2.3.zip</span>
                     <span className="ml-auto rounded-full bg-raised px-2 py-0.5 font-mono text-[10px] text-muted">FOMOD</span>
                   </div>
@@ -662,7 +662,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                           else if (mode === "mo2") setMo2Dir(e.target.value);
                           else setExistingDir(e.target.value);
                         }}
-                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
                       />
                       <Button
                         type="button"
@@ -866,7 +866,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && apiKey.trim() && !nexusBusy) void submitNexusKey();
                         }}
-                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+                        className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] text-fg outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
                       />
                       <Button variant="primary" disabled={nexusBusy || !apiKey.trim()} onClick={() => void submitNexusKey()}>
                         {nexusBusy && <Loader2 size={14} className="animate-spin" />}

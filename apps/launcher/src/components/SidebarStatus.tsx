@@ -45,10 +45,10 @@ export function Downloads() {
         aria-expanded={open}
         className={`${ROW} gap-2 transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
       >
-        {active.length > asking ? <Loader2 size={16} className="animate-spin text-neon" /> : <Download size={16} className="text-faint" />}
+        {active.length > asking ? <Loader2 size={16} className="animate-spin text-accent" /> : <Download size={16} className="text-faint" />}
         Загрузки
         {active.length > 0 && (
-          <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${asking ? "bg-warn/15 text-warn" : "bg-neon/15 text-neon"}`}>
+          <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${asking ? "bg-warn/15 text-warn" : "bg-accent/15 text-accent"}`}>
             {active.length}
           </span>
         )}
@@ -186,7 +186,7 @@ function ActiveJob({ job, onOpen }: { job: NexusJob; onOpen: () => void }) {
         {pct !== null && s.kind === "downloading" && (
           <>
             <div className="mt-1.5 h-0.5 rounded-full bg-raised">
-              <div className="h-full rounded-full bg-neon transition-[width]" style={{ width: `${pct}%` }} />
+              <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${pct}%` }} />
             </div>
             <div className="mt-1 flex justify-between font-mono text-[11px] text-faint tabular-nums">
               <span>{`${formatBytes(s.done)} из ${formatBytes(s.total)}`}</span>
@@ -297,7 +297,7 @@ export function Updates() {
           title={busy ? "Дождитесь окончания обновления сборки" : (launcherUpdate.notes ?? undefined)}
           onClick={installLauncher}
         >
-          {installing ? <Loader2 size={16} className="animate-spin text-neon" /> : <Rocket size={16} className="text-neon" />}
+          {installing ? <Loader2 size={16} className="animate-spin text-accent" /> : <Rocket size={16} className="text-accent" />}
           {installing ? "Загрузка лаунчера…" : `Обновить лаунчер до ${launcherUpdate.version}`}
         </button>
       )}

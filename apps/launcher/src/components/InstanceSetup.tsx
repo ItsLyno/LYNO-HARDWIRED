@@ -37,7 +37,7 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
             spellCheck={false}
             placeholder="Папка установки MO2 (по умолчанию)"
             onChange={(e) => setMo2Dir(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+            className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
           />
           <Button disabled={busy} onClick={() => void pick(mo2Dir, setMo2Dir)}>
             <FolderOpen size={15} />
@@ -59,7 +59,7 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
             spellCheck={false}
             placeholder="D:\Modding\MO2"
             onChange={(e) => setDir(e.target.value)}
-            className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+            className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
           />
           <Button disabled={busy} onClick={() => void pick(dir, setDir)}>
             <FolderOpen size={15} />
@@ -82,7 +82,7 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
               spellCheck={false}
               placeholder="Папка установки сборки (по умолчанию)"
               onChange={(e) => setBuildDir(e.target.value)}
-              className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+              className="h-9 min-w-0 flex-1 rounded-control border border-input bg-input/32 px-3 font-mono text-[13px] outline-none focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
             />
             <Button disabled={busy} onClick={() => void pick(buildDir, setBuildDir)}>
               <FolderOpen size={15} />
