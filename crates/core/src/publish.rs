@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::download::Downloader;
-use crate::games::Game;
+use crate::games::{Game, CYBERPUNK};
 use crate::files::{self, FileList};
 use crate::hash_cache::HashCache;
 use crate::manifest::{ChangelogEntry, Manifest, ModEntry, ModSpec, NexusRef, Package, Part, COOP_PROFILE, SCHEMA_VERSION};
@@ -146,6 +146,12 @@ pub fn build(
     info: &mut dyn FnMut(&ModMeta) -> ModInfo,
     log: &mut dyn FnMut(&str),
 ) -> Result<BuildOutput> {
+    if let Some(previous) = opts.previous.as_ref().filter(|m| m.game != opts.game.id) {
+        return Err(Error::Manifest(format!(
+            "Прошлая версия сборки для игры {}, а не {}: её пакеты здесь не годятся",
+            previous.game, opts.game.id
+        )));
+    }
     let inst = Instance::new(root);
     let list = ModList::load(&inst.modlist_path(&opts.profile))?;
     let metas = inst.scan_mods()?;
@@ -203,7 +209,7 @@ pub fn build(
                 first.path
             ));
         }
-        redmod |= entry.state == EntryState::Enabled && has_redmod(&folder);
+        redmod |= opts.game.id == CYBERPUNK && entry.state == EntryState::Enabled && has_redmod(&folder);
 
         if opts.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
             packer.cache.save()?;
@@ -251,6 +257,7 @@ pub fn build(
     let manifest = Manifest {
         schema: SCHEMA_VERSION,
         name: opts.name.clone(),
+        game: opts.game.id.clone(),
         build_version: opts.build_version.clone(),
         game_version: opts.game_version.clone(),
         game_exe,
@@ -329,8 +336,12 @@ pub fn preflight(root: &Path, game: &Game, profile: &str, game_version: &str, ou
     Ok(warnings)
 }
 
-/// Patch of the game this instance runs, from its exe.
+/// Patch of the game this instance runs, from its exe. Only Cyberpunk's: other versions don't read as
+/// CD Projekt's patch names ([`crate::game::compare_patch`]).
 fn game_patch(game: &Game, inst: &Instance) -> Option<String> {
+    if game.id != CYBERPUNK {
+        return None;
+    }
     inst.game_path().and_then(|d| game.detect.exe_version(&d)).map(|v| v.patch())
 }
 

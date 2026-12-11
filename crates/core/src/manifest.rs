@@ -23,6 +23,9 @@ pub const COOP_PROFILE: &str = "Coop";
 pub struct Manifest {
     pub schema: u32,
     pub name: String,
+    /// The game's id ([`crate::games::Game::id`]). Builds before modpacks for other games are Cyberpunk's.
+    #[serde(default = "cyberpunk")]
+    pub game: String,
     /// Build version shown to users, e.g. "1.4.0".
     pub build_version: String,
     /// Required `Cyberpunk2077.exe` version, e.g. "2.31".
@@ -46,6 +49,10 @@ pub struct Manifest {
     pub base: Package,
     /// In MO2 UI order (lowest priority first).
     pub mods: Vec<ModEntry>,
+}
+
+fn cyberpunk() -> String {
+    crate::games::CYBERPUNK.into()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +291,7 @@ pub(crate) mod tests {
         Manifest {
             schema: SCHEMA_VERSION,
             name: "LYNO".into(),
+            game: "cyberpunk2077".into(),
             build_version: "1.0.0".into(),
             game_version: "2.31".into(),
             game_exe: None,
@@ -317,6 +325,13 @@ pub(crate) mod tests {
         assert!(!is_safe_folder_name("C:"));
         assert!(!is_safe_folder_name("a/b"));
         assert!(is_safe_folder_name("Cyber Engine Tweaks"));
+    }
+
+    #[test]
+    fn manifests_without_a_game_are_cyberpunk_builds() {
+        let mut json: serde_json::Value = serde_json::to_value(manifest(vec![])).unwrap();
+        json.as_object_mut().unwrap().remove("game");
+        assert_eq!(Manifest::from_json(&json.to_string()).unwrap().game, "cyberpunk2077");
     }
 
     #[test]

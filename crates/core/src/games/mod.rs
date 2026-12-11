@@ -94,17 +94,20 @@ pub fn built_in() -> &'static [Game] {
     })
 }
 
-fn built_in_game(id: &str) -> &'static Game {
-    built_in().iter().find(|g| g.id == id).unwrap_or_else(|| panic!("no built-in game {id}"))
+pub fn built_in_game(id: &str) -> Option<&'static Game> {
+    built_in().iter().find(|g| g.id == id)
 }
 
+/// The first game, with Rust extensions of its own: REDmod, CD Projekt's patch names, Coop.
+pub const CYBERPUNK: &str = "cyberpunk2077";
+
 pub fn cyberpunk() -> &'static Game {
-    built_in_game("cyberpunk2077")
+    built_in_game(CYBERPUNK).expect("Cyberpunk is built in")
 }
 
 #[cfg(test)]
 pub(crate) fn stardew() -> &'static Game {
-    built_in_game("stardewvalley")
+    built_in_game("stardewvalley").unwrap()
 }
 
 /// A game folder of `plugins/` the launcher could not take.

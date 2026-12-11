@@ -204,6 +204,10 @@ pub fn cached_bytes(inst: &Instance, manifest: &Manifest, plan: &UpdatePlan) -> 
 
 impl Installer<'_> {
     pub fn apply(&self, plan: &UpdatePlan, on: &mut (dyn FnMut(Event) + Send)) -> Result<()> {
+        if self.manifest.game != self.game.id {
+            let name = crate::games::built_in_game(&self.manifest.game).map_or(self.manifest.game.as_str(), |g| g.name.as_str());
+            return Err(Error::Manifest(format!("Это сборка для {name}, а не для {}", self.game.name)));
+        }
         self.move_aside(plan)?;
         let cache = cache_dir(self.inst);
         let (jobs, job_of) = jobs(self.manifest, plan, &cache);

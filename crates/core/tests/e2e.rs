@@ -1717,3 +1717,63 @@ fn edited_metadata_and_dependencies_reach_players_without_repacking() {
     source_list.save(&source.modlist_path("LYNO")).unwrap();
     assert!(build(&author, &options("1.2.0", &base_url, &out, Some(second.manifest)), &mut no_info, &mut |_| {}).is_err());
 }
+
+/// A modpack for another game than Cyberpunk: SMAPI mods, each a folder with `manifest.json`, `config.json`
+/// the player's settings. The manifest names its game; an installer for another game refuses it.
+#[test]
+fn stardew_modpack_builds_installs_and_updates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let author = tmp.path().join("author");
+    let release = tmp.path().join("release");
+    write(&author, "ModOrganizer.exe", b"MZ fake");
+    write(&author, "portable.txt", b"");
+    write(&author, "ModOrganizer.ini", b"[General]\r\ngameName=Stardew Valley\r\n");
+    write(&author, "profiles/Farm/modlist.txt", b"+Content Patcher\r\n+Expanded\r\n");
+    write(&author, "mods/Expanded/Expanded/manifest.json", b"{\"Name\":\"Expanded\"}");
+    write(&author, "mods/Expanded/Expanded/assets/map.tmx", &noise(50_000, 3));
+    write(&author, "mods/Content Patcher/ContentPatcher/manifest.json", b"{\"Name\":\"CP\"}");
+    write(&author, "mods/Content Patcher/ContentPatcher/config.json", b"author");
+    let (base_url, _) = serve(release.clone());
+    let out = tmp.path().join("out");
+    let stardew = games::built_in_game("stardewvalley").unwrap();
+    let opts = |version: &str, previous| BuildOptions {
+        game: stardew,
+        name: "Farm".into(),
+        profile: "Farm".into(),
+        game_version: "1.6.15".into(),
+        ..options(version, &base_url, &out, previous)
+    };
+    let mut no_info = |_: &ModMeta| ModInfo::default();
+    let built = build(&author, &opts("1.0.0", None), &mut no_info, &mut |_| {}).unwrap();
+    upload(&built, &release);
+    let m1 = built.manifest;
+    assert_eq!(m1.game, "stardewvalley");
+    assert_eq!(m1.game_exe, None, "Stardew's versions are no CD Projekt patches");
+
+    let user = Instance::new(tmp.path().join("player"));
+    let apply = |game, manifest: &Manifest| {
+        let state = State::load(&state_path(&user)).unwrap();
+        let p = plan(manifest, &state, &ModList::load(&user.modlist_path("Farm")).unwrap_or_default());
+        Installer { inst: &user, game, manifest, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) }.apply(&p, &mut |_| {})
+    };
+    let err = apply(games::cyberpunk(), &m1).unwrap_err().to_string();
+    assert!(err.contains("Stardew Valley"), "{err}");
+    apply(stardew, &m1).unwrap();
+    let config = user.root().join("mods/Content Patcher/ContentPatcher/config.json");
+    assert_eq!(std::fs::read(&config).unwrap(), b"author");
+    std::fs::write(&config, "player").unwrap();
+
+    write(&author, "mods/Expanded/Expanded/assets/map.tmx", &noise(50_000, 4));
+    write(&author, "mods/Content Patcher/ContentPatcher/config.json", b"author v2");
+    let built = build(&author, &opts("1.1.0", Some(m1.clone())), &mut no_info, &mut |_| {}).unwrap();
+    upload(&built, &release);
+    apply(stardew, &built.manifest).unwrap();
+    assert_eq!(std::fs::read(user.root().join("mods/Expanded/Expanded/assets/map.tmx")).unwrap(), noise(50_000, 4));
+    assert_eq!(std::fs::read(&config).unwrap(), b"player");
+
+    let mut cyberpunk_build = m1;
+    cyberpunk_build.game = "cyberpunk2077".into();
+    let Err(err) = build(&author, &opts("1.2.0", Some(cyberpunk_build)), &mut no_info, &mut |_| {}) else { panic!("built over a Cyberpunk build") };
+    let err = err.to_string();
+    assert!(err.contains("cyberpunk2077"), "{err}");
+}
