@@ -5,6 +5,7 @@ import { plural } from "../format";
 import { useApp } from "../store";
 import { Button } from "./Button";
 import { UpdateProgress } from "./UpdateProgress";
+import { Checkbox } from "./Checkbox";
 
 /** Integrity check and repair: the result lists damaged mods, the player picks what to download again. */
 export function Integrity() {
@@ -71,12 +72,7 @@ export function Integrity() {
               return (
                 <li key={key(d)}>
                   <label className="flex cursor-pointer items-start gap-3 px-4 py-2.5 hover:bg-raised/50">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(key(d))}
-                      onChange={() => toggle(key(d))}
-                      className="mt-0.5 accent-[var(--color-accent)]"
-                    />
+                    <Checkbox checked={selected.has(key(d))} onChange={() => toggle(key(d))} className="mt-0.5" />
                     <span className="min-w-0 flex-1 space-y-0.5">
                       <span className="block truncate text-sm">{titleOf(d.id, d.folder)}</span>
                       {describe(d).map((line) => (
@@ -98,12 +94,7 @@ export function Integrity() {
           </ul>
           <div className="space-y-3 px-4 pt-2 pb-4">
             <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-muted">
-              <input
-                type="checkbox"
-                checked={resetSettings}
-                onChange={(e) => setResetSettings(e.target.checked)}
-                className="mt-0.5 accent-[var(--color-accent)]"
-              />
+              <Checkbox checked={resetSettings} onChange={(v) => setResetSettings(v)} className="mt-0.5" />
               <span>
                 Сбросить и настройки этих модов к настройкам сборки. Отметьте, если мод перестал работать после того, как вы
                 его настраивали. Перекрывающие настройки в Overwrite тоже будут убраны в резервную копию.

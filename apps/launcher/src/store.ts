@@ -22,7 +22,7 @@ import {
   type VerifyReport,
 } from "./api";
 
-export type Page = "mods" | "release" | "settings";
+export type Page = "mods" | "release";
 export type SettingsTab = "profiles" | "game" | "background" | "updates" | "nexus" | "tools";
 
 export interface Progress {
@@ -47,6 +47,7 @@ const AUTHOR_LOG_LINES = 6;
 interface AppStore {
   page: Page;
   settingsTab: SettingsTab;
+  settingsOpen: boolean;
   settings: Settings | null;
   status: Status | null;
   build: BuildInfo | null;
@@ -95,6 +96,7 @@ interface AppStore {
   dismissRunReport: (forget: boolean) => void;
   setPage: (page: Page) => void;
   openSettings: (tab: SettingsTab) => void;
+  closeSettings: () => void;
   refreshStatus: () => Promise<void>;
   refreshBuild: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<boolean>;
@@ -169,6 +171,7 @@ function saveSeenProblems(keys: string[]) {
 export const useApp = create<AppStore>((set, get) => ({
   page: "mods",
   settingsTab: "profiles",
+  settingsOpen: false,
   settings: null,
   status: null,
   build: null,
@@ -207,8 +210,9 @@ export const useApp = create<AppStore>((set, get) => ({
     if (forget && report) saveSeenProblems([...seenProblems(), ...report.problems.map((p) => p.key)]);
     set({ runReport: null });
   },
-  setPage: (page) => set({ page }),
-  openSettings: (settingsTab) => set({ page: "settings", settingsTab }),
+  setPage: (page) => set({ page, settingsOpen: false }),
+  openSettings: (settingsTab) => set({ settingsOpen: true, settingsTab }),
+  closeSettings: () => set({ settingsOpen: false }),
   refreshStatus: async () => {
     try {
       const before = get().status;

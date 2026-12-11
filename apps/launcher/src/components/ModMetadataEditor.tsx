@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, type AuthorMetadata, type MetadataRow } from "../api";
 import { Button } from "./Button";
 import { Dialog, DialogClose } from "./Dialog";
+import { Checkbox } from "./Checkbox";
 
 export function ModMetadataEditor({ folder, locked, onClose, onSaved }: {
   folder: string;
@@ -70,7 +71,7 @@ export function ModMetadataEditor({ folder, locked, onClose, onSaved }: {
             </label>
           ))}
           <label className="flex items-start gap-2.5">
-            <input type="checkbox" checked={value.core} disabled={busy || locked} onChange={(e) => patch({ core: e.target.checked })} className="mt-0.5 accent-[var(--color-accent)]" />
+            <Checkbox checked={value.core} disabled={busy || locked} onChange={(v) => patch({ core: v })} className="mt-0.5" />
             <span>Обязательная основа сборки<span className="mt-1 block text-xs text-muted">Игрок не сможет выключить или удалить этот мод. Без отметки мод нужен только пока включены моды, которые от него зависят. Эта настройка заменяет правило разделителя для данного мода.</span></span>
           </label>
           <fieldset disabled={busy || locked} className="space-y-2">
@@ -80,11 +81,11 @@ export function ModMetadataEditor({ folder, locked, onClose, onSaved }: {
             <div className="max-h-52 overflow-y-auto rounded-xl border border-line p-2">
               {candidates.length === 0 && <p className="p-2 text-muted">Модов не найдено</p>}
               {candidates.map((r) => <label key={r.metadata.id} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-raised">
-                <input type="checkbox" checked={value.requires.includes(r.metadata.id)} onChange={(e) => patch({ requires: e.target.checked ? [...value.requires, r.metadata.id] : value.requires.filter((id) => id !== r.metadata.id) })} className="accent-[var(--color-accent)]" />
+                <Checkbox checked={value.requires.includes(r.metadata.id)} onChange={(v) => patch({ requires: v ? [...value.requires, r.metadata.id] : value.requires.filter((id) => id !== r.metadata.id) })} />
                 <span className="min-w-0"><span className="block truncate">{r.metadata.title || r.folder}</span><span className="block truncate font-mono text-[11px] text-faint">{r.metadata.id}</span></span>
               </label>)}
             </div>
-            {missing.map((id) => <label key={id} className="flex items-center gap-2 text-bad"><input type="checkbox" checked onChange={() => patch({ requires: value.requires.filter((r) => r !== id) })} />Отсутствует в сборке: {id} — снимите отметку, чтобы удалить связь</label>)}
+            {missing.map((id) => <label key={id} className="flex items-center gap-2 text-bad"><Checkbox checked={true} onChange={() => patch({ requires: value.requires.filter((r) => r !== id) })} />Отсутствует в сборке: {id} — снимите отметку, чтобы удалить связь</label>)}
           </fieldset>
         </>}
       </div>

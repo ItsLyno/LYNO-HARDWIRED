@@ -29,6 +29,7 @@ import slashes from "../assets/slashes.webp";
 import { formatBytes } from "../format";
 import { activeInstance, useApp } from "../store";
 import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
 
 type Step = "splash" | "welcome" | "checks" | "features" | "setup" | "nexus";
 type Mode = "build" | "mo2" | "existing";
@@ -715,12 +716,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                             ))}
                           </div>
                           <label className="flex cursor-pointer items-center gap-2 text-muted hover:text-fg">
-                            <input
-                              type="checkbox"
-                              checked={autoInstallBuild}
-                              onChange={(e) => setAutoInstallBuild(e.target.checked)}
-                              className="accent-neon"
-                            />
+                            <Checkbox checked={autoInstallBuild} onChange={(v) => setAutoInstallBuild(v)} />
                             Сразу начать загрузку после мастера
                           </label>
                         </div>

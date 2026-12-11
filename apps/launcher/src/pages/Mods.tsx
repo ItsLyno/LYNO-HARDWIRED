@@ -15,6 +15,7 @@ import { Slot } from "../components/Slot";
 import { formatBytes, plural } from "../format";
 import { activeInstance, useApp } from "../store";
 import { Dialog, DialogClose } from "../components/Dialog";
+import { Checkbox } from "../components/Checkbox";
 
 type Mod = Extract<ModRow, { kind: "mod" }>;
 type UserMod = Extract<UserRow, { kind: "mod" }>;
@@ -1085,12 +1086,7 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
             с Nexus пропадут. Название папки, место в списке и включённость останутся.
           </p>
           <label className="flex cursor-pointer items-start gap-2.5">
-            <input
-              type="checkbox"
-              checked={keepSettings}
-              onChange={(e) => setKeepSettings(e.target.checked)}
-              className="mt-0.5 accent-[var(--color-accent)]"
-            />
+            <Checkbox checked={keepSettings} onChange={(v) => setKeepSettings(v)} className="mt-0.5" />
             <span>Оставить мои файлы настроек мода. Иначе вернутся и настройки, с которыми мод вышел.</span>
           </label>
         </>

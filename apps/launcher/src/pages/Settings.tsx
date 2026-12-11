@@ -5,13 +5,15 @@ import { Button } from "../components/Button";
 import { InstanceSetup } from "../components/InstanceSetup";
 import { Integrity } from "../components/Integrity";
 import { NexusAccount } from "../components/NexusAccount";
-import { PageTitle } from "../components/PageTitle";
+import { Dialog, DialogClose } from "../components/Dialog";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, profiles, useApp, type SettingsTab } from "../store";
+import { Checkbox } from "../components/Checkbox";
+import { Slider } from "../components/Slider";
 
 export function Settings() {
-  const { settings, saveSettings, run, setPage, openOnboarding, settingsTab: tab } = useApp();
+  const { settings, saveSettings, run, setPage, openOnboarding, settingsTab: tab, closeSettings } = useApp();
   const [draft, setDraft] = useState<SettingsT | null>(settings);
   const [saved, setSaved] = useState(false);
   const [detectNote, setDetectNote] = useState<string | null>(null);
@@ -62,15 +64,19 @@ export function Settings() {
       }
     });
 
+  const [, title] = SETTINGS_TABS.find(([id]) => id === tab)!;
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <PageTitle>Настройки</PageTitle>
-      <div className="flex items-start gap-8">
-        <div className="min-w-0 flex-1 space-y-6">
+    <Dialog onClose={closeSettings} label="Настройки" className="h-[min(780px,100%)] max-w-5xl flex-row">
+      <SettingsNav />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-13 shrink-0 items-center gap-3 border-b border-line pr-2.5 pl-6">
+          <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
+          <DialogClose onClick={closeSettings} />
+        </div>
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
       {tab === "profiles" && <Profiles />}
       {tab === "game" && (
         <>
-      <h2 className="text-base font-semibold">Игра</h2>
       <div className="panel divide-y divide-line/60">
         <Field label="Папка Cyberpunk 2077" hint="Папка, в которой лежит bin\x64\Cyberpunk2077.exe.">
           <div className="flex gap-2">
@@ -132,25 +138,21 @@ export function Settings() {
       )}
       {tab === "background" && (
         <>
-      <h2 className="text-base font-semibold">Фон</h2>
       <BackgroundSettings />
         </>
       )}
       {tab === "updates" && (
         <>
-      <h2 className="text-base font-semibold">Обновления</h2>
       <Updates />
         </>
       )}
       {tab === "nexus" && (
         <>
-      <h2 className="text-base font-semibold">Nexus Mods</h2>
       <NexusAccount />
         </>
       )}
       {tab === "tools" && (
         <>
-      <h2 className="text-base font-semibold">Папки</h2>
       <div className="panel">
         <Field
           label="Открыть в проводнике"
@@ -214,7 +216,29 @@ export function Settings() {
       )}
         </div>
       </div>
-    </div>
+    </Dialog>
+  );
+}
+
+function SettingsNav() {
+  const tab = useApp((s) => s.settingsTab);
+  return (
+    <nav className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line bg-bg/40 p-2">
+      <div className="flex h-9 items-center px-2 text-[13px] font-semibold">Настройки</div>
+      {SETTINGS_TABS.map(([id, label, Icon]) => (
+        <button
+          key={id}
+          onClick={() => useApp.setState({ settingsTab: id })}
+          aria-current={tab === id}
+          className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] transition-colors ${
+            tab === id ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"
+          }`}
+        >
+          <Icon size={16} className={tab === id ? "text-fg" : "text-faint"} />
+          {label}
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -243,35 +267,32 @@ function BackgroundSettings() {
     ["none", "Без фона"],
   ];
   const range = (label: string, key: "dim" | "blur", max: number, unit: string) => (
-    <label className="flex items-center gap-3 text-[13px]">
+    <div className="flex items-center gap-4 text-[13px]">
       <span className="w-28 text-muted">{label}</span>
-      <input
-        type="range"
-        min={0}
-        max={max}
-        value={bg[key]}
-        onChange={(e) => set({ [key]: Number(e.target.value) })}
-        className="w-56 accent-neon"
-      />
-      <span className="w-12 font-mono text-muted">
+      <Slider label={label} value={bg[key]} max={max} onChange={(v) => set({ [key]: v })} className="w-56" />
+      <span className="w-12 text-right font-mono text-xs text-muted tabular-nums">
         {bg[key]}
         {unit}
       </span>
-    </label>
+    </div>
   );
   return (
     <div className="panel divide-y divide-line/60">
       <Field label="Картинка" hint="Анимированный GIF, PNG, JPG или WebP. Файл не копируется: если его удалить или переместить, фона не будет.">
         <div className="flex flex-wrap items-center gap-2">
-          {choices.map(([id, label]) => (
-            <Button
-              key={id}
-              variant={bg.source === id ? "primary" : undefined}
-              onClick={() => (id === "custom" && !bg.path ? pick() : set({ source: id }))}
-            >
-              {label}
-            </Button>
-          ))}
+          <div role="radiogroup" className="flex items-center gap-0.5 rounded-lg border border-line bg-bg/40 p-0.5">
+            {choices.map(([id, label]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={bg.source === id}
+                onClick={() => (id === "custom" && !bg.path ? pick() : set({ source: id }))}
+                className={`h-7 rounded-md px-3 text-[13px] transition-colors ${bg.source === id ? "bg-raised text-fg shadow-xs ring-1 ring-input" : "text-muted hover:text-fg"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           {bg.source === "custom" && <Button onClick={pick}>Выбрать файл…</Button>}
         </div>
         {bg.source === "custom" && bg.path && <div className="mt-2 truncate font-mono text-[13px] text-muted">{bg.path}</div>}
@@ -282,7 +303,7 @@ function BackgroundSettings() {
             {range("Затемнение", "dim", 90, "%")}
             {range("Размытие", "blur", 20, " px")}
             <label className="flex items-center gap-2 text-[13px]">
-              <input type="checkbox" checked={bg.pixelated} onChange={(e) => set({ pixelated: e.target.checked })} className="accent-neon" />
+              <Checkbox checked={bg.pixelated} onChange={(v) => set({ pixelated: v })} />
               Чёткие пиксели (для пиксель-арта)
             </label>
           </div>

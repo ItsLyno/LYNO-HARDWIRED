@@ -17,9 +17,11 @@ const buttonVariants = cva(
         ghost: "border-transparent text-muted hover:not-disabled:bg-white/4 hover:not-disabled:text-fg",
       },
       size: {
+        sm: "h-7 gap-1.5 px-[calc(--spacing(2.5)-1px)] text-[13px]",
         md: "h-8 px-[calc(--spacing(3)-1px)] text-sm",
         lg: "h-10 px-[calc(--spacing(4)-1px)] text-[15px]",
         icon: "size-8 text-sm",
+        "icon-sm": "size-7 text-sm",
       },
     },
   },

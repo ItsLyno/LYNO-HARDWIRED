@@ -29,15 +29,16 @@ export function Launch() {
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1">
       <ToolsMenu disabled={toolsOff} />
-      <Button variant="ghost" disabled={toolsOff} onClick={() => run(api.openMo2)} title="Открыть Mod Organizer 2">
-        <FolderCog size={15} />
+      <Button variant="ghost" size="sm" disabled={toolsOff} onClick={() => run(api.openMo2)} title="Открыть Mod Organizer 2">
+        <FolderCog size={16} />
         MO2
       </Button>
       <Button
         variant="primary"
-        className="min-w-36"
+        size="sm"
+        className="ml-1 min-w-28"
         disabled={!["play", "install", "game"].includes(action) || launching}
         onClick={onPrimary}
       >
@@ -70,10 +71,10 @@ function ToolsMenu({ disabled }: { disabled: boolean }) {
   if (tools.length === 0) return null;
   return (
     <div ref={ref} className="relative">
-      <Button variant="ghost" disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open}>
-        <Wrench size={15} />
+      <Button variant="ghost" size="sm" disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="menu" aria-expanded={open} className={open ? "bg-white/4 text-fg" : ""}>
+        <Wrench size={16} />
         Программы
-        <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+        <ChevronDown size={14} className={`text-faint transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
         <div role="menu" className="panel absolute top-full right-0 z-50 mt-2 w-72 bg-surface rounded-lg p-1 shadow-lg">

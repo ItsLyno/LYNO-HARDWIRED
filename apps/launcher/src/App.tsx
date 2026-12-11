@@ -27,13 +27,13 @@ function checkIfDue() {
 const pages: Record<Page, () => React.JSX.Element | null> = {
   mods: Mods,
   release: Release,
-  settings: Settings,
 };
 
 export default function App() {
   const {
     page,
     fomodJob,
+    settingsOpen,
     setFomodJob,
     rootJob,
     setRootJob,
@@ -141,6 +141,7 @@ export default function App() {
         </div>
         {fomodJob !== null && <FomodWizard key={fomodJob} jobId={fomodJob} onClose={() => setFomodJob(null)} />}
         {rootJob !== null && <RootPicker key={rootJob} jobId={rootJob} onClose={() => setRootJob(null)} />}
+        {settingsOpen && <Settings />}
         <InstallDialog />
         <GameRunning />
         <DragGhost />

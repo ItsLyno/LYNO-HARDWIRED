@@ -1,7 +1,6 @@
-import { ArrowLeft, Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
+import { Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import logo from "../assets/logo.webp";
-import { SETTINGS_TABS } from "../pages/Settings";
 import { activeInstance, profiles, useApp, type Profile } from "../store";
 import { Downloads, Limits, Updates } from "./SidebarStatus";
 import { slotRef } from "./Slot";
@@ -10,13 +9,12 @@ const ROW = "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[
 const rowTone = (on: boolean) => (on ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg");
 
 export function Sidebar() {
-  const page = useApp((s) => s.page);
   return (
     <aside className="relative z-30 flex w-64 shrink-0 flex-col border-r border-line bg-surface">
-      <div data-tauri-drag-region className="flex h-13 shrink-0 items-center px-4">
+      <div data-tauri-drag-region className="flex h-12 shrink-0 items-center px-4">
         <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-4.5 w-auto" />
       </div>
-      {page === "settings" ? <SettingsNav /> : <MainNav />}
+      <MainNav />
     </aside>
   );
 }
@@ -48,7 +46,7 @@ function MainNav() {
           <>
             <Label>Автор</Label>
             <button onClick={() => setPage("release")} className={`${ROW} ${rowTone(page === "release")}`}>
-              <Rocket size={14} />
+              <Rocket size={16} className="text-faint" />
               Выпуск
             </button>
           </>
@@ -59,7 +57,7 @@ function MainNav() {
         <Downloads />
         <Limits />
         <button onClick={() => openSettings("profiles")} className={`${ROW} ${rowTone(false)}`}>
-          <SettingsIcon size={14} />
+          <SettingsIcon size={16} className="text-faint" />
           Настройки
         </button>
       </div>
@@ -67,33 +65,10 @@ function MainNav() {
   );
 }
 
-function SettingsNav() {
-  const { setPage, settingsTab } = useApp();
-  return (
-    <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2">
-      <button onClick={() => setPage("mods")} className={`${ROW} mb-2 ${rowTone(false)}`}>
-        <ArrowLeft size={14} />
-        Назад
-      </button>
-      {SETTINGS_TABS.map(([id, label, Icon]) => (
-        <button
-          key={id}
-          onClick={() => useApp.setState({ settingsTab: id })}
-          aria-current={settingsTab === id}
-          className={`${ROW} ${rowTone(settingsTab === id)}`}
-        >
-          <Icon size={14} />
-          {label}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
 function ProfileMark({ profile }: { profile: Profile }) {
-  if (profile.kind === "coop") return <Users size={14} className={profile.active ? "text-neon" : ""} />;
+  if (profile.kind === "coop") return <Users size={16} className={profile.active ? "text-neon" : "text-faint"} />;
   return (
-<span className={`mx-[3px] size-2 shrink-0 rounded-full ${profile.active ? "bg-neon" : "bg-faint/60"}`} />
+<span className={`mx-1 size-2 shrink-0 rounded-full ${profile.active ? "bg-neon" : "bg-faint/60"}`} />
   );
 }
 

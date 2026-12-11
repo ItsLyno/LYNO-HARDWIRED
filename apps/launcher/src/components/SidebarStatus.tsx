@@ -45,7 +45,7 @@ export function Downloads() {
         aria-expanded={open}
         className={`${ROW} gap-2 transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
       >
-        {active.length > asking ? <Loader2 size={13} className="animate-spin text-neon" /> : <Download size={13} />}
+        {active.length > asking ? <Loader2 size={16} className="animate-spin text-neon" /> : <Download size={16} className="text-faint" />}
         Загрузки
         {active.length > 0 && (
           <span className={`rounded-full px-1.5 font-mono text-[10px] tabular-nums ${asking ? "bg-warn/15 text-warn" : "bg-neon/15 text-neon"}`}>
@@ -297,7 +297,7 @@ export function Updates() {
           title={busy ? "Дождитесь окончания обновления сборки" : (launcherUpdate.notes ?? undefined)}
           onClick={installLauncher}
         >
-          {installing ? <Loader2 size={13} className="animate-spin text-neon" /> : <Rocket size={13} className="text-neon" />}
+          {installing ? <Loader2 size={16} className="animate-spin text-neon" /> : <Rocket size={16} className="text-neon" />}
           {installing ? "Загрузка лаунчера…" : `Обновить лаунчер до ${launcherUpdate.version}`}
         </button>
       )}
@@ -334,7 +334,7 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
         aria-expanded={open}
         className={`${ROW} gap-2 transition-colors ${open ? "bg-raised text-fg" : "text-fg hover:bg-raised"}`}
       >
-        <Package size={13} className="text-accent" />
+        <Package size={16} className="text-accent" />
         {label}
         <span className="font-mono text-muted tabular-nums">{formatBytes(Math.max(0, b.downloadSize - b.downloaded))}</span>
         <ChevronRight size={13} className="ml-auto text-faint" />

@@ -55,12 +55,12 @@ export function Inbox() {
           onClick={() => setOpen(!open)}
           aria-label={count > 0 ? `Уведомления: ${count}` : "Уведомления"}
           aria-expanded={open}
-          className={`relative flex size-8 items-center justify-center rounded-control transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
+          className={`relative flex size-7 items-center justify-center rounded-control transition-colors ${open ? "bg-white/4 text-fg" : "text-muted hover:bg-white/4 hover:text-fg"}`}
         >
           <Bell size={16} />
           {count > 0 && (
             <span
-              className={`absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
+              className={`absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ${
                 runReport?.scriptsFailed ? "bg-bad text-white" : "bg-accent text-accent-fg"
               }`}
             >
