@@ -1,11 +1,11 @@
 {
-  "version": "1.2.1",
-  "notes": "",
-  "pub_date": "2026-11-30T19:27:35Z",
+  "version": "2.0.0",
+  "notes": "Лаунчер для любой игры: выбор игры с обложками, Stardew Valley из коробки, другие игры подключаются плагинами (Настройки → Игра). Профили Mod Organizer 2 в боковой панели: создать, скопировать, переименовать, удалить. Сборки модов теперь бывают для любой игры. У каждой игры своя папка сохранений. Понятная ошибка, если загрузчик модов (SMAPI) не установлен в папку игры.",
+  "pub_date": "2026-12-11T13:51:09Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/launcher-v1.2.1/LYNO-HARDWIRED_1.2.1_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkFwV0piVDN4K2NuVm9NRTUxdWxraEF1TjFLY2tQN0dlMDRwbXVyQk9EUGFBZWRIaHZKMjZnbWVNRnVBbStrUVNOMkRKYVRMSzAwbmV4ZE9wY1JMVWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY2ODU1CWZpbGU6TFlOTyBIQVJEV0lSRURfMS4yLjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjEuMi4xCjlxWVByVnNrWkFMcDl1dERMZDFLcjhHR0s3WXVCemV1RG1jNDlGdkZKM1AzQnFEMTFNMUtZQys5MU1BcXlJeWQ2TDJ2dzdpWHA1NnBObGZwS29HOERRPT0K"
+      "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/launcher-v2.0.0/LYNO-HARDWIRED_2.0.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkF5aWF3Z3VaQVBGSHVManNMQzNOcEhORWdvL1IzVXpTSlJDWVN3RWs1a3lJTDEvWWdSTzFXZXhoWW41ZytYTnVsN3JZZzRyTjF4eHNkTEFxTTVhMXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTk3MDY4CWZpbGU6TFlOTyBIQVJEV0lSRURfMi4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuMC4wCmNhVFNrUnQrbnRsdlhwVnRXTUU0NjhUcnVvSSs1RXpVUkZXNW9Ma1I5S2tnSU5JSWNIZHZZd1JQZndYZW9Bc1FFd25zb2N2OWhUUEJjR2pUTUZ2WEJnPT0K"
     }
   }
 }
