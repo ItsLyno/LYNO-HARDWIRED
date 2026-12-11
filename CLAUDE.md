@@ -1,6 +1,6 @@
-# LYNO//HARDWIRED
+# Tessera
 
-Launcher for a Cyberpunk 2077 mod build based on Mod Organizer 2. The build (portable
+Launcher (formerly LYNO//HARDWIRED; that is now the name of the Cyberpunk 2077 modpack, its first build) for a mod build based on Mod Organizer 2. The build (portable
 MO2 + instance config + every mod) is distributed through GitHub Releases of this
 repo; `build/manifest.json` on `main` points at the current version. The launcher
 installs and updates the build, sets the game path, starts the game through MO2.
@@ -51,12 +51,12 @@ pnpm app                                       # Windows: the real launcher with
                                                # settings, instances and nxm/single-instance apart from the installed launcher
 ```
 
-The launcher crate (`lyno-hardwired`) is clippy-checked on Linux in CI. Locally on Linux,
+The launcher crate (`tessera`) is clippy-checked on Linux in CI. Locally on Linux,
 `cargo clippy -p lyno-hardwired` needs `libgtk-3-dev libwebkit2gtk-4.1-dev
 libsoup-3.0-dev` and an existing `apps/launcher/dist/` folder.
 
 CI (`.github/workflows/ci.yml`): core tests, frontend build and launcher clippy on
-Ubuntu; `pnpm tauri build` on Windows (artifact `lyno-hardwired-setup`) only on a
+Ubuntu; `pnpm tauri build` on Windows (artifact `tessera-setup`) only on a
 manual run (Actions → CI → Run workflow).
 `launcher-release.yml` (manual, from main) builds a signed installer, releases
 `launcher-v<version>` and commits `launcher/latest.json`, which the launcher's

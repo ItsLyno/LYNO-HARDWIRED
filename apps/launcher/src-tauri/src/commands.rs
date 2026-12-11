@@ -1970,7 +1970,7 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
         .format(time::macros::format_description!("[year]-[month]-[day]_[hour]-[minute]-[second]"))
         .map_err(err)?;
     let dir = app.path().desktop_dir().or_else(|_| app.path().download_dir()).map_err(err)?;
-    let dest = dir.join(format!("LYNO-report-{stamp}.zip"));
+    let dest = dir.join(format!("Tessera-report-{stamp}.zip"));
     let launcher_logs: Vec<(String, PathBuf)> = app
         .path()
         .app_log_dir()
@@ -1989,7 +1989,7 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
     let installed = State::load(&install::state_path(&inst)).unwrap_or_default();
     let yes_no = |b: bool| if b { "yes" } else { "no" };
     let summary = format!(
-        "LYNO//HARDWIRED {version}\n\
+        "Tessera {version}\n\
          Created: {stamp} UTC\n\
          OS: {os}\n\
          Instance: {instance} (MO2 installed: {mo2})\n\

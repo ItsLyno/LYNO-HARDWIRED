@@ -234,7 +234,7 @@ impl NexusApi {
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(TIMEOUT))
-            .user_agent(concat!("LYNO-HARDWIRED/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
             .build()
             .new_agent();
         Self { base: base.trim_end_matches('/').to_owned(), key: key.trim().to_owned(), agent, limit: Mutex::default() }
@@ -246,7 +246,7 @@ impl NexusApi {
 
     /// Nexus asks API clients to name themselves.
     fn named<B>(&self, req: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
-        req.header("Application-Name", "LYNO-HARDWIRED").header("Application-Version", env!("CARGO_PKG_VERSION"))
+        req.header("Application-Name", "Tessera").header("Application-Version", env!("CARGO_PKG_VERSION"))
     }
 
     fn get<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T> {

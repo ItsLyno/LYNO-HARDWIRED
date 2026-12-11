@@ -65,7 +65,7 @@ impl Downloader {
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_recv_response(Some(Duration::from_secs(30)))
-            .user_agent(concat!("lyno-hardwired/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("tessera/", env!("CARGO_PKG_VERSION")))
             .build()
             .new_agent();
         Self { agent }

@@ -81,7 +81,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            log::info!("LYNO//HARDWIRED {} started", app.package_info().version);
+            log::info!("Tessera {} started", app.package_info().version);
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_local_data_dir()?;
             let settings_path = config_dir.join("settings.json");
@@ -220,5 +220,5 @@ pub fn run() {
             commands::start_mo2_setup,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running LYNO//HARDWIRED");
+        .expect("error while running Tessera");
 }

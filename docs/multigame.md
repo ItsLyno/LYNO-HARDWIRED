@@ -1,6 +1,6 @@
 # Multi-game launcher
 
-The launcher becomes an MO2 front end for any game MO2 supports. Cyberpunk 2077 is the first game, and
+Tessera becomes an MO2 front end for any game MO2 supports. Cyberpunk 2077 is the first game, and
 LYNO//HARDWIRED the first modpack.
 
 ## Decisions
@@ -69,6 +69,7 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 |---|---|
 | `api = 1` | The format version; another one is refused |
 | `id`, `name`, `nexus` | Id (`a-z0-9_-`, also the folder in `plugins/`), name shown, Nexus domain |
+| `accent` | Optional: the launcher's accent color while the game is active, `#rrggbb` |
 | `[mo2]` `game_name`, `executable` | MO2's game plugin name (`gameName`) and the title of the executable to play with |
 | `[mo2]` `binary` | Optional: what `executable` starts, from the game folder, when not the game's exe (a loader) |
 | `[mo2]` `basic_games` | Optional: a `basic_games` `.py` next to `game.toml`, put into a downloaded MO2 |

@@ -1,4 +1,4 @@
-//! Core logic for LYNO//HARDWIRED.
+//! Core logic for Tessera.
 //!
 //! The launcher never replaces MO2: it installs a portable MO2 instance
 //! from packages published on GitHub Releases, keeps it updated, and

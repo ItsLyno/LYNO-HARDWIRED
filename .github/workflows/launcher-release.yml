@@ -74,7 +74,7 @@ jobs:
           $tag = "launcher-v$env:VERSION"
           $exe = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           # GitHub turns spaces in asset names into dots; use a stable name.
-          $name = "LYNO-HARDWIRED_$($env:VERSION)_x64-setup.exe"
+          $name = "Tessera_$($env:VERSION)_x64-setup.exe"
           Copy-Item $exe.FullName $name
           Copy-Item "$($exe.FullName).sig" "$name.sig"
           $latest = [ordered]@{

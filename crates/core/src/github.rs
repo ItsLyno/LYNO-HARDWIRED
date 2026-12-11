@@ -55,7 +55,7 @@ impl GitHub {
 
     /// For tests against a local server.
     pub fn with_roots(repo: &str, token: &str, api: &str, uploads: &str) -> Self {
-        let ua = concat!("lyno-hardwired/", env!("CARGO_PKG_VERSION"));
+        let ua = concat!("tessera/", env!("CARGO_PKG_VERSION"));
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(60)))

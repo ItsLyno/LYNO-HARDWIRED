@@ -1,6 +1,6 @@
 [package]
 name = "lyno-pack"
-description = "Build-author tool: export an MO2 instance into a LYNO//HARDWIRED manifest"
+description = "Build-author tool: export an MO2 instance into a Tessera modpack manifest"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
