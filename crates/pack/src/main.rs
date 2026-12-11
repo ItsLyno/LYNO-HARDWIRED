@@ -160,7 +160,7 @@ fn build_cmd(command: Command) -> ExitCode {
     }
     // Timestamps show where a slow build spends its time (disk, antivirus, Nexus).
     let result =
-        build(&instance, &opts, &mut |meta| nexus.info(meta), &mut |msg| eprintln!("  {} {msg}", elapsed(started.elapsed())));
+        build(&instance, &opts, &mut |meta| nexus.info(opts.game, meta), &mut |msg| eprintln!("  {} {msg}", elapsed(started.elapsed())));
     let output = match result {
         Ok(o) => o,
         Err(e) => return fail(e.to_string()),

@@ -40,6 +40,11 @@ pub struct ModMeta {
 }
 
 impl ModMeta {
+    /// Domain of the mod's Nexus page: its `gameName`, else the game of the instance it is in.
+    pub fn nexus_game(&self, game: &crate::games::Game) -> String {
+        self.game_name.as_deref().unwrap_or(&game.nexus).to_lowercase()
+    }
+
     pub fn is_managed(&self) -> bool {
         self.lyno_id.is_some()
     }
@@ -450,5 +455,13 @@ size=1
         let back = ModMeta::load(&p).unwrap();
         assert_eq!(back.lyno_id.as_deref(), Some("cet"));
         assert_eq!(back.file_id, Some(91234));
+    }
+
+    #[test]
+    fn nexus_game_is_the_mods_else_the_instances() {
+        let game = crate::games::cyberpunk();
+        assert_eq!(ModMeta::default().nexus_game(game), "cyberpunk2077");
+        let other = ModMeta { game_name: Some("Witcher3".into()), ..Default::default() };
+        assert_eq!(other.nexus_game(game), "witcher3");
     }
 }

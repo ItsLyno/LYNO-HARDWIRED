@@ -44,12 +44,12 @@ impl Nexus {
         self.key.is_some()
     }
 
-    pub fn info(&mut self, meta: &ModMeta) -> ModInfo {
+    pub fn info(&mut self, game: &crate::games::Game, meta: &ModMeta) -> ModInfo {
         if self.failures >= MAX_FAILURES {
             return ModInfo::default();
         }
         let (Some(key), Some(mod_id)) = (&self.key, meta.mod_id) else { return ModInfo::default() };
-        let game = meta.game_name.clone().unwrap_or_else(|| "cyberpunk2077".into()).to_lowercase();
+        let game = meta.nexus_game(game);
         if let Some(hit) = self.cache.get(&(game.clone(), mod_id)) {
             return hit.clone();
         }

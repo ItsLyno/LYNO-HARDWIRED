@@ -74,7 +74,7 @@ pub fn tracked_mods(inst: &Instance, game: &Game, profile: &str) -> Result<(Vec<
         let managed = managed.contains(e.name.as_str());
         tracked.push(Tracked {
             folder: e.name.clone(),
-            game: meta.game_name.map_or_else(|| game.nexus.clone(), |g| g.to_lowercase()),
+            game: meta.nexus_game(game),
             mod_id,
             file_id: meta.file_id,
             version: meta.version,

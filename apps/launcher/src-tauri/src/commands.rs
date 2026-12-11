@@ -299,7 +299,7 @@ fn build_rows(
             let mut row = match spec {
                 Some(m) => spec_row(m),
                 None => {
-                    let game = meta.game_name.clone().unwrap_or_else(|| "cyberpunk2077".into()).to_lowercase();
+                    let game = meta.nexus_game(lyno_core::games::cyberpunk());
                     ModRow::Mod {
                         id: id.clone(),
                         name: e.name.clone(),
@@ -924,7 +924,7 @@ pub fn user_mods(state: TauriState<'_, AppState>) -> CmdResult<Vec<UserRow>> {
         match e.separator_title() {
             Some(title) => UserRow::Separator { title: title.to_owned(), color: meta.color },
             None => {
-                let game = meta.game_name.clone().unwrap_or_else(|| "cyberpunk2077".into()).to_lowercase();
+                let game = meta.nexus_game(lyno_core::games::cyberpunk());
                 UserRow::Mod {
                     name: e.name.clone(),
                     enabled: e.state == EntryState::Enabled,

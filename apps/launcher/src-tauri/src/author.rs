@@ -459,7 +459,7 @@ pub fn author_build(app: AppHandle, version: String, game_version: String, notes
 
 fn run_build(app: &AppHandle, inst: &Instance, opts: &BuildOptions, notes: &[String]) -> lyno_core::Result<BuiltRelease> {
     let mut nexus = Nexus::new(secrets::get(Secret::NexusKey));
-    let output = build(inst.root(), opts, &mut |meta| nexus.info(meta), &mut |line| {
+    let output = build(inst.root(), opts, &mut |meta| nexus.info(opts.game, meta), &mut |line| {
         log::info!("build: {line}");
         // Step lines read `[3/120] Mod name: packing 24 MB`.
         let step = line.strip_prefix('[').and_then(|r| r.split_once(']')).and_then(|(n, rest)| {
