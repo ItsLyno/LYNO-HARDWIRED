@@ -31,7 +31,12 @@ pub struct Game {
     /// The `basic_games` plugin `mo2.basic_games` names.
     #[serde(skip)]
     pub basic_games_plugin: Option<&'static [u8]>,
+    /// `cover.<ext>` next to `game.toml`, 3:4: (MIME type, bytes).
+    #[serde(skip)]
+    pub cover: Option<(&'static str, &'static [u8])>,
 }
+
+const COVERS: &[(&str, &str)] = &[("cover.jpg", "image/jpeg"), ("cover.png", "image/png"), ("cover.webp", "image/webp")];
 
 impl Game {
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -58,7 +63,14 @@ impl Game {
             let bytes = std::fs::read(dir.join(name)).map_err(|e| format!("mo2.basic_games {name:?}: {e}"))?;
             game.basic_games_plugin = Some(Box::leak(bytes.into_boxed_slice()));
         }
+        game.cover = COVERS.iter().find_map(|(file, mime)| Some((*mime, &*Box::leak(std::fs::read(dir.join(file)).ok()?.into_boxed_slice()))));
         Ok(game)
+    }
+
+    /// The cover as a `data:` URL for the UI.
+    pub fn cover_url(&self) -> Option<String> {
+        use base64::Engine;
+        self.cover.map(|(mime, bytes)| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
     }
 }
 
@@ -191,7 +203,7 @@ private_profile_files = []
         let dir = tempfile::tempdir().unwrap();
         let plugins = dir.path().join("plugins");
         let with_plugin = MINIMAL.replace("executable = \"The Witcher 3\"", "executable = \"The Witcher 3\"\nbasic_games = \"game_witcher3.py\"");
-        plugin(&plugins, "witcher3", &[("game.toml", &with_plugin), ("game_witcher3.py", "plugin")]);
+        plugin(&plugins, "witcher3", &[("game.toml", &with_plugin), ("game_witcher3.py", "plugin"), ("cover.png", "png")]);
         plugin(&plugins, "broken", &[("game.toml", "api = 1\nid = ")]);
         plugin(&plugins, "empty", &[]);
         plugin(&plugins, "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher3\"", "id = \"cyberpunk2077\""))]);
@@ -202,6 +214,8 @@ private_profile_files = []
         let ids: Vec<&str> = c.games.iter().map(|g| g.id.as_str()).collect();
         assert_eq!(ids, ["cyberpunk2077", "stardewvalley", "witcher3"]);
         assert_eq!(c.get("witcher3").unwrap().basic_games_plugin, Some(&b"plugin"[..]));
+        assert_eq!(c.get("witcher3").unwrap().cover_url().as_deref(), Some("data:image/png;base64,cG5n"));
+        assert_eq!(cyberpunk().cover_url(), None);
         let failed: Vec<&str> = c.errors.iter().map(|e| e.dir.file_name().unwrap().to_str().unwrap()).collect();
         assert_eq!(failed, ["broken", "empty", "no-py", "twin"]);
         assert!(c.errors[3].message.contains("already taken"), "{:?}", c.errors[3]);

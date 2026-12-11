@@ -1341,10 +1341,14 @@ pub fn executables(state: TauriState<'_, AppState>) -> Vec<mo2::Executable> {
 /// manifest). MO2 keeps the list it has open in memory, so it must be closed.
 #[tauri::command]
 pub fn set_coop(state: TauriState<'_, AppState>, active: bool) -> CmdResult<()> {
+    switch_coop(&state, active)
+}
+
+fn switch_coop(state: &AppState, active: bool) -> CmdResult<()> {
     if state.update.lock().unwrap().is_some() {
         return Err("Дождитесь окончания обновления сборки".into());
     }
-    if running_processes(&state) != (false, false) {
+    if running_processes(state) != (false, false) {
         return Err("Закройте игру и Mod Organizer 2, чтобы переключить профиль".into());
     }
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
@@ -1592,6 +1596,13 @@ fn switch(state: &AppState, game: &'static Game, change: impl FnOnce(&mut Settin
 pub struct GameInfo {
     id: String,
     name: String,
+    /// `data:` URL; none: the UI draws the initials.
+    cover: Option<String>,
+    /// The game's folder: the one set for it, else the first found.
+    dir: Option<PathBuf>,
+    /// Where it was found; none for a folder set by hand or no folder.
+    store: Option<&'static str>,
+    instances: usize,
 }
 
 #[derive(Serialize)]
@@ -1602,13 +1613,161 @@ pub struct Games {
     errors: Vec<lyno_core::games::PluginError>,
 }
 
-/// The games the launcher can manage.
+/// The games the launcher can manage, those on this machine first. Looks for every game in the stores.
 #[tauri::command]
-pub fn games(state: TauriState<'_, AppState>) -> Games {
-    Games {
-        games: state.games.games.iter().map(|g| GameInfo { id: g.id.clone(), name: g.name.clone() }).collect(),
-        errors: state.games.errors.clone(),
+pub async fn games(app: AppHandle) -> CmdResult<Games> {
+    let settings = app.state::<AppState>().settings.lock().unwrap().clone();
+    let catalog: Vec<&'static Game> = app.state::<AppState>().games.games.clone();
+    let mut games = tauri::async_runtime::spawn_blocking(move || {
+        catalog
+            .into_iter()
+            .map(|g| {
+                let set = settings.game_dirs.get(&g.id).filter(|d| g.detect.is_game_dir(d)).cloned();
+                let found = if set.is_some() { None } else { g.detect.detect().into_iter().next() };
+                GameInfo {
+                    id: g.id.clone(),
+                    name: g.name.clone(),
+                    cover: g.cover_url(),
+                    store: found.as_ref().map(|f| f.store),
+                    dir: set.or(found.map(|f| f.path)),
+                    instances: settings.instances.iter().filter(|i| i.game == g.id).count(),
+                }
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(err)?;
+    games.sort_by_key(|g| g.dir.is_none());
+    Ok(Games { games, errors: app.state::<AppState>().games.errors.clone() })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRow {
+    name: String,
+    /// `build`: the build's own list; `coop`: the author's set; `own`: one of the player's MO2.
+    kind: &'static str,
+    active: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceProfiles {
+    name: String,
+    dir: PathBuf,
+    build: bool,
+    active: bool,
+    profiles: Vec<ProfileRow>,
+}
+
+/// The active game's instances with their MO2 profiles. The build's are its own list and Coop,
+/// which the launcher writes; a player's MO2 has whatever profiles it has.
+#[tauri::command]
+pub fn profiles(state: TauriState<'_, AppState>) -> Vec<InstanceProfiles> {
+    let settings = state.settings.lock().unwrap().clone();
+    let game = state.game();
+    settings
+        .instances
+        .iter()
+        .filter(|i| i.game == game.id)
+        .map(|i| {
+            let inst = Instance::new(&i.dir);
+            let here = i.dir == settings.instance_dir;
+            let current = profile(&inst);
+            let profiles = match installed_manifest(&inst).filter(|_| i.build) {
+                Some(m) => {
+                    let mut rows = vec![ProfileRow { name: m.profile.clone(), kind: "build", active: here && current == m.profile }];
+                    if m.has_coop() {
+                        rows.push(ProfileRow { name: COOP_PROFILE.into(), kind: "coop", active: here && current == COOP_PROFILE });
+                    }
+                    rows
+                }
+                None if i.build => Vec::new(),
+                None => lyno_core::profiles::list(&inst)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|name| ProfileRow { active: here && name == current, name, kind: "own" })
+                    .collect(),
+            };
+            InstanceProfiles { name: i.name.clone(), dir: i.dir.clone(), build: i.build, active: here, profiles }
+        })
+        .collect()
+}
+
+/// Opens profile `name` of instance `dir`, switching to the instance first.
+#[tauri::command]
+pub fn profile_select(state: TauriState<'_, AppState>, dir: PathBuf, name: String) -> CmdResult<()> {
+    let entry = state.settings.lock().unwrap().instances.iter().find(|i| i.dir == dir).cloned();
+    let entry = entry.ok_or("Эта папка MO2 не добавлена в лаунчер")?;
+    if state.settings.lock().unwrap().instance_dir != dir {
+        use_instance(&state, entry.clone())?;
     }
+    let inst = Instance::new(&dir);
+    if profile(&inst) == name {
+        return Ok(());
+    }
+    if entry.build {
+        return switch_coop(&state, name == COOP_PROFILE);
+    }
+    own_profiles(&state)?;
+    lyno_core::profiles::select(&inst, &name).map_err(err)?;
+    log::info!("profile {name:?} of {}", dir.display());
+    Ok(())
+}
+
+/// The active instance when it is the player's own MO2 and MO2 is closed: what editing its profiles needs.
+fn own_profiles(state: &AppState) -> CmdResult<Instance> {
+    let settings = state.settings.lock().unwrap().clone();
+    if settings.build() {
+        return Err("Профили сборки пишет лаунчер: создавайте свои в своём Mod Organizer 2".into());
+    }
+    if running_processes(state) != (false, false) {
+        return Err("Закройте игру и Mod Organizer 2: открытый MO2 перезапишет профили".into());
+    }
+    Ok(Instance::new(&settings.instance_dir))
+}
+
+fn new_profile_name(inst: &Instance, name: &str) -> CmdResult<String> {
+    let name = name.trim();
+    if let Some(problem) = mod_install::invalid_name(name) {
+        return Err(problem.into());
+    }
+    // Windows folder names ignore case.
+    if lyno_core::profiles::list(inst).map_err(err)?.iter().any(|p| p.eq_ignore_ascii_case(name)) {
+        return Err(format!("Профиль «{name}» уже есть"));
+    }
+    Ok(name.to_owned())
+}
+
+/// A new profile of the active instance, a copy of `copy_from` or empty, opened at once.
+#[tauri::command]
+pub fn profile_create(state: TauriState<'_, AppState>, name: String, copy_from: Option<String>) -> CmdResult<()> {
+    let inst = own_profiles(&state)?;
+    let name = new_profile_name(&inst, &name)?;
+    lyno_core::profiles::create(&inst, &name, copy_from.as_deref()).map_err(err)?;
+    lyno_core::profiles::select(&inst, &name).map_err(err)?;
+    log::info!("profile {name:?} created (from {copy_from:?})");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn profile_rename(state: TauriState<'_, AppState>, from: String, to: String) -> CmdResult<()> {
+    let inst = own_profiles(&state)?;
+    let to = new_profile_name(&inst, &to)?;
+    lyno_core::profiles::rename(&inst, &from, &to).map_err(err)?;
+    log::info!("profile {from:?} renamed to {to:?}");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn profile_delete(state: TauriState<'_, AppState>, name: String) -> CmdResult<()> {
+    let inst = own_profiles(&state)?;
+    if lyno_core::profiles::list(&inst).map_err(err)?.len() < 2 {
+        return Err("Это единственный профиль: без профиля MO2 не запустится".into());
+    }
+    lyno_core::profiles::remove(&inst, &name).map_err(err)?;
+    log::info!("profile {name:?} deleted");
+    Ok(())
 }
 
 /// Shows another game: its first instance, or none until the player sets one up.
