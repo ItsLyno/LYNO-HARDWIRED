@@ -28,6 +28,7 @@ use base64::Engine;
 use crate::archive::{self, Kind, Layout};
 use crate::download::{Downloader, PartEvent};
 use crate::fomod::{self, FileItem, FileState, Installer, Selection};
+use crate::games::Game;
 use crate::manifest::Manifest;
 use crate::meta::ModMeta;
 use crate::mo2::Instance;
@@ -283,10 +284,10 @@ pub(crate) fn free_folder(mods: &Path, name: &str) -> String {
 
 /// Installs `archive` (downloaded to a scratch place, in `downloads/` or
 /// the player's own) for `target`; a Nexus download ends in `downloads/`.
-pub fn install(inst: &Instance, profile: &str, archive_path: &Path, dl: &Download, target: &Target) -> Result<Outcome> {
+pub fn install(inst: &Instance, game: &'static Game, profile: &str, archive_path: &Path, dl: &Download, target: &Target) -> Result<Outcome> {
     let kind = archive::kind(archive_path)?;
     let layout = match kind {
-        Kind::Zip | Kind::SevenZip | Kind::Rar => archive::layout(&archive::entries(archive_path, kind)?),
+        Kind::Zip | Kind::SevenZip | Kind::Rar => game.archive.layout(&archive::entries(archive_path, kind)?),
         Kind::Unknown => Layout::Mo2(archive::Mo2Reason::Format),
     };
     let files = match layout {
@@ -294,7 +295,7 @@ pub fn install(inst: &Instance, profile: &str, archive_path: &Path, dl: &Downloa
         Layout::Fomod { .. } => {
             let archive = keep(inst, archive_path, dl, false)?;
             // An installer the launcher can't read: the player picks the files like in MO2's manual installer.
-            return Ok(match open_fomod(inst, &archive, target) {
+            return Ok(match open_fomod(inst, game, &archive, target) {
                 Ok(_) => Outcome::Fomod { archive, target: target.clone() },
                 Err(_) => Outcome::Manual { archive, target: target.clone() },
             });
@@ -312,16 +313,16 @@ pub fn install(inst: &Instance, profile: &str, archive_path: &Path, dl: &Downloa
 }
 
 /// Folders of an archive waiting in [`Outcome::Manual`].
-pub fn roots(archive_path: &Path) -> Result<Vec<archive::Root>> {
+pub fn roots(game: &Game, archive_path: &Path) -> Result<Vec<archive::Root>> {
     let kind = archive::kind(archive_path)?;
-    Ok(archive::roots(&archive::entries(archive_path, kind)?))
+    Ok(game.archive.roots(&archive::entries(archive_path, kind)?))
 }
 
 /// Installs the folder `root` of the archive as the mod (MO2's manual
 /// installer, "set data directory").
-pub fn install_root(inst: &Instance, profile: &str, archive_path: &Path, dl: &Download, target: &Target, root: &str) -> Result<Outcome> {
+pub fn install_root(inst: &Instance, game: &Game, profile: &str, archive_path: &Path, dl: &Download, target: &Target, root: &str) -> Result<Outcome> {
     let kind = archive::kind(archive_path)?;
-    let files = archive::map_under(&archive::entries(archive_path, kind)?, root);
+    let files = game.archive.map_under(&archive::entries(archive_path, kind)?, root);
     if files.is_empty() {
         return Err(Error::Fomod(format!("nothing to install under {root:?}")));
     }
@@ -425,6 +426,7 @@ fn place(
 /// A FOMOD installer read from an archive in `downloads/`.
 pub struct Fomod {
     pub installer: Installer,
+    game: &'static Game,
     pub archive: PathBuf,
     kind: Kind,
     /// The folder that holds `fomod/`, as in the archive (`""` or `Wrapper/`).
@@ -439,10 +441,10 @@ const MAX_CONFIG: u64 = 4 << 20;
 /// Images are previews: a huge one is skipped rather than sent to the UI.
 const MAX_IMAGE: u64 = 3 << 20;
 
-pub fn open_fomod(inst: &Instance, archive_path: &Path, target: &Target) -> Result<Fomod> {
+pub fn open_fomod(inst: &Instance, game: &'static Game, archive_path: &Path, target: &Target) -> Result<Fomod> {
     let kind = archive::kind(archive_path)?;
     let entries = archive::entries(archive_path, kind)?;
-    let Layout::Fomod { root } = archive::layout(&entries) else {
+    let Layout::Fomod { root } = game.archive.layout(&entries) else {
         return Err(Error::Fomod(format!("{} has no fomod/ModuleConfig.xml", archive_path.display())));
     };
     let config = entries
@@ -462,7 +464,7 @@ pub fn open_fomod(inst: &Instance, archive_path: &Path, target: &Target) -> Resu
         }
         Target::New { .. } => None,
     };
-    Ok(Fomod { installer, archive: archive_path.to_owned(), kind, root, entries, previous })
+    Ok(Fomod { installer, game, archive: archive_path.to_owned(), kind, root, entries, previous })
 }
 
 impl Fomod {
@@ -506,7 +508,7 @@ impl Fomod {
         let mut out: Vec<(String, String)> = Vec::new();
         let mut at: HashMap<String, usize> = HashMap::new();
         let mut add = |entry: &str, dest: String| -> Result<()> {
-            let Some(dest) = archive::place(&dest) else { return Ok(()) };
+            let Some(dest) = self.game.archive.place(&dest) else { return Ok(()) };
             if !archive::is_safe(&dest) || !archive::is_safe(entry) {
                 return Err(Error::Fomod(format!("unsafe path {entry:?} -> {dest:?}")));
             }
@@ -1064,6 +1066,7 @@ fn ini_value(v: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games;
     use std::io::Write;
 
     fn zip_with(path: &Path, files: &[(&str, &[u8])]) {
@@ -1109,7 +1112,7 @@ mod tests {
         std::fs::remove_file(crate::install::state_path(&inst)).unwrap();
         let archive = dir.path().join("dl.zip");
         zip_with(&archive, &[("Cool/archive/pc/mod/a.archive", b"v1")]);
-        install(&inst, "LYNO", &archive, &download(1, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
+        install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
         assert_eq!(names(&inst), ["Mine", "Cool_ Mod"]);
     }
 
@@ -1118,7 +1121,7 @@ mod tests {
         let (dir, inst) = instance("+Build Mod\r\n");
         let archive = dir.path().join("dl.zip");
         zip_with(&archive, &[("Cool/archive/pc/mod/a.archive", b"v1")]);
-        let out = install(&inst, "LYNO", &archive, &download(1, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
         assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod".into() });
         assert_eq!(names(&inst), ["Build Mod", "LYNO USER MODS_separator", "Cool_ Mod"]);
         let meta = ModMeta::load(&inst.mods_dir().join("Cool_ Mod/meta.ini")).unwrap();
@@ -1135,7 +1138,7 @@ mod tests {
         list.save(&inst.modlist_path("LYNO")).unwrap();
         let archive = dir.path().join("dl2.zip");
         zip_with(&archive, &[("archive/pc/mod/b.archive", b"v2")]);
-        install(&inst, "LYNO", &archive, &download(2, "2.0"), &Target::Replace("Cool_ Mod".into())).unwrap();
+        install(&inst, games::cyberpunk(), "LYNO", &archive, &download(2, "2.0"), &Target::Replace("Cool_ Mod".into())).unwrap();
         let folder = inst.mods_dir().join("Cool_ Mod");
         assert!(!folder.join("archive/pc/mod/a.archive").exists(), "old files are replaced");
         assert_eq!(std::fs::read(folder.join("archive/pc/mod/b.archive")).unwrap(), b"v2");
@@ -1156,12 +1159,12 @@ mod tests {
             path
         };
         let as_named = |name: Option<&str>| Target::New { personal: true, after: None, name: name.map(Into::into) };
-        install(&inst, "LYNO", &archive(1), &download(1, "1.0"), &as_named(None)).unwrap();
-        let out = install(&inst, "LYNO", &archive(2), &download(2, "1.0"), &as_named(Some("Cool: Variant B"))).unwrap();
+        install(&inst, games::cyberpunk(), "LYNO", &archive(1), &download(1, "1.0"), &as_named(None)).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive(2), &download(2, "1.0"), &as_named(Some("Cool: Variant B"))).unwrap();
         assert_eq!(out, Outcome::Installed { folder: "Cool_ Variant B".into() });
         assert_eq!(names(&inst), ["Build Mod", "LYNO USER MODS_separator", "Cool_ Mod", "Cool_ Variant B"]);
         // The name of a folder already there gets a number, as a page title does.
-        let out = install(&inst, "LYNO", &archive(3), &download(3, "1.0"), &as_named(Some("Cool_ Mod"))).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive(3), &download(3, "1.0"), &as_named(Some("Cool_ Mod"))).unwrap();
         assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod (2)".into() });
     }
 
@@ -1171,7 +1174,7 @@ mod tests {
         std::fs::create_dir_all(inst.mods_dir().join("Cool_ Mod")).unwrap();
         let archive = dir.path().join("dl.zip");
         zip_with(&archive, &[("r6/scripts/x.reds", b"x")]);
-        let out = install(&inst, "LYNO", &archive, &download(1, "1"), &Target::New { personal: false, after: None, name: None }).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1"), &Target::New { personal: false, after: None, name: None }).unwrap();
         assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod (2)".into() });
         assert_eq!(names(&inst), ["Build Mod", "Cool_ Mod (2)", "LYNO USER MODS_separator", "Mine"]);
     }
@@ -1182,15 +1185,15 @@ mod tests {
         let archive = dir.path().join("dl.zip");
         zip_with(&archive, &[("fomod/ModuleConfig.xml", b"<nope/>"), ("A/archive/pc/mod/a.archive", b"a")]);
         let target = Target::New { personal: true, after: None, name: None };
-        let out = install(&inst, "LYNO", &archive, &download(1, "1"), &target).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1"), &target).unwrap();
         let kept = inst.downloads_dir().join("Cool Mod-42-1.zip");
         assert_eq!(out, Outcome::Manual { archive: kept.clone(), target: target.clone() });
-        let roots = roots(&kept).unwrap();
+        let roots = roots(games::cyberpunk(), &kept).unwrap();
         assert!(roots.iter().any(|r| r.path == "A/" && r.valid), "{roots:?}");
-        let out = install_root(&inst, "LYNO", &kept, &download(1, "1"), &target, "A/").unwrap();
+        let out = install_root(&inst, games::cyberpunk(), "LYNO", &kept, &download(1, "1"), &target, "A/").unwrap();
         assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod".into() });
         assert_eq!(std::fs::read(inst.mods_dir().join("Cool_ Mod/archive/pc/mod/a.archive")).unwrap(), b"a");
-        assert!(install_root(&inst, "LYNO", &kept, &download(1, "1"), &target, "Nope/").is_err());
+        assert!(install_root(&inst, games::cyberpunk(), "LYNO", &kept, &download(1, "1"), &target, "Nope/").is_err());
         assert_eq!(names(&inst), ["Build Mod", "LYNO USER MODS_separator", "Cool_ Mod"]);
         let meta = std::fs::read_to_string(inst.downloads_dir().join("Cool Mod-42-1.zip.meta")).unwrap();
         assert!(meta.contains("installed=true\r\n") && meta.contains("modName=Cool: Mod\r\n"), "{meta}");
@@ -1230,13 +1233,13 @@ mod tests {
         let archive = dir.path().join("dl.zip");
         fomod_zip(&archive);
         let target = Target::New { personal: true, after: None, name: None };
-        let out = install(&inst, "LYNO", &archive, &download(1, "1"), &target).unwrap();
+        let out = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1"), &target).unwrap();
         let Outcome::Fomod { archive: kept, target: t } = out else { panic!("{out:?}") };
         assert_eq!(t, target);
         assert_eq!(kept, inst.downloads_dir().join("Cool Mod-42-1.zip"));
         assert_eq!(names(&inst), ["Build Mod"], "nothing installed before the choice");
 
-        let f = open_fomod(&inst, &kept, &target).unwrap();
+        let f = open_fomod(&inst, games::cyberpunk(), &kept, &target).unwrap();
         assert_eq!(f.previous, None);
         assert_eq!(f.images().unwrap()["fomod/red.png"], "data:image/png;base64,UE5H");
         // Blue: a folder in another case than the archive.
@@ -1258,8 +1261,8 @@ mod tests {
         let archive = dir.path().join("dl2.zip");
         fomod_zip(&archive);
         let replace = Target::Replace("Cool_ Mod".into());
-        let Outcome::Fomod { archive: kept, .. } = install(&inst, "LYNO", &archive, &download(2, "2"), &replace).unwrap() else { panic!() };
-        let f = open_fomod(&inst, &kept, &replace).unwrap();
+        let Outcome::Fomod { archive: kept, .. } = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(2, "2"), &replace).unwrap() else { panic!() };
+        let f = open_fomod(&inst, games::cyberpunk(), &kept, &replace).unwrap();
         assert_eq!(f.previous, Some(vec![Some(vec![vec![1]])]));
         install_fomod(&inst, "LYNO", &f, &download(2, "2"), &replace, &vec![Some(vec![vec![0]])]).unwrap();
         assert_eq!(std::fs::read(folder.join("archive/pc/mod/color.archive")).unwrap(), b"red");
@@ -1320,7 +1323,7 @@ mod tests {
         zip_with(&archive, &[("r6/scripts/x.reds", b"x")]);
         let dl = Download::from_file(&archive);
         let target = Target::New { personal: true, after: Some("Build Mod".into()), name: None };
-        assert_eq!(install(&inst, "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "my-mod".into() });
+        assert_eq!(install(&inst, games::cyberpunk(), "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "my-mod".into() });
         assert!(archive.is_file(), "not moved");
         assert!(!inst.downloads_dir().exists());
         let meta = std::fs::read_to_string(inst.mods_dir().join("my-mod/meta.ini")).unwrap();
@@ -1332,7 +1335,7 @@ mod tests {
         let (dir, inst) = instance("+Cool_ Mod\r\n-LYNO USER MODS_separator\r\n");
         let archive = dir.path().join("dl.zip");
         zip_with(&archive, &[("archive/pc/mod/a.archive", b"1")]);
-        install(&inst, "LYNO", &archive, &download(7, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
+        install(&inst, games::cyberpunk(), "LYNO", &archive, &download(7, "1.0"), &Target::New { personal: true, after: None, name: None }).unwrap();
         // MO2's own download, hidden ones and stray files.
         std::fs::write(inst.downloads_dir().join("Other-9-2-0-1735000000.rar"), b"Rar!").unwrap();
         std::fs::write(

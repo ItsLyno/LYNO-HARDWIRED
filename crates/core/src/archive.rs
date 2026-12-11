@@ -1,12 +1,11 @@
 //! Mod archives downloaded from Nexus: which ones the launcher installs
 //! itself and where their files go in the mod folder.
 //!
-//! The rules are those of MO2's Cyberpunk plugin (`CyberpunkModDataChecker`
-//! in `docs/reference/mo2-basic-games/game_cyberpunk2077.py`): a mod is
-//! valid when its top level has one of the game's data folders; loose
-//! `.archive` / `.xl` files go to `archive/pc/mod/`; images and text files at
-//! the top are dropped. MO2's quick installer also unwraps an archive that
-//! wraps everything in one folder (`ModName-1.2/archive/...`).
+//! The rules are those of MO2's mod data checkers, the game's part in its
+//! `game.toml` ([`Checker`]): a mod is valid when its top level has one of the
+//! game's data folders or loose files the checker moves into one; images and
+//! text files at the top are dropped. MO2's quick installer also unwraps an
+//! archive that wraps everything in one folder (`ModName-1.2/archive/...`).
 //!
 //! FOMOD installers ask the player questions: [`Layout::Fomod`], see
 //! [`crate::fomod`]. An unrecognized layout needs a person to look at it:
@@ -19,15 +18,30 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
 
+use serde::Deserialize;
+
 use crate::{Error, Result};
 
-/// Top-level folders of a valid Cyberpunk mod.
-const DATA_DIRS: &[&str] = &["archive", "engine", "r6", "mods", "red4ext", "bin"];
-/// Loose files that MO2's checker moves into `archive/pc/mod/`.
-const MOVED_TO_ARCHIVE: &[&str] = &[".archive", ".xl"];
-const ARCHIVE_MOD_DIR: &str = "archive/pc/mod/";
-/// Top-level files MO2's checker deletes: screenshots and readmes.
-const DROPPED: &[&str] = &[".gif", ".jpg", ".jpeg", ".jxl", ".md", ".png", ".txt", ".webp"];
+/// The game's mod data checker, as MO2's game plugin has it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Checker {
+    /// Top-level folders of a valid mod.
+    data_dirs: Vec<String>,
+    /// Top-level files the checker deletes: screenshots and readmes.
+    #[serde(default)]
+    drop: Vec<String>,
+    /// Top-level files the checker moves into a data folder.
+    #[serde(default)]
+    moves: Vec<Move>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Move {
+    ext: Vec<String>,
+    to: String,
+}
 /// Lowercase; the archive's own case is kept for reading.
 pub const FOMOD_CONFIG: &str = "fomod/moduleconfig.xml";
 /// Wrapper folders to look through before giving up.
@@ -123,9 +137,9 @@ pub enum Mo2Reason {
     Layout,
 }
 
-fn ext_in(name: &str, exts: &[&str]) -> bool {
+fn ext_in(name: &str, exts: &[String]) -> bool {
     let lower = name.to_lowercase();
-    exts.iter().any(|e| lower.ends_with(e))
+    exts.iter().any(|e| lower.ends_with(&e.to_lowercase()))
 }
 
 /// A path the archive must not write outside the mod folder with.
@@ -133,39 +147,80 @@ pub fn is_safe(rel: &str) -> bool {
     !rel.is_empty() && !rel.contains(':') && rel.split('/').all(|c| !c.is_empty() && c != "." && c != "..")
 }
 
-/// Where the files of an archive go, following MO2's Cyberpunk checker.
-pub fn layout(entries: &[String]) -> Layout {
-    // The shallowest one: an installer may ship examples of others.
-    if let Some(root) = entries.iter().filter_map(|e| fomod_root(e)).min_by_key(|r| r.matches('/').count()) {
-        return Layout::Fomod { root: root.to_owned() };
-    }
-    let mut prefix = String::new();
-    for _ in 0..=MAX_DEPTH {
-        let mut dirs = BTreeSet::new();
-        let mut files = Vec::new();
-        for e in entries.iter().filter_map(|e| e.strip_prefix(prefix.as_str())) {
-            match e.split_once('/') {
-                Some((dir, _)) => {
-                    dirs.insert(dir.to_owned());
+impl Checker {
+    /// Where the files of an archive go, following the game's checker.
+    pub fn layout(&self, entries: &[String]) -> Layout {
+        // The shallowest one: an installer may ship examples of others.
+        if let Some(root) = entries.iter().filter_map(|e| fomod_root(e)).min_by_key(|r| r.matches('/').count()) {
+            return Layout::Fomod { root: root.to_owned() };
+        }
+        let mut prefix = String::new();
+        for _ in 0..=MAX_DEPTH {
+            let mut dirs = BTreeSet::new();
+            let mut files = Vec::new();
+            for e in entries.iter().filter_map(|e| e.strip_prefix(prefix.as_str())) {
+                match e.split_once('/') {
+                    Some((dir, _)) => {
+                        dirs.insert(dir.to_owned());
+                    }
+                    None => files.push(e),
                 }
-                None => files.push(e),
+            }
+            let kept: Vec<&&str> = files.iter().filter(|f| !ext_in(f, &self.drop)).collect();
+            let has_data_dir = dirs.iter().any(|d| self.is_data_dir(d));
+            let moved = kept.iter().any(|f| self.moved_to(f).is_some());
+            if has_data_dir || moved {
+                return self.map_files(entries, &prefix);
+            }
+            match (dirs.len(), kept.is_empty()) {
+                (1, true) => {
+                    prefix.push_str(dirs.first().unwrap());
+                    prefix.push('/');
+                }
+                _ => break,
             }
         }
-        let kept: Vec<&&str> = files.iter().filter(|f| !ext_in(f, DROPPED)).collect();
-        let has_data_dir = dirs.iter().any(|d| DATA_DIRS.contains(&d.to_lowercase().as_str()));
-        let loose_archives = kept.iter().any(|f| ext_in(f, MOVED_TO_ARCHIVE));
-        if has_data_dir || loose_archives {
-            return map_files(entries, &prefix);
-        }
-        match (dirs.len(), kept.is_empty()) {
-            (1, true) => {
-                prefix.push_str(dirs.first().unwrap());
-                prefix.push('/');
-            }
-            _ => break,
+        Layout::Mo2(Mo2Reason::Layout)
+    }
+
+    fn is_data_dir(&self, dir: &str) -> bool {
+        self.data_dirs.iter().any(|d| d.eq_ignore_ascii_case(dir))
+    }
+
+    fn moved_to(&self, file: &str) -> Option<&str> {
+        self.moves.iter().find(|m| ext_in(file, &m.ext)).map(|m| m.to.as_str())
+    }
+
+    /// Where a file goes in the mod folder, `rel` being its path from the mod
+    /// root: MO2's checker moves some loose files into data folders and drops
+    /// loose images and text.
+    pub fn place(&self, rel: &str) -> Option<String> {
+        if rel.contains('/') {
+            Some(rel.to_owned())
+        } else if ext_in(rel, &self.drop) {
+            None
+        } else if let Some(to) = self.moved_to(rel) {
+            Some(format!("{}/{rel}", to.trim_end_matches('/')))
+        } else {
+            Some(rel.to_owned())
         }
     }
-    Layout::Mo2(Mo2Reason::Layout)
+
+    fn map_files(&self, entries: &[String], prefix: &str) -> Layout {
+        let mut out = Vec::new();
+        for e in entries {
+            let Some(rel) = e.strip_prefix(prefix) else { continue };
+            let Some(target) = self.place(rel) else { continue };
+            if !is_safe(e) || !is_safe(&target) {
+                return Layout::Mo2(Mo2Reason::Layout);
+            }
+            out.push((e.clone(), target));
+        }
+        if out.is_empty() {
+            return Layout::Mo2(Mo2Reason::Layout);
+        }
+        Layout::Files(out)
+    }
 }
 
 /// `Wrapper/` of `Wrapper/fomod/ModuleConfig.xml`, any case.
@@ -173,36 +228,6 @@ pub fn fomod_root(entry: &str) -> Option<&str> {
     let at = entry.len().checked_sub(FOMOD_CONFIG.len())?;
     let matches = entry.is_char_boundary(at) && entry[at..].eq_ignore_ascii_case(FOMOD_CONFIG);
     (matches && (at == 0 || entry[..at].ends_with('/'))).then(|| &entry[..at])
-}
-
-/// Where a file goes in the mod folder, `rel` being its path from the mod
-/// root: MO2's checker moves loose archives and drops loose images and text.
-pub fn place(rel: &str) -> Option<String> {
-    if rel.contains('/') {
-        Some(rel.to_owned())
-    } else if ext_in(rel, DROPPED) {
-        None
-    } else if ext_in(rel, MOVED_TO_ARCHIVE) {
-        Some(format!("{ARCHIVE_MOD_DIR}{rel}"))
-    } else {
-        Some(rel.to_owned())
-    }
-}
-
-fn map_files(entries: &[String], prefix: &str) -> Layout {
-    let mut out = Vec::new();
-    for e in entries {
-        let Some(rel) = e.strip_prefix(prefix) else { continue };
-        let Some(target) = place(rel) else { continue };
-        if !is_safe(e) || !is_safe(&target) {
-            return Layout::Mo2(Mo2Reason::Layout);
-        }
-        out.push((e.clone(), target));
-    }
-    if out.is_empty() {
-        return Layout::Mo2(Mo2Reason::Layout);
-    }
-    Layout::Files(out)
 }
 
 /// Writes the mapped files of the archive into `dest`. A file may be mapped
@@ -363,46 +388,52 @@ pub struct Root {
     pub path: String,
     /// Files under it.
     pub files: usize,
-    /// Has a game data folder or loose `.archive` files at its top: what
-    /// MO2's Cyberpunk checker accepts.
+    /// Has a game data folder or loose files the checker moves at its top:
+    /// what MO2's checker accepts.
     pub valid: bool,
 }
 
-/// Every folder of the archive, in path order, with the archive itself first.
-pub fn roots(entries: &[String]) -> Vec<Root> {
-    let mut dirs: BTreeSet<String> = BTreeSet::new();
-    dirs.insert(String::new());
-    for e in entries {
-        let mut at = 0;
-        while let Some(i) = e[at..].find('/') {
-            at += i + 1;
-            dirs.insert(e[..at].to_owned());
+impl Checker {
+    /// Every folder of the archive, in path order, with the archive itself first.
+    pub fn roots(&self, entries: &[String]) -> Vec<Root> {
+        let mut dirs: BTreeSet<String> = BTreeSet::new();
+        dirs.insert(String::new());
+        for e in entries {
+            let mut at = 0;
+            while let Some(i) = e[at..].find('/') {
+                at += i + 1;
+                dirs.insert(e[..at].to_owned());
+            }
         }
+        dirs.into_iter()
+            .map(|path| {
+                let under: Vec<&str> = entries.iter().filter_map(|e| e.strip_prefix(path.as_str())).collect();
+                let valid = under.iter().any(|rel| match rel.split_once('/') {
+                    Some((dir, _)) => self.is_data_dir(dir),
+                    None => self.moved_to(rel).is_some(),
+                });
+                Root { files: under.len(), valid, path }
+            })
+            .collect()
     }
-    dirs.into_iter()
-        .map(|path| {
-            let under: Vec<&str> = entries.iter().filter_map(|e| e.strip_prefix(path.as_str())).collect();
-            let valid = under.iter().any(|rel| match rel.split_once('/') {
-                Some((dir, _)) => DATA_DIRS.contains(&dir.to_lowercase().as_str()),
-                None => ext_in(rel, MOVED_TO_ARCHIVE),
-            });
-            Root { files: under.len(), valid, path }
-        })
-        .collect()
-}
 
-/// Files under `root` as the mod, with MO2's fixes at the top ([`place`]).
-/// Empty when nothing is left or a path would leave the mod folder.
-pub fn map_under(entries: &[String], root: &str) -> Vec<(String, String)> {
-    match map_files(entries, root) {
-        Layout::Files(f) => f,
-        _ => Vec::new(),
+    /// Files under `root` as the mod, with MO2's fixes at the top ([`place`]).
+    /// Empty when nothing is left or a path would leave the mod folder.
+    pub fn map_under(&self, entries: &[String], root: &str) -> Vec<(String, String)> {
+        match self.map_files(entries, root) {
+            Layout::Files(f) => f,
+            _ => Vec::new(),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn checker() -> &'static Checker {
+        &crate::games::cyberpunk().archive
+    }
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -417,46 +448,46 @@ mod tests {
 
     #[test]
     fn data_folders_at_the_top_install_as_is() {
-        let l = layout(&names(&["archive/pc/mod/a.archive", "r6/scripts/x.reds", "readme.txt", "notes.ini"]));
+        let l = checker().layout(&names(&["archive/pc/mod/a.archive", "r6/scripts/x.reds", "readme.txt", "notes.ini"]));
         assert_eq!(targets(&l), ["archive/pc/mod/a.archive", "r6/scripts/x.reds", "notes.ini"]);
     }
 
     #[test]
     fn unwraps_a_wrapper_folder() {
-        let l = layout(&names(&["Cool Mod-1.2/red4ext/plugins/x/x.dll", "Cool Mod-1.2/README.md", "info.txt"]));
+        let l = checker().layout(&names(&["Cool Mod-1.2/red4ext/plugins/x/x.dll", "Cool Mod-1.2/README.md", "info.txt"]));
         assert_eq!(targets(&l), ["red4ext/plugins/x/x.dll"]);
-        let deep = layout(&names(&["a/b/c/bin/x64/plugins/cyber_engine_tweaks/mods/m/init.lua"]));
+        let deep = checker().layout(&names(&["a/b/c/bin/x64/plugins/cyber_engine_tweaks/mods/m/init.lua"]));
         assert_eq!(targets(&deep), ["bin/x64/plugins/cyber_engine_tweaks/mods/m/init.lua"]);
     }
 
     #[test]
     fn moves_loose_archives() {
-        let l = layout(&names(&["Mod/thing.archive", "Mod/thing.archive.xl", "Mod/preview.png"]));
+        let l = checker().layout(&names(&["Mod/thing.archive", "Mod/thing.archive.xl", "Mod/preview.png"]));
         assert_eq!(targets(&l), ["archive/pc/mod/thing.archive", "archive/pc/mod/thing.archive.xl"]);
     }
 
     #[test]
     fn data_folder_names_ignore_case() {
-        assert_eq!(targets(&layout(&names(&["Archive/pc/mod/a.archive"]))), ["Archive/pc/mod/a.archive"]);
+        assert_eq!(targets(&checker().layout(&names(&["Archive/pc/mod/a.archive"]))), ["Archive/pc/mod/a.archive"]);
     }
 
     #[test]
     fn hands_fomod_and_unknown_layouts_to_mo2() {
-        let fomod = layout(&names(&["fomod/ModuleConfig.xml", "Option A/archive/pc/mod/a.archive"]));
+        let fomod = checker().layout(&names(&["fomod/ModuleConfig.xml", "Option A/archive/pc/mod/a.archive"]));
         assert_eq!(fomod, Layout::Fomod { root: String::new() });
-        assert_eq!(layout(&names(&["Wrapper/FOMOD/moduleconfig.xml"])), Layout::Fomod { root: "Wrapper/".into() });
-        let nested = layout(&names(&["W/docs/example/fomod/ModuleConfig.xml", "W/fomod/ModuleConfig.xml"]));
+        assert_eq!(checker().layout(&names(&["Wrapper/FOMOD/moduleconfig.xml"])), Layout::Fomod { root: "Wrapper/".into() });
+        let nested = checker().layout(&names(&["W/docs/example/fomod/ModuleConfig.xml", "W/fomod/ModuleConfig.xml"]));
         assert_eq!(nested, Layout::Fomod { root: "W/".into() });
-        assert!(matches!(layout(&names(&["notfomod/ModuleConfig.xml", "archive/a.archive"])), Layout::Files(_)));
-        assert_eq!(layout(&names(&["Option A/archive/x.archive", "Option B/archive/x.archive"])), Layout::Mo2(Mo2Reason::Layout));
-        assert_eq!(layout(&names(&["readme.txt"])), Layout::Mo2(Mo2Reason::Layout));
-        assert_eq!(layout(&[]), Layout::Mo2(Mo2Reason::Layout));
+        assert!(matches!(checker().layout(&names(&["notfomod/ModuleConfig.xml", "archive/a.archive"])), Layout::Files(_)));
+        assert_eq!(checker().layout(&names(&["Option A/archive/x.archive", "Option B/archive/x.archive"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(checker().layout(&names(&["readme.txt"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(checker().layout(&[]), Layout::Mo2(Mo2Reason::Layout));
     }
 
     #[test]
     fn refuses_paths_out_of_the_folder() {
-        assert_eq!(layout(&names(&["archive/../../evil.dll", "archive/a.archive"])), Layout::Mo2(Mo2Reason::Layout));
-        assert_eq!(layout(&names(&["archive/C:/evil.dll"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(checker().layout(&names(&["archive/../../evil.dll", "archive/a.archive"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(checker().layout(&names(&["archive/C:/evil.dll"])), Layout::Mo2(Mo2Reason::Layout));
     }
 
     fn zip_with(path: &Path, files: &[(&str, &[u8])]) {
@@ -475,7 +506,7 @@ mod tests {
         zip_with(&path, &[("Mod\\archive\\pc\\mod\\a.archive", b"A"), ("Mod/readme.txt", b"R")]);
         assert_eq!(kind(&path).unwrap(), Kind::Zip);
         let list = entries(&path, Kind::Zip).unwrap();
-        let Layout::Files(files) = layout(&list) else { panic!() };
+        let Layout::Files(files) = checker().layout(&list) else { panic!() };
         let dest = dir.path().join("out");
         extract(&path, Kind::Zip, &files, &dest).unwrap();
         assert_eq!(std::fs::read(dest.join("archive/pc/mod/a.archive")).unwrap(), b"A");
@@ -503,7 +534,7 @@ mod tests {
         sevenz_rust2::compress_to_path(&src, &path).unwrap();
         assert_eq!(kind(&path).unwrap(), Kind::SevenZip);
         let list = entries(&path, Kind::SevenZip).unwrap();
-        let Layout::Files(files) = layout(&list) else { panic!("{list:?}") };
+        let Layout::Files(files) = checker().layout(&list) else { panic!("{list:?}") };
         let dest = dir.path().join("out");
         extract(&path, Kind::SevenZip, &files, &dest).unwrap();
         assert_eq!(std::fs::read(dest.join("r6/scripts/x.reds")).unwrap(), b"X");
@@ -519,7 +550,7 @@ mod tests {
         assert_eq!(kind(&path).unwrap(), Kind::Rar);
         let list = entries(&path, Kind::Rar).unwrap();
         assert_eq!(list.len(), 3, "{list:?}");
-        let Layout::Files(files) = layout(&list) else { panic!("{list:?}") };
+        let Layout::Files(files) = checker().layout(&list) else { panic!("{list:?}") };
         let dir = tempfile::tempdir().unwrap();
         extract(&path, Kind::Rar, &files, dir.path()).unwrap();
         assert_eq!(std::fs::read(dir.path().join("archive/pc/mod/a.archive")).unwrap(), b"A");
@@ -532,8 +563,8 @@ mod tests {
     #[test]
     fn manual_roots() {
         let list = names(&["Pick/Option A/archive/pc/mod/a.archive", "Pick/Option B/r6/scripts/b.reds", "Pick/readme.txt"]);
-        assert_eq!(layout(&list), Layout::Mo2(Mo2Reason::Layout));
-        let r = roots(&list);
+        assert_eq!(checker().layout(&list), Layout::Mo2(Mo2Reason::Layout));
+        let r = checker().roots(&list);
         let paths: Vec<(&str, usize, bool)> = r.iter().map(|r| (r.path.as_str(), r.files, r.valid)).collect();
         assert_eq!(
             paths,
@@ -549,10 +580,10 @@ mod tests {
                 ("Pick/Option B/r6/scripts/", 1, false),
             ]
         );
-        assert_eq!(map_under(&list, "Pick/Option B/"), [("Pick/Option B/r6/scripts/b.reds".to_owned(), "r6/scripts/b.reds".to_owned())]);
+        assert_eq!(checker().map_under(&list, "Pick/Option B/"), [("Pick/Option B/r6/scripts/b.reds".to_owned(), "r6/scripts/b.reds".to_owned())]);
         // Loose archives picked as the mod go where MO2 puts them.
-        assert_eq!(map_under(&list, "Pick/Option A/archive/pc/mod/")[0].1, "archive/pc/mod/a.archive");
-        assert!(map_under(&list, "Nope/").is_empty());
+        assert_eq!(checker().map_under(&list, "Pick/Option A/archive/pc/mod/")[0].1, "archive/pc/mod/a.archive");
+        assert!(checker().map_under(&list, "Nope/").is_empty());
     }
 
     #[test]

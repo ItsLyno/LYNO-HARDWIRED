@@ -1510,7 +1510,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     assert!(std::fs::read_to_string(root.join("downloads/mod-11.zip.meta")).unwrap().contains("installed=false"));
     // Dragged onto the list: it replaces the folder in place.
     let target = Target::Replace("Old Mod".into());
-    assert_eq!(install(&user, "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "Old Mod".into() });
+    assert_eq!(install(&user, games::cyberpunk(), "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "Old Mod".into() });
     assert!(!folder.join("archive/pc/mod/old.archive").exists());
     assert_eq!(std::fs::read(folder.join("archive/pc/mod/new.archive")).unwrap(), b"new version");
     assert!(!folder.join("readme.txt").exists());
@@ -1556,7 +1556,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     let author = Context { author: true, ..player };
     let (dl, outcome) = fetch(&api, &downloader, &author, &cet, &never, &mut |_| {}).unwrap().unwrap();
     assert_eq!(outcome, Outcome::Downloaded { replaces: Some("CET".into()) });
-    let outcome = install(&user, "LYNO", &root.join("downloads/mod-2.zip"), &dl, &Target::Replace("CET".into())).unwrap();
+    let outcome = install(&user, games::cyberpunk(), "LYNO", &root.join("downloads/mod-2.zip"), &dl, &Target::Replace("CET".into())).unwrap();
     assert_eq!(outcome, Outcome::Installed { folder: "CET".into() });
     let meta = ModMeta::load(&root.join("mods/CET/meta.ini")).unwrap();
     assert_eq!((meta.file_id, meta.lyno_id.as_deref()), (Some(2), Some("cet")));
@@ -1570,7 +1570,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     assert_eq!(ModList::load(&fresh.modlist_path("LYNO")).unwrap().entries.len(), 1);
     let archive = fresh.root().join("downloads/mod-11.zip");
     let target = Target::New { personal: true, after: None, name: None };
-    assert_eq!(install(&fresh, "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "Old Mod - Main File".into() });
+    assert_eq!(install(&fresh, games::cyberpunk(), "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "Old Mod - Main File".into() });
 
     // A build where CET is optional: the player may put their own version over it, and the build lets go of it.
     let pkg = r#"{"hash":"h","size":0,"parts":[]}"#;
@@ -1586,11 +1586,11 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     assert_eq!(target, Target::Own { folder: "CET".into(), id: "cet".into() });
     // A swap that fails (a file held open on Windows) leaves the build's files: the build keeps the mod.
     write(root, "mods/CET.lyno-old", b"in the way");
-    assert!(install(&user, "LYNO", &root.join("downloads/mod-2.zip"), &dl, &target).is_err());
+    assert!(install(&user, games::cyberpunk(), "LYNO", &root.join("downloads/mod-2.zip"), &dl, &target).is_err());
     let st = State::load(&state_path(&user)).unwrap();
     assert!(st.mods.contains_key("cet") && !st.removed.contains("cet"));
     std::fs::remove_file(root.join("mods/CET.lyno-old")).unwrap();
-    install(&user, "LYNO", &root.join("downloads/mod-2.zip"), &dl, &target).unwrap();
+    install(&user, games::cyberpunk(), "LYNO", &root.join("downloads/mod-2.zip"), &dl, &target).unwrap();
     let st = State::load(&state_path(&user)).unwrap();
     assert!(!st.mods.contains_key("cet") && st.removed.contains("cet"));
     let list = ModList::load(&user.modlist_path("LYNO")).unwrap();
@@ -1649,11 +1649,11 @@ fn nexus_fomod_update_keeps_the_players_choice() {
     let (dl, outcome) = fetch(&api, &Downloader::new(), &player, &link, &|| false, &mut |_| {}).unwrap().unwrap();
     assert_eq!(outcome, Outcome::Downloaded { replaces: Some("Old Mod".into()) });
     let target = Target::Replace("Old Mod".into());
-    let outcome = install(&user, "LYNO", &root.join("downloads/mod-11.zip"), &dl, &target).unwrap();
+    let outcome = install(&user, games::cyberpunk(), "LYNO", &root.join("downloads/mod-11.zip"), &dl, &target).unwrap();
     let Outcome::Fomod { archive, target } = outcome else { panic!("{outcome:?}") };
     assert_eq!(std::fs::read(root.join("mods/Old Mod/archive/pc/mod/size.archive")).unwrap(), b"large, old", "untouched until the choice");
 
-    let fomod = open_fomod(&user, &archive, &target).unwrap();
+    let fomod = open_fomod(&user, games::cyberpunk(), &archive, &target).unwrap();
     let previous = fomod.previous.clone().expect("the old choice");
     let outcome = install_fomod(&user, "LYNO", &fomod, &dl, &target, &previous).unwrap();
     assert_eq!(outcome, Outcome::Installed { folder: "Old Mod".into() });

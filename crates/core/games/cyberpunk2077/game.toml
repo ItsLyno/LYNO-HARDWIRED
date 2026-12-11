@@ -1,6 +1,12 @@
 id = "cyberpunk2077"
 name = "Cyberpunk 2077"
 
+# MO2's `CyberpunkModDataChecker` (docs/reference/mo2-basic-games/game_cyberpunk2077.py).
+[archive]
+data_dirs = ["archive", "engine", "r6", "mods", "red4ext", "bin"]
+drop = [".gif", ".jpg", ".jpeg", ".jxl", ".md", ".png", ".txt", ".webp"]
+moves = [{ ext = [".archive", ".xl"], to = "archive/pc/mod" }]
+
 [rules]
 # Cyberpunk frameworks write files while the game runs. Through MO2's virtual file system new files
 # land in `overwrite/`, files that already exist in a mod are changed in place. These are generated

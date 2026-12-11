@@ -757,7 +757,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             }
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&download), true);
-            let outcome = mod_install::install(&inst, &profile, &archive, &download, &target)?;
+            let outcome = mod_install::install(&inst, lyno_core::games::cyberpunk(), &profile, &archive, &download, &target)?;
             return Ok(Ok(park(app, id, &inst, download, outcome)));
         }
         // The rest install a parked archive; MO2 open again means waiting again.
@@ -766,7 +766,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let p = parked()?;
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&p.download), true);
-            let outcome = mod_install::install(&inst, &profile, &p.archive, &p.download, &p.target)?;
+            let outcome = mod_install::install(&inst, lyno_core::games::cyberpunk(), &profile, &p.archive, &p.download, &p.target)?;
             return Ok(Ok(park(app, id, &inst, p.download.clone(), outcome)));
         }
         Work::Fomod(choice) => {
@@ -780,7 +780,7 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let p = parked()?;
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&p.download), true);
-            mod_install::install_root(&inst, &profile, &p.archive, &p.download, &p.target, &root)?
+            mod_install::install_root(&inst, lyno_core::games::cyberpunk(), &profile, &p.archive, &p.download, &p.target, &root)?
         }
     };
     Ok(Ok(Next::Done(outcome)))
@@ -795,7 +795,7 @@ fn park(app: &AppHandle, id: u64, inst: &Instance, download: Download, outcome: 
     let (archive, target, state, work) = match &outcome {
         Outcome::Deferred { archive, target } => (archive, target, JobState::WaitingMo2, Work::Resume),
         Outcome::Manual { archive, target } => (archive, target, JobState::ChoosingRoot, Work::Resume),
-        Outcome::Fomod { archive, target } => match mod_install::open_fomod(inst, archive, target) {
+        Outcome::Fomod { archive, target } => match mod_install::open_fomod(inst, lyno_core::games::cyberpunk(), archive, target) {
             Ok(fomod) => {
                 let parked = Parked { archive: archive.clone(), download, target: target.clone(), fomod: Some(fomod) };
                 app.state::<AppState>().nexus.parked.lock().unwrap().insert(id, Arc::new(parked));
@@ -993,7 +993,7 @@ fn requeue(app: &AppHandle, id: u64, work: Work) {
 #[tauri::command]
 pub async fn install_roots(app: AppHandle, id: u64) -> CmdResult<Vec<Root>> {
     let p = parked(&app, id)?;
-    tauri::async_runtime::spawn_blocking(move || mod_install::roots(&p.archive)).await.map_err(err)?.map_err(|e| job_error(&e))
+    tauri::async_runtime::spawn_blocking(move || mod_install::roots(lyno_core::games::cyberpunk(), &p.archive)).await.map_err(err)?.map_err(|e| job_error(&e))
 }
 
 /// Installs the folder `root` of a `ChoosingRoot` archive as the mod.
