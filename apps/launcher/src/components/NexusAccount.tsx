@@ -1,16 +1,15 @@
 import { Check, ExternalLink, KeyRound, Link2, Loader2, LogOut } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "./Badge";
-import { api } from "../api";
+import { api, type RateLimit } from "../api";
 import { useApp } from "../store";
 import { Button } from "./Button";
 import { Section } from "./Section";
 
 const API_KEYS_URL = "https://next.nexusmods.com/settings/api-keys";
 
-// Account and nxm links; downloads live in the footer.
 export function NexusAccount() {
-  const { nexus, refreshNexus } = useApp();
+  const { nexus, refreshNexus, nexusLimits } = useApp();
   useEffect(() => {
     void refreshNexus();
   }, []);
@@ -19,6 +18,14 @@ export function NexusAccount() {
   return (
     <div className="space-y-3">
       <Account />
+      {nexus.account && (
+        <Section title="Остаток запросов Nexus API">
+          <div className="px-5 pb-4" title={limitsHint(nexusLimits)}>
+            <Meter label="в час" left={nexusLimits?.hourly ?? null} total={nexusLimits?.hourlyLimit ?? null} />
+            <Meter label="в сутки" left={nexusLimits?.daily ?? null} total={nexusLimits?.dailyLimit ?? null} />
+          </div>
+        </Section>
+      )}
       {nexus.handler.supported && <Handler />}
     </div>
   );
@@ -165,4 +172,24 @@ function Handler() {
       </div>
     </Section>
   );
+}
+
+function Meter({ label, left, total }: { label: string; left: number | null; total: number | null }) {
+  const share = left !== null && total ? left / total : null;
+  const tone = share === null ? "text-muted" : share < 0.1 ? "text-bad" : share < 0.3 ? "text-warn" : "text-fg";
+  return (
+    <span className="flex h-7 items-center text-[13px] text-muted">
+      Nexus · {label}
+      <span className={`ml-auto font-mono tabular-nums ${tone}`}>{left === null ? "—" : left.toLocaleString("ru-RU")}</span>
+    </span>
+  );
+}
+
+function limitsHint(l: RateLimit | null): string {
+  if (!l) return "Остаток станет известен после первого запроса к Nexus";
+  // Nexus resets the daily allowance at 00:00 UTC; the hourly one is used once the daily is spent.
+  const reset = new Date();
+  reset.setUTCHours(24, 0, 0, 0);
+  const at = reset.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+  return `Запросы к Nexus API с вашего аккаунта. Суточный лимит обновляется в ${at}; когда он исчерпан, действует часовой.`;
 }

@@ -7,6 +7,7 @@ import { Credentials } from "../components/Credentials";
 import { list } from "../components/Integrity";
 import { PageTitle } from "../components/PageTitle";
 import { ReleaseBuilder } from "../components/ReleaseBuilder";
+import { releaseSections } from "../components/releaseSections";
 import { Section } from "../components/Section";
 import { UpdateProgress } from "../components/UpdateProgress";
 import { plural } from "../format";
@@ -94,7 +95,7 @@ export function Release() {
       )}
 
       <Section
-        title="Список модов"
+        id="modlist" title={releaseSections.modlist}
         action={
           <Button variant="ghost" className="-mr-2" onClick={refresh}>
             <RotateCw size={14} />
@@ -128,7 +129,7 @@ export function Release() {
         </div>
       </Section>
 
-      <Section title="Файлы модов">
+      <Section id="files" title={releaseSections.files}>
         <div className="space-y-3 px-5 pb-4">
           <p className="text-[13px] text-muted">
             Лаунчер перечитает все моды сборки и покажет, какие файлы вы изменили. Это займёт столько же времени, сколько
@@ -182,18 +183,18 @@ export function Release() {
         </div>
       </Section>
 
-      <Section title="Новая версия">
+      <Section id="version" title={releaseSections.version}>
         <div className="px-5 pb-5">
           {/* A new installed version (accepted or just published) starts a fresh form: next version, no notes. */}
           <ReleaseBuilder key={installed} canPublish={canPublish} pending={pending} />
         </div>
       </Section>
 
-      <Section title="Бета и релиз">
+      <Section id="channels" title={releaseSections.channels}>
         <ChannelPromote canPublish={canPublish} />
       </Section>
 
-      <Section title="Версии сборки">
+      <Section id="history" title={releaseSections.history}>
         <div className="space-y-3 px-5 pb-5">
           <p className="text-[13px] text-muted">
             Если выпуск оказался плохим, верните папку к прошлой версии: лаунчер поставит её как обновление. Установленная
@@ -254,7 +255,7 @@ export function Release() {
         </div>
       </Section>
 
-      <Section title="Доступ">
+      <Section id="access" title={releaseSections.access}>
         <Credentials onChange={(s) => setCanPublish(s.github)} />
       </Section>
     </div>

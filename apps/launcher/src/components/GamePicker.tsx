@@ -75,10 +75,10 @@ export function GamePicker(props: { variant?: "field" | "card" }) {
           card ? "bg-surface p-1.5" : "border border-line bg-bg p-1.5 pr-3",
         )}
       >
-        <GameCover game={active} className={card ? "h-10 w-7.5 text-[11px]" : "h-9 w-7 text-[10px]"} />
+        <GameCover game={active} className={card ? "h-8 w-6 text-[11px]" : "h-9 w-7 text-[10px]"} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium">{active.name}</span>
-          <span className="block truncate text-[11px] text-faint">{found(active)}</span>
+          {!card && <span className="block truncate text-[11px] text-faint">{found(active)}</span>}
         </span>
         <ChevronsUpDown size={14} className="shrink-0 text-faint" />
       </Select.Trigger>

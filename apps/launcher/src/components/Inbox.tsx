@@ -1,4 +1,4 @@
-import { Bell, Bug, ChevronDown, Copy, X, type LucideIcon } from "lucide-react";
+import { Bell, Bug, ChevronDown, Copy, Loader2, Rocket, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "./Badge";
 import { api, type LastUpdate, type OwnCopy, type RunReport } from "../api";
@@ -9,11 +9,10 @@ import { RunProblems } from "./RunProblems";
 
 const OWN_COPIES_SEEN = "lyno.ownCopiesSeen";
 
-/** What can wait for the player to look: the last run's errors, what an update did to their mods. Kept behind a
- *  bell so the mod list stays clear; what stops the game is on the page (`Notices`), updates are footer badges. */
 export function Inbox() {
-  const { build, settings, runReport, dismissRunReport } = useApp();
+  const { build, settings, runReport, dismissRunReport, launcherUpdate, progress, status, run, nexus, nexusLimits, openSettings } = useApp();
   const [open, setOpen] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [problems, setProblems] = useState(false);
   const [ownSeen, setOwnSeen] = useState<string | null>(() => {
     try {
@@ -38,7 +37,10 @@ export function Inbox() {
   const isBuild = !!activeInstance(settings)?.build;
   const last = build?.lastUpdate;
   const own = isBuild && last && last.ownCopies.length > 0 && !settings?.authorMode && ownSeen !== last.to ? last : null;
-  const count = [runReport, own].filter(Boolean).length;
+  const lowLimits = nexus?.account && nexusLimits &&
+    nexusLimits.hourly !== null && nexusLimits.hourlyLimit && nexusLimits.hourly < nexusLimits.hourlyLimit * 0.1 &&
+    nexusLimits.daily !== null && nexusLimits.dailyLimit && nexusLimits.daily < nexusLimits.dailyLimit * 0.1;
+  const count = [runReport, own, launcherUpdate, lowLimits].filter(Boolean).length;
 
   const dismissOwn = (to: string) => {
     try {
@@ -51,7 +53,7 @@ export function Inbox() {
 
   return (
     <>
-      <div ref={ref} className="relative">
+      <div ref={ref}>
         <button
           onClick={() => setOpen(!open)}
           aria-label={count > 0 ? `Уведомления: ${count}` : "Уведомления"}
@@ -75,6 +77,32 @@ export function Inbox() {
             <div className="px-5 pt-4 pb-2 font-medium">Уведомления</div>
             {count === 0 && <div className="px-5 pb-5 text-muted">Нового нет</div>}
             <div className="divide-y divide-line/60">
+              {!!lowLimits && (
+                <Item icon={TriangleAlert} tone="text-warn" title="Осталось мало запросов к Nexus"
+                  text={`На этот час осталось ${nexusLimits.hourly}, на сутки — ${nexusLimits.daily}.`}>
+                  <Button onClick={() => { setOpen(false); openSettings("nexus"); }}>Настройки Nexus</Button>
+                </Item>
+              )}
+              {launcherUpdate && (
+                <Item icon={Rocket} tone="text-accent" title={`Tessera ${launcherUpdate.version}`}
+                  text={launcherUpdate.notes ?? "Доступно обновление лаунчера"}>
+                  <Button
+                    disabled={installing || !!progress || !!status?.updating}
+                    title={progress || status?.updating ? "Дождитесь окончания обновления сборки" : undefined}
+                    onClick={() => run(async () => {
+                      setInstalling(true);
+                      try {
+                        await api.installLauncherUpdate();
+                      } finally {
+                        setInstalling(false);
+                      }
+                    })}
+                  >
+                    {installing && <Loader2 className="animate-spin" />}
+                    {installing ? "Загрузка лаунчера…" : "Обновить лаунчер"}
+                  </Button>
+                </Item>
+              )}
               {runReport && (
                 <Item
                   tone={runReport.scriptsFailed ? "text-bad" : "text-warn"}

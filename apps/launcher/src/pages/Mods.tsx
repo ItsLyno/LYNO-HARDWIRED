@@ -451,12 +451,15 @@ export function Mods() {
       <div className="mt-4 flex min-h-0 flex-1">
         <Slot name="categories">
           {nav.length > 0 && (
-            <button
-              onClick={() => setAllCollapsed(allFolded ? [] : nav.map((n) => n.key))}
-              className="mt-0.5 ml-6 rounded-md px-2 py-0.5 text-[11px] text-faint transition-colors hover:bg-raised hover:text-fg"
-            >
-              {allFolded ? "Развернуть все" : "Свернуть все"}
-            </button>
+            <div className="flex h-8 items-center justify-between pl-2 text-[11px] text-faint">
+              <span className="font-medium">Категории</span>
+              <button
+                onClick={() => setAllCollapsed(allFolded ? [] : nav.map((n) => n.key))}
+                className="rounded-md px-2 py-1 hover:bg-raised hover:text-fg"
+              >
+                {allFolded ? "Развернуть все" : "Свернуть все"}
+              </button>
+            </div>
           )}
           <CategoryNav nav={nav} active={active} folded={(key) => collapsed.has(key) && !q} searching={!!q} onJump={jump} />
         </Slot>
@@ -676,7 +679,7 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
       key={n.key}
       onClick={() => props.onJump(n.key)}
       title={n.title}
-      className={`flex h-7 w-full items-center gap-2.5 rounded-md pr-2 text-left text-[13px] transition-colors hover:bg-raised hover:text-fg ${nested ? "pl-10" : "pl-6"} ${
+      className={`flex h-7 w-full items-center gap-2.5 rounded-md pr-2 text-left text-[13px] transition-colors hover:bg-raised hover:text-fg ${nested ? "pl-7" : "pl-2"} ${
         props.active === n.key ? "bg-raised text-fg" : "text-muted"
       } ${props.folded(n.key) ? "opacity-70" : ""}`}
     >
@@ -697,7 +700,7 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
             <button
               onClick={() => toggle(e.section)}
               aria-expanded={shown}
-              className={`flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg ${
+              className={`flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-left text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg ${
                 here && !shown ? "bg-raised text-fg" : "text-muted"
               }`}
             >

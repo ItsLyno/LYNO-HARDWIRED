@@ -73,7 +73,6 @@ export default function App() {
     } = useApp.getState();
     void refreshBuild();
     void checkLauncherUpdate();
-    // The launcher may have been started by an nxm link: its download is already queued and shows in the footer.
     void refreshNexus();
     // The interval is a setting: due or not is known once settings are loaded.
     void refreshStatus().then(checkIfDue);
