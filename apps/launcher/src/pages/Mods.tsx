@@ -13,7 +13,7 @@ import { Notices } from "../components/Notices";
 import { PageTitle } from "../components/PageTitle";
 import { Slot } from "../components/Slot";
 import { formatBytes, plural } from "../format";
-import { activeInstance, BUILD_GAME, useApp } from "../store";
+import { activeInstance, useApp } from "../store";
 import { GameCover } from "../components/GamePicker";
 import { InstanceSetup } from "../components/InstanceSetup";
 import { Dialog, DialogClose } from "../components/Dialog";
@@ -1518,7 +1518,7 @@ function NoInstance() {
         </p>
       </div>
       <div className="panel mt-6">
-        <InstanceSetup key={game.id} build={game.id === BUILD_GAME} />
+        <InstanceSetup key={game.id} build={game.build} />
       </div>
     </div>
   );

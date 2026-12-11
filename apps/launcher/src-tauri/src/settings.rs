@@ -186,6 +186,12 @@ impl Settings {
         self.active().is_some_and(|i| i.build)
     }
 
+    /// The game the build is for: its instance's, which the manifest it installed named. Before any is installed,
+    /// the channel's: LYNO//HARDWIRED is Cyberpunk's.
+    pub fn build_game(&self) -> &str {
+        self.instances.iter().find(|i| i.build).map_or(lyno_core::games::CYBERPUNK, |i| i.game.as_str())
+    }
+
     pub fn active(&self) -> Option<&InstanceEntry> {
         self.instances.iter().find(|i| i.dir == self.instance_dir)
     }
@@ -231,6 +237,14 @@ mod tests {
         let abs = std::env::temp_dir().join("lyno-custom");
         assert_eq!(resolve_install_dir(Some(abs.clone()), fallback.clone()).unwrap(), abs);
         assert!(resolve_install_dir(Some(PathBuf::from("relative/path")), fallback).is_err());
+    }
+
+    #[test]
+    fn the_build_is_for_the_game_of_its_instance() {
+        let mut s = Settings::defaults(Path::new("data"));
+        assert_eq!(s.build_game(), "cyberpunk2077");
+        s.instances.push(InstanceEntry { name: BUILD_NAME.into(), dir: "C:/L/farm".into(), game: "stardewvalley".into(), build: true });
+        assert_eq!(s.build_game(), "stardewvalley");
     }
 
     #[test]

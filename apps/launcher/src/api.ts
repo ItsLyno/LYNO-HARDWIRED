@@ -270,6 +270,8 @@ export interface GameInfo {
   /** Where it was found; null for a folder set by hand. */
   store: string | null;
   instances: number;
+  /** The game the build is for. */
+  build: boolean;
 }
 
 export interface PluginError {

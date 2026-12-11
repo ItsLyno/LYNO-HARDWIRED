@@ -8,7 +8,7 @@ use lyno_core::coop;
 use lyno_core::diagnose;
 use lyno_core::download::{Downloader, PartEvent};
 use lyno_core::game::{self, GameInstall};
-use lyno_core::games::Game;
+use lyno_core::games::{Game, CYBERPUNK};
 use lyno_core::github::{GitHub, PublishedBuild};
 use lyno_core::history;
 use lyno_core::install::{self, Installer};
@@ -30,9 +30,6 @@ use crate::AppState;
 
 pub(crate) const MO2_PROCESS: &str = "ModOrganizer.exe";
 const DEFAULT_PROFILE: &str = "LYNO";
-/// The game the LYNO//HARDWIRED build is for.
-const BUILD_GAME: &str = "cyberpunk2077";
-
 /// Errors cross the IPC boundary as plain strings for the UI to show.
 pub(crate) type CmdResult<T> = Result<T, String>;
 
@@ -171,7 +168,7 @@ pub fn get_status(state: TauriState<'_, AppState>) -> Status {
     }
     let game = state.game();
     // Patch names follow CD Projekt's numbering (`compare_patch`): other games' versions would read wrong.
-    let exe = settings.game_dir().filter(|d| game.id == BUILD_GAME && game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
+    let exe = settings.game_dir().filter(|d| game.id == CYBERPUNK && game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
     let built_for = install::has_build(&inst).then(|| installed_manifest(&inst)).flatten();
     let game_mismatch = exe.as_ref().zip(built_for.as_ref()).and_then(|(exe, m)| game::check(&m.game_version, m.game_exe.as_deref(), exe));
     let coop_available = built_for.as_ref().is_some_and(|m| m.has_coop());
@@ -412,6 +409,9 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
             None => return Err(err(e)),
         },
     };
+    if manifest.game != settings.build_game() {
+        return Err(format!("Сборка в канале обновлений для другой игры ({}), а установлена для {}", manifest.game, settings.build_game()));
+    }
     *state.manifest.lock().unwrap() = online.then(|| manifest.clone());
 
     let current = ModList::load(&inst.modlist_path(&manifest.profile)).unwrap_or_default();
@@ -1539,14 +1539,17 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
     let custom = dir.is_some();
     let target = settings::resolve_install_dir(dir, settings::build_dir(&data_dir))?;
-    let known = state.settings.lock().unwrap().instances.iter().find(|i| i.build).cloned();
+    let (known, build_game) = {
+        let s = state.settings.lock().unwrap();
+        (s.instances.iter().find(|i| i.build).cloned(), s.build_game().to_owned())
+    };
     let entry = match known {
         Some(e) if !custom || e.dir == target => e,
         Some(e) if !Instance::new(&e.dir).is_installed() => {
             // Not installed yet: allow changing the build folder before the first download.
             let mut s = state.settings.lock().unwrap();
             s.instances.retain(|i| !i.build);
-            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: BUILD_GAME.into(), build: true }
+            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: build_game.clone(), build: true }
         }
         Some(e) => {
             return Err(format!(
@@ -1554,7 +1557,7 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
                 e.dir.display()
             ));
         }
-        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: BUILD_GAME.into(), build: true },
+        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: build_game.clone(), build: true },
     };
     use_instance(&state, entry)
 }
@@ -1611,6 +1614,8 @@ pub struct GameInfo {
     /// Where it was found; none for a folder set by hand or no folder.
     store: Option<&'static str>,
     instances: usize,
+    /// The game the build is for.
+    build: bool,
 }
 
 #[derive(Serialize)]
@@ -1640,6 +1645,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     store: found.as_ref().map(|f| f.store),
                     dir: set.or(found.map(|f| f.path)),
                     instances: settings.instances.iter().filter(|i| i.game == g.id).count(),
+                    build: g.id == settings.build_game(),
                 }
             })
             .collect::<Vec<_>>()

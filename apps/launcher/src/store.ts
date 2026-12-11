@@ -564,9 +564,6 @@ export function activeInstance(settings: Settings | null): InstanceEntry | null 
   return settings?.instances.find((i) => i.dir === settings.instanceDir) ?? null;
 }
 
-/** The game the LYNO//HARDWIRED build is for. */
-export const BUILD_GAME = "cyberpunk2077";
-
 export interface InstallAsk {
   file: string;
   after: string | null;

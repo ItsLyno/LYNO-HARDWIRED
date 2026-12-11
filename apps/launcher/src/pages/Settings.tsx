@@ -8,7 +8,7 @@ import { NexusAccount } from "../components/NexusAccount";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
-import { activeInstance, BUILD_GAME, isRepairOnly, useApp, type SettingsTab } from "../store";
+import { activeInstance, isRepairOnly, useApp, type SettingsTab } from "../store";
 import { GamePicker } from "../components/GamePicker";
 import { Slider } from "../components/Slider";
 
@@ -349,7 +349,7 @@ function Profiles() {
         ))}
       </div>
       <div className="panel">
-        <InstanceSetup build={settings?.activeGame === BUILD_GAME && !instances.some((i) => i.build)} />
+        <InstanceSetup build={!!games?.games.find((g) => g.id === settings?.activeGame)?.build && !instances.some((i) => i.build)} />
       </div>
     </section>
   );
