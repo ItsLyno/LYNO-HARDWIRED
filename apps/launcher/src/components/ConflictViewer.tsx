@@ -1,9 +1,10 @@
-import { ArrowRight, Boxes, ChevronDown, ChevronUp, FileStack, RefreshCw, Search, X } from "lucide-react";
+import { ArrowRight, Boxes, ChevronDown, ChevronUp, FileStack, RefreshCw, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, OVERWRITE, type ArchiveConflicts, type Conflicts, type ModConflicts } from "../api";
 import { plural } from "../format";
 import { useApp } from "../store";
 import { Chip } from "./Chip";
+import { Dialog, DialogClose } from "./Dialog";
 
 type Tab = "files" | "archives";
 type Filter = "all" | "dead" | "archives";
@@ -71,9 +72,6 @@ export function ConflictViewer({
 
   useEffect(() => {
     void refresh();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
   }, []);
 
   const files = new Map((data?.files ?? []).map((m) => [m.modFolder, m] as const));
@@ -123,147 +121,143 @@ export function ConflictViewer({
   const names = { title, number, onPick: pick };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="panel flex h-full max-h-[960px] w-full max-w-[1500px] flex-col overflow-hidden bg-surface shadow-2xl">
-        <div className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">Конфликты модов</div>
-            <div className="truncate text-xs text-muted">Какие включённые моды заменяют файлы и ресурсы друг друга и что в итоге попадает в игру</div>
-          </div>
-          {data && (
-            <div className="flex items-center gap-4 text-xs text-muted">
-              <span>
-                <span className="font-mono text-fg tabular-nums">{mods.length}</span> {plural(mods.length, "мод", "мода", "модов")} с конфликтами
-              </span>
-              {deadCount > 0 && (
-                <span className="text-bad">
-                  <span className="font-mono tabular-nums">{deadCount}</span> не {plural(deadCount, "действует", "действуют", "действуют")} целиком или частично
-                </span>
-              )}
-            </div>
-          )}
-          <button onClick={() => void refresh()} title="Перечитать с диска" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
-            <RefreshCw size={15} />
-          </button>
-          <button onClick={onClose} aria-label="Закрыть" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
-            <X size={16} />
-          </button>
+    <Dialog onClose={onClose} className="h-full max-h-[960px] max-w-[1500px]">
+      <div className="flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold">Конфликты модов</div>
+          <div className="truncate text-xs text-muted">Какие включённые моды заменяют файлы и ресурсы друг друга и что в итоге попадает в игру</div>
         </div>
-
-        {error ? (
-          <p className="px-5 py-8 text-center text-[13px] text-bad">{error}</p>
-        ) : data && mods.length === 0 ? (
-          <div className="mx-auto max-w-xl px-5 py-12 text-center text-[13px] text-muted">
-            <p className="mb-4 text-fg">Конфликтов нет: ни один файл и ни один ресурс архива не встречается в двух включённых модах.</p>
-            <p>{FILE_RULE}</p>
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1">
-            <div className="flex w-96 shrink-0 flex-col border-r border-line">
-              <div className="space-y-2 p-3 pb-2">
-                <label className="relative block">
-                  <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Поиск мода"
-                    spellCheck={false}
-                    className="h-8 w-full rounded-full bg-raised pr-4 pl-9 text-[13px] outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
-                  />
-                </label>
-                <div className="flex gap-1">
-                  <Chip active={filter === "all"} onClick={() => setFilter("all")} count={mods.length}>
-                    Все
-                  </Chip>
-                  <Chip active={filter === "dead"} onClick={() => setFilter("dead")} count={deadCount}>
-                    Не действуют
-                  </Chip>
-                  <Chip active={filter === "archives"} onClick={() => setFilter("archives")} count={archives.size}>
-                    Архивы
-                  </Chip>
-                </div>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto pb-2">
-                {data === null && <p className="px-4 py-2 text-[13px] text-muted">Читаю файлы модов…</p>}
-                {data && shown.length === 0 && <p className="px-4 py-2 text-[13px] text-muted">Ничего не найдено</p>}
-                {shown.map((m) => {
-                  const mf = files.get(m);
-                  const ma = archives.get(m);
-                  return (
-                    <button
-                      key={m}
-                      onClick={() => setCurrent(m)}
-                      className={`flex w-full items-start gap-3 px-4 py-2 text-left transition-colors ${m === current ? "bg-raised" : "hover:bg-raised/50"}`}
-                    >
-                      <span className="w-7 shrink-0 pt-px text-right font-mono text-[11px] text-faint tabular-nums">{number(m)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className={`block truncate text-[13px] ${m === current ? "text-fg" : "text-fg/85"}`}>{title(m)}</span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
-                          {mf && <Tally icon={FileStack} won={sum(mf.wins.map((o) => o.files))} lost={mf.lost} />}
-                          {ma && <Tally icon={Boxes} won={sum(ma.wins.map((o) => o.resources))} lost={sum(ma.loses.map((o) => o.resources))} />}
-                          {isDead(m) && <span className="text-bad">{filesDead(mf) ? "не действует" : "архив не действует"}</span>}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="border-t border-line px-4 py-2.5 text-[11px] leading-4 text-faint">
-                <span className="inline-flex items-center gap-1">
-                  <FileStack size={11} /> файлы
-                </span>
-                <span className="ml-3 inline-flex items-center gap-1">
-                  <Boxes size={11} /> ресурсы архивов
-                </span>
-                <span className="ml-3 text-ok">+ свои в игре</span>
-                <span className="ml-2 text-warn">− закрыты</span>
-              </div>
-            </div>
-
-            <div className="min-w-0 flex-1 overflow-y-auto">
-              {current && data && (
-                <div className="px-7 py-6">
-                  <div className="flex items-baseline gap-3">
-                    <span className="font-mono text-sm text-faint tabular-nums">#{number(current)}</span>
-                    <h2 className="min-w-0 truncate text-lg font-semibold">{title(current)}</h2>
-                  </div>
-                  <div className="mt-4 flex gap-1 border-b border-line">
-                    <TabButton active={activeTab === "files"} disabled={!f} onClick={() => setTab("files")} icon={FileStack} count={f ? f.lost + sum(f.wins.map((o) => o.files)) : 0}>
-                      Файлы
-                    </TabButton>
-                    <TabButton
-                      active={activeTab === "archives"}
-                      disabled={!a}
-                      onClick={() => setTab("archives")}
-                      icon={Boxes}
-                      count={a ? sum(a.wins.map((o) => o.resources)) + sum(a.loses.map((o) => o.resources)) : 0}
-                    >
-                      Ресурсы архивов
-                    </TabButton>
-                  </div>
-                  {moveError && <p className="mt-4 text-[13px] text-bad">{moveError}</p>}
-                  {activeTab === "files" && f ? (
-                    <Ladder key={`files|${current}`} {...fileLadder(f, rank)} self={current} rule={ORDER_RULE.files} unit={FILES} move={move} {...names} />
-                  ) : a ? (
-                    <Ladder
-                      key={`archives|${current}`}
-                      {...archiveLadder(a, data, rank)}
-                      self={current}
-                      rule={ORDER_RULE[data.archiveOrder]}
-                      unit={RESOURCES}
-                      archives
-                      // Alphabetical: the archives' names decide, the list doesn't.
-                      move={data.archiveOrder === "alphabetical" ? null : move}
-                      {...names}
-                    />
-                  ) : null}
-                </div>
-              )}
-            </div>
+        {data && (
+          <div className="flex items-center gap-4 text-xs text-muted">
+            <span>
+              <span className="font-mono text-fg tabular-nums">{mods.length}</span> {plural(mods.length, "мод", "мода", "модов")} с конфликтами
+            </span>
+            {deadCount > 0 && (
+              <span className="text-bad">
+                <span className="font-mono tabular-nums">{deadCount}</span> не {plural(deadCount, "действует", "действуют", "действуют")} целиком или частично
+              </span>
+            )}
           </div>
         )}
+        <button onClick={() => void refresh()} title="Перечитать с диска" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
+          <RefreshCw size={15} />
+        </button>
+        <DialogClose onClick={onClose} />
       </div>
-    </div>
+
+      {error ? (
+        <p className="px-5 py-8 text-center text-[13px] text-bad">{error}</p>
+      ) : data && mods.length === 0 ? (
+        <div className="mx-auto max-w-xl px-5 py-12 text-center text-[13px] text-muted">
+          <p className="mb-4 text-fg">Конфликтов нет: ни один файл и ни один ресурс архива не встречается в двух включённых модах.</p>
+          <p>{FILE_RULE}</p>
+        </div>
+      ) : (
+        <div className="flex min-h-0 flex-1">
+          <div className="flex w-96 shrink-0 flex-col border-r border-line">
+            <div className="space-y-2 p-3 pb-2">
+              <label className="relative block">
+                <Search size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-faint" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Поиск мода"
+                  spellCheck={false}
+                  className="h-8 w-full rounded-full bg-raised pr-4 pl-9 text-[13px] outline-none placeholder:text-faint focus:ring-1 focus:ring-neon/50"
+                />
+              </label>
+              <div className="flex gap-1">
+                <Chip active={filter === "all"} onClick={() => setFilter("all")} count={mods.length}>
+                  Все
+                </Chip>
+                <Chip active={filter === "dead"} onClick={() => setFilter("dead")} count={deadCount}>
+                  Не действуют
+                </Chip>
+                <Chip active={filter === "archives"} onClick={() => setFilter("archives")} count={archives.size}>
+                  Архивы
+                </Chip>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto pb-2">
+              {data === null && <p className="px-4 py-2 text-[13px] text-muted">Читаю файлы модов…</p>}
+              {data && shown.length === 0 && <p className="px-4 py-2 text-[13px] text-muted">Ничего не найдено</p>}
+              {shown.map((m) => {
+                const mf = files.get(m);
+                const ma = archives.get(m);
+                return (
+                  <button
+                    key={m}
+                    onClick={() => setCurrent(m)}
+                    className={`flex w-full items-start gap-3 px-4 py-2 text-left transition-colors ${m === current ? "bg-raised" : "hover:bg-raised/50"}`}
+                  >
+                    <span className="w-7 shrink-0 pt-px text-right font-mono text-[11px] text-faint tabular-nums">{number(m)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className={`block truncate text-[13px] ${m === current ? "text-fg" : "text-fg/85"}`}>{title(m)}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+                        {mf && <Tally icon={FileStack} won={sum(mf.wins.map((o) => o.files))} lost={mf.lost} />}
+                        {ma && <Tally icon={Boxes} won={sum(ma.wins.map((o) => o.resources))} lost={sum(ma.loses.map((o) => o.resources))} />}
+                        {isDead(m) && <span className="text-bad">{filesDead(mf) ? "не действует" : "архив не действует"}</span>}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="border-t border-line px-4 py-2.5 text-[11px] leading-4 text-faint">
+              <span className="inline-flex items-center gap-1">
+                <FileStack size={11} /> файлы
+              </span>
+              <span className="ml-3 inline-flex items-center gap-1">
+                <Boxes size={11} /> ресурсы архивов
+              </span>
+              <span className="ml-3 text-ok">+ свои в игре</span>
+              <span className="ml-2 text-warn">− закрыты</span>
+            </div>
+          </div>
+
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            {current && data && (
+              <div className="px-7 py-6">
+                <div className="flex items-baseline gap-3">
+                  <span className="font-mono text-sm text-faint tabular-nums">#{number(current)}</span>
+                  <h2 className="min-w-0 truncate text-lg font-semibold">{title(current)}</h2>
+                </div>
+                <div className="mt-4 flex gap-1 border-b border-line">
+                  <TabButton active={activeTab === "files"} disabled={!f} onClick={() => setTab("files")} icon={FileStack} count={f ? f.lost + sum(f.wins.map((o) => o.files)) : 0}>
+                    Файлы
+                  </TabButton>
+                  <TabButton
+                    active={activeTab === "archives"}
+                    disabled={!a}
+                    onClick={() => setTab("archives")}
+                    icon={Boxes}
+                    count={a ? sum(a.wins.map((o) => o.resources)) + sum(a.loses.map((o) => o.resources)) : 0}
+                  >
+                    Ресурсы архивов
+                  </TabButton>
+                </div>
+                {moveError && <p className="mt-4 text-[13px] text-bad">{moveError}</p>}
+                {activeTab === "files" && f ? (
+                  <Ladder key={`files|${current}`} {...fileLadder(f, rank)} self={current} rule={ORDER_RULE.files} unit={FILES} move={move} {...names} />
+                ) : a ? (
+                  <Ladder
+                    key={`archives|${current}`}
+                    {...archiveLadder(a, data, rank)}
+                    self={current}
+                    rule={ORDER_RULE[data.archiveOrder]}
+                    unit={RESOURCES}
+                    archives
+                    // Alphabetical: the archives' names decide, the list doesn't.
+                    move={data.archiveOrder === "alphabetical" ? null : move}
+                    {...names}
+                  />
+                ) : null}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

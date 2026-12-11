@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, Power, PowerOff, FolderOpen, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, X, type LucideIcon, TriangleAlert, Undo2, ArrowUp, Plus, RotateCw, CircleArrowUp, Wrench, Palette, Eraser, PackagePlus, SeparatorHorizontal, ScrollText, History, Anchor, Info, Link2, UserRound, Layers } from "lucide-react";
+import { ChevronRight, ExternalLink, Power, PowerOff, FolderOpen, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, type LucideIcon, TriangleAlert, Undo2, ArrowUp, Plus, RotateCw, CircleArrowUp, Wrench, Palette, Eraser, PackagePlus, SeparatorHorizontal, ScrollText, History, Anchor, Info, Link2, UserRound, Layers } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { api, OVERWRITE, type ModRow, type Need, type UserRow } from "../api";
 import { Button } from "../components/Button";
@@ -12,6 +12,7 @@ import { Notices } from "../components/Notices";
 import { PageTitle } from "../components/PageTitle";
 import { formatBytes, plural } from "../format";
 import { activeInstance, useApp } from "../store";
+import { Dialog, DialogClose } from "../components/Dialog";
 
 type Mod = Extract<ModRow, { kind: "mod" }>;
 type UserMod = Extract<UserRow, { kind: "mod" }>;
@@ -43,7 +44,7 @@ type Target = {
 type Menu = { target: Target; x: number; y: number };
 /** `after`: where a new separator goes. */
 /** `many`: every selected row a delete goes to. */
-type Dialog = { kind: "metadata" | "delete" | "reinstall" | "rollback" | "rename" | "color" | "separator" | "toMod" | "clear" | "logs" | "conflicts"; target: Target; after?: string | null; many?: Target[] };
+type DialogRequest = { kind: "metadata" | "delete" | "reinstall" | "rollback" | "rename" | "color" | "separator" | "toMod" | "clear" | "logs" | "conflicts"; target: Target; after?: string | null; many?: Target[] };
 
 /** MO2's folder of the separator above the player's own mods (`plan::USER_SEPARATOR`). */
 const USER_SEPARATOR = "LYNO USER MODS_separator";
@@ -105,7 +106,7 @@ export function Mods() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<DialogRequest | null>(null);
   const [history, setHistory] = useState(false);
   const [allConflicts, setAllConflicts] = useState(false);
   // Typing anywhere on the page searches, as in Explorer: a letter outside a text field goes to the search box.
@@ -781,7 +782,7 @@ function ModMenu(props: {
   onSwitch: (ts: Target[], enabled: boolean) => void;
   locked: boolean;
   lockReason: string;
-  onDialog: (d: Dialog) => void;
+  onDialog: (d: DialogRequest) => void;
   onClose: () => void;
 }) {
   const { run, settings, userMods, build, refreshBuild, refreshUserMods, setPage, verify } = useApp();
@@ -795,7 +796,7 @@ function ModMenu(props: {
   const requiredBy = buildMods.filter((m) => m.installed && m.enabled && !m.removed && m.requires.includes(t.id ?? ""));
   const spec = buildMods.find((m) => m.id === t.id);
   const removable = own || (t.optional && t.installed && requiredBy.length === 0);
-  const dialog = (kind: Dialog["kind"], after?: string | null) => () => props.onDialog({ kind, target: t, after });
+  const dialog = (kind: DialogRequest["kind"], after?: string | null) => () => props.onDialog({ kind, target: t, after });
   // A player's build mod comes again with the build (repair), which needs MO2 closed; an archive install waits for it.
   const repair = !!t.id && !author;
   const lock = props.locked ? props.lockReason : undefined;
@@ -1000,7 +1001,7 @@ function ModMenu(props: {
   );
 }
 
-function ModDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void }) {
+function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => void }) {
   const { run, settings, status, refreshUserMods, refreshBuild, startRepair, startRollback } = useApp();
   const t = dialog.target;
   const initial = { rename: t.kind === "separator" ? t.label : t.folder, separator: "", toMod: "Overwrite" }[dialog.kind as string] ?? "";
@@ -1008,12 +1009,6 @@ function ModDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void })
   const [color, setColor] = useState(t.color ?? "#3cf2a0");
   const [keepSettings, setKeepSettings] = useState(false);
   const repair = !!t.id && !settings?.authorMode;
-
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, []);
 
   const act = (action: () => Promise<unknown>) => {
     onClose();
@@ -1043,7 +1038,7 @@ function ModDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void })
     />
   );
 
-  const view: Record<Exclude<Dialog["kind"], "logs" | "metadata" | "conflicts">, { title: string; body: ReactNode; confirm: string; danger?: boolean; ok: () => void }> = {
+  const view: Record<Exclude<DialogRequest["kind"], "logs" | "metadata" | "conflicts">, { title: string; body: ReactNode; confirm: string; danger?: boolean; ok: () => void }> = {
     delete: t.kind === "separator" ? {
       title: "Удалить разделитель?",
       body: <p>Моды под ним останутся на своих местах.</p>,
@@ -1176,37 +1171,32 @@ function ModDialog({ dialog, onClose }: { dialog: Dialog; onClose: () => void })
       },
     };
   }
-  const v = view[dialog.kind as Exclude<Dialog["kind"], "logs" | "metadata" | "conflicts">];
+  const v = view[dialog.kind as Exclude<DialogRequest["kind"], "logs" | "metadata" | "conflicts">];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-8" role="dialog" aria-modal="true" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="panel flex w-full max-w-md flex-col overflow-hidden bg-surface shadow-2xl">
-        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
-          <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold">{v.title}</div>
-            <div className="truncate text-xs text-muted">{t.label}</div>
-          </div>
-          <button onClick={onClose} aria-label="Отмена" className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-raised hover:text-fg">
-            <X size={16} />
-          </button>
+    <Dialog onClose={onClose} className="max-w-md">
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-semibold">{v.title}</div>
+          <div className="truncate text-xs text-muted">{t.label}</div>
         </div>
-        <div className="space-y-2 px-5 py-4 text-[13px] text-muted">{v.body}</div>
-        <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
-          <Button variant="ghost" onClick={onClose}>
-            Отмена
-          </Button>
-          <Button
-            variant="primary"
-            autoFocus={!named}
-            disabled={named && (!newName || newName === initial)}
-            onClick={v.ok}
-            className={v.danger ? "!bg-bad !text-fg !shadow-none" : ""}
-          >
-            {v.confirm}
-          </Button>
-        </div>
+        <DialogClose onClick={onClose} label="Отмена" />
       </div>
-    </div>
+      <div className="space-y-2 px-5 py-4 text-[13px] text-muted">{v.body}</div>
+      <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+        <Button variant="ghost" onClick={onClose}>
+          Отмена
+        </Button>
+        <Button
+          variant={v.danger ? "danger" : "primary"}
+          autoFocus={!named}
+          disabled={named && (!newName || newName === initial)}
+          onClick={v.ok}
+        >
+          {v.confirm}
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 
