@@ -1453,6 +1453,10 @@ pub fn stop_game(state: TauriState<'_, AppState>) {
 pub async fn last_run(app: AppHandle) -> CmdResult<Option<diagnose::RunReport>> {
     let state = app.state::<AppState>();
     let Some(since) = state.last_launch.lock().unwrap().take() else { return Ok(None) };
+    // The logs it reads are Cyberpunk's frameworks' (redscript, RED4ext, CET).
+    if state.game().id != CYBERPUNK {
+        return Ok(None);
+    }
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
     let profile = profile(&inst);
     let report = tauri::async_runtime::spawn_blocking(move || diagnose::last_run(&inst, &profile, since)).await.map_err(err)?;

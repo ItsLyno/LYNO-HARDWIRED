@@ -328,7 +328,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
             className="onboarding-fade flex flex-col items-center gap-4 outline-none"
           >
             <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="h-9 w-auto" />
-            <span className="font-mono text-xs text-muted">Cyberpunk 2077 · Mod Organizer 2</span>
+            <span className="font-mono text-xs text-muted">Mod Organizer 2 · {gameName}</span>
           </button>
         )}
 

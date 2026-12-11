@@ -8,12 +8,13 @@ import { UpdateProgress } from "./UpdateProgress";
 /** What stands between the player and a working game, on the page itself: a healthy setup shows nothing.
  *  Everything that can wait (updates, the last run's errors) is in the header's `Inbox`. */
 export function Notices() {
-  const { status, progress, openSettings } = useApp();
+  const { status, progress, openSettings, games, settings } = useApp();
+  const gameName = games?.games.find((g) => g.id === settings?.activeGame)?.name ?? "игры";
   return (
     <div className="space-y-3 empty:hidden [&:not(:empty)]:mt-4">
       {progress && <UpdateProgress progress={progress} />}
       {status && !status.gameFound && (
-        <Alert tone="bad" icon={FolderSearch} title="Игра не найдена" text="Без папки Cyberpunk 2077 игру не запустить">
+        <Alert tone="bad" icon={FolderSearch} title="Игра не найдена" text={`Без папки ${gameName} игру не запустить`}>
           <Button onClick={() => openSettings("game")}>
             Указать в настройках
           </Button>

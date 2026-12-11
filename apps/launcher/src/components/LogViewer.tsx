@@ -76,7 +76,7 @@ export function LogViewer({ onClose, initialPath }: { onClose: () => void; initi
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold">Логи игры</div>
-          <div className="truncate text-xs text-muted">Overwrite: что записали RED4ext, CET, redscript, TweakXL и другие моды</div>
+          <div className="truncate text-xs text-muted">Overwrite: логи и файлы, которые записали игра и моды</div>
         </div>
         <button onClick={() => void refresh()} title="Обновить" className="inline-flex size-8 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-fg">
           <RefreshCw size={15} />
