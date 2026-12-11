@@ -31,6 +31,11 @@ pub struct GameInstall {
 }
 
 impl Detect {
+    /// The game's exe, relative to its folder, with `/`.
+    pub fn exe(&self) -> &str {
+        &self.exe
+    }
+
     pub fn exe_path(&self, game_dir: &Path) -> PathBuf {
         self.exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c))
     }

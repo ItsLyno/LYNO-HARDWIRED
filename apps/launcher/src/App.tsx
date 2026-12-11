@@ -46,8 +46,9 @@ export default function App() {
     setPage,
     startUpdate,
   } = useApp();
-  // First start without any MO2 instance, or explicitly re-opened from Settings.
-  const firstRun = primaryAction(status, build, !!progress, settings) === "setup";
+  // First start without any MO2 instance, or explicitly re-opened from Settings. A game without one shows its
+  // own setup in place of the mod list.
+  const firstRun = primaryAction(status, build, !!progress, settings) === "setup" && settings?.instances.length === 0;
   const showOnboarding = onboardingOpen || firstRun;
   const PageView = pages[page];
 

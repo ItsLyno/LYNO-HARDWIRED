@@ -1596,6 +1596,7 @@ fn switch(state: &AppState, game: &'static Game, change: impl FnOnce(&mut Settin
 pub struct GameInfo {
     id: String,
     name: String,
+    exe: String,
     /// `data:` URL; none: the UI draws the initials.
     cover: Option<String>,
     /// The game's folder: the one set for it, else the first found.
@@ -1627,6 +1628,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                 GameInfo {
                     id: g.id.clone(),
                     name: g.name.clone(),
+                    exe: g.detect.exe().to_owned(),
                     cover: g.cover_url(),
                     store: found.as_ref().map(|f| f.store),
                     dir: set.or(found.map(|f| f.path)),

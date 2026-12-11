@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GamePicker } from "./GamePicker";
 import { api, gameDir, setGameDir, type DefaultPaths, type GameInstall } from "../api";
 import logo from "../assets/logo.webp";
 import slashes from "../assets/slashes.webp";
@@ -54,7 +55,11 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
     refreshStatus,
     refreshBuild,
     refreshNexus,
+    games,
   } = useApp();
+  const game = games?.games.find((g) => g.id === settings?.activeGame);
+  const gameName = game?.name ?? "игры";
+  const activeGame = settings?.activeGame;
 
   const [step, setStep] = useState<Step>("splash");
   const [paths, setPaths] = useState<DefaultPaths | null>(null);
@@ -124,7 +129,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
     return () => {
       alive = false;
     };
-  }, [refreshBuild, refreshNexus, refreshStatus]);
+  }, [refreshBuild, refreshNexus, refreshStatus, activeGame]);
 
   useEffect(() => {
     if (settings) setBeta(settings.beta);
@@ -344,10 +349,11 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
               Проверяем окружение, <span className="text-muted">игру и доступ к сборке</span>
             </StepHeading>
 
+            <GamePicker />
             <div className="grid grid-cols-3 gap-3">
               <CheckCard
                 icon={<Gamepad2 size={16} />}
-                title="Cyberpunk 2077"
+                title={gameName}
                 state={checksLoading ? "checking" : status?.gameFound ? "ready" : "warn"}
                 statusText={
                   checksLoading
@@ -360,7 +366,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                 }
                 detail={
                   status?.gameDir ??
-                  (detectedGames && detectedGames.length > 0 ? detectedGames[0].path : "Укажите папку с Cyberpunk2077.exe")
+                  (detectedGames && detectedGames.length > 0 ? detectedGames[0].path : `Укажите папку с ${game?.exe.split("/").pop() ?? "игрой"}`)
                 }
                 action={
                   <Button size="sm" className="mt-3" onClick={() => void pickGameFolder()}>
@@ -447,7 +453,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
         {step === "features" && (
           <div key="features" className="onboarding-step w-full max-w-[840px] space-y-5">
             <div className="flex items-end justify-between gap-8">
-              <StepHeading sub="Оболочка над портативным Mod Organizer 2 для Cyberpunk 2077">
+              <StepHeading sub={`Оболочка над портативным Mod Organizer 2 для ${gameName}`}>
                 Как устроен LYNO//HARDWIRED
               </StepHeading>
               <p className="max-w-xs text-right text-[13px] leading-relaxed text-muted">
@@ -636,8 +642,8 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                           {mode === "build"
                             ? "Сюда распакуются MO2 и все моды сборки. Лучше выбрать быстрый SSD с запасом места."
                             : mode === "mo2"
-                              ? "Лаунчер скачает последнюю версию MO2 и сразу настроит её на Cyberpunk 2077."
-                              : "Укажите папку портативного MO2 для Cyberpunk 2077, где лежат ModOrganizer.exe и portable.txt."}
+                              ? `Лаунчер скачает последнюю версию MO2 и сразу настроит её на ${gameName}.`
+                              : `Укажите папку портативного MO2 для ${gameName}, где лежат ModOrganizer.exe и portable.txt.`}
                         </div>
                       </div>
                       {mode !== "existing" && paths && (

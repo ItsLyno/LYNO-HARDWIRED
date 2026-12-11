@@ -258,6 +258,47 @@ export interface GameInstall {
   store: string;
 }
 
+export interface GameInfo {
+  id: string;
+  name: string;
+  /** The exe, from the game's folder, with `/`. */
+  exe: string;
+  /** `data:` URL; null: initials instead. */
+  cover: string | null;
+  /** Its folder: the one set, else the first found. */
+  dir: string | null;
+  /** Where it was found; null for a folder set by hand. */
+  store: string | null;
+  instances: number;
+}
+
+export interface PluginError {
+  dir: string;
+  message: string;
+}
+
+export interface Games {
+  /** Games on this machine first. */
+  games: GameInfo[];
+  errors: PluginError[];
+}
+
+export interface ProfileRow {
+  name: string;
+  /** build: the build's list; coop: the author's set; own: a profile of the player's MO2. */
+  kind: "build" | "coop" | "own";
+  active: boolean;
+}
+
+export interface InstanceProfiles {
+  name: string;
+  dir: string;
+  build: boolean;
+  active: boolean;
+  /** Empty for a build not installed yet. */
+  profiles: ProfileRow[];
+}
+
 export type UpdateEvent =
   | { kind: "step"; index: number; total: number; label: string }
   | { kind: "bytes"; done: number; total: number }
@@ -645,6 +686,16 @@ export const api = isTauri()
       getSettings: () => invoke<Settings>("get_settings"),
       saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
       detectGames: () => invoke<GameInstall[]>("detect_games"),
+      games: () => invoke<Games>("games"),
+      /** Shows the game: its first instance, or none until one is set up. */
+      gameSelect: (id: string) => invoke<void>("game_select", { id }),
+      /** The active game's instances with their profiles. */
+      profiles: () => invoke<InstanceProfiles[]>("profiles"),
+      profileSelect: (dir: string, name: string) => invoke<void>("profile_select", { dir, name }),
+      /** In the active instance, a player's MO2; MO2 closed. Opened at once. */
+      profileCreate: (name: string, copyFrom: string | null) => invoke<void>("profile_create", { name, copyFrom }),
+      profileRename: (from: string, to: string) => invoke<void>("profile_rename", { from, to }),
+      profileDelete: (name: string) => invoke<void>("profile_delete", { name }),
       getStatus: () => invoke<Status>("get_status"),
       /** Null for the player's own MO2. */
       fetchBuild: () => invoke<BuildInfo | null>("fetch_build"),
@@ -777,7 +828,7 @@ export const api = isTauri()
       instanceSelect: (dir: string) => invoke<void>("instance_select", { dir }),
       /** The build's own profile or Coop (the author's mod set, made from the manifest). MO2 and the game closed. */
       setCoop: (active: boolean) => invoke<void>("set_coop", { active }),
-      /** The player's portable MO2 for Cyberpunk. */
+      /** The player's portable MO2 for the active game. */
       instanceAdd: (dir: string) => invoke<void>("instance_add", { dir }),
       /** Switches to the build's instance (at `dir` or the default path); installing it is `startUpdate`. */
       instanceAddBuild: (dir?: string | null) => invoke<void>("instance_add_build", { dir: dir || null }),

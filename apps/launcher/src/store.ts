@@ -7,6 +7,8 @@ import {
   type BuildInfo,
   type BuiltRelease,
   type DownloadItem,
+  type Games,
+  type InstanceProfiles,
   type InstanceEntry,
   type LauncherUpdate,
   type NexusJob,
@@ -90,6 +92,10 @@ interface AppStore {
   fileOver: (DropSpot & { outside?: boolean }) | null;
   /** Errors in the logs of the game's last run, not yet dismissed. */
   runReport: RunReport | null;
+  /** Games the launcher manages; null until loaded. */
+  games: Games | null;
+  /** The active game's instances with their MO2 profiles. */
+  profileTree: InstanceProfiles[];
   /** The play button was pressed (ms since epoch); cleared once that run is looked at. */
   launchedAt: number | null;
   /** `forget`: the same errors don't show again after later runs. */
@@ -98,6 +104,8 @@ interface AppStore {
   openSettings: (tab: SettingsTab) => void;
   closeSettings: () => void;
   refreshStatus: () => Promise<void>;
+  refreshGames: () => Promise<void>;
+  selectGame: (id: string) => Promise<boolean>;
   refreshBuild: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<boolean>;
   startUpdate: () => Promise<void>;
@@ -199,6 +207,8 @@ export const useApp = create<AppStore>((set, get) => ({
   drag: null,
   overwrite: null,
   fileOver: null,
+  games: null,
+  profileTree: [],
   installAsks: [],
   runReport: null,
   launchedAt: null,
@@ -216,8 +226,8 @@ export const useApp = create<AppStore>((set, get) => ({
   refreshStatus: async () => {
     try {
       const before = get().status;
-      const [settings, status] = await Promise.all([api.getSettings(), api.getStatus()]);
-      set({ settings, status });
+      const [settings, status, profileTree] = await Promise.all([api.getSettings(), api.getStatus(), api.profiles()]);
+      set({ settings, status, profileTree });
       // The game closed, or never showed up after the play button (it died at start): what its logs say.
       const { launchedAt } = get();
       const closed = !!before?.gameRunning && !status.gameRunning;
@@ -504,6 +514,18 @@ export const useApp = create<AppStore>((set, get) => ({
     const named = name === ask.target.replaces ? null : name;
     void api.installArchive(ask.file, ask.after, named).catch((e) => set({ error: String(e) }));
   },
+  refreshGames: async () => {
+    try {
+      set({ games: await api.games() });
+    } catch (e) {
+      set({ error: String(e) });
+    }
+  },
+  selectGame: async (id) => {
+    const ok = await get().switchInstance(() => api.gameSelect(id));
+    if (ok) void get().refreshGames();
+    return ok;
+  },
   switchInstance: async (op) => {
     try {
       await op();
@@ -542,32 +564,8 @@ export function activeInstance(settings: Settings | null): InstanceEntry | null 
   return settings?.instances.find((i) => i.dir === settings.instanceDir) ?? null;
 }
 
-export interface Profile {
-  key: string;
-  name: string;
-  kind: "build" | "own" | "coop";
-  dir: string;
-  active: boolean;
-  /** Coop is a second profile of the build's own folder, not a copy of it. */
-  select: () => Promise<void>;
-}
-
-export function profiles(settings: Settings | null, status: Status | null): Profile[] {
-  const coop = !!status?.coopActive;
-  return (settings?.instances ?? []).flatMap((i) => {
-    const here = i.dir === settings?.instanceDir;
-    const own: Profile = {
-      key: i.dir,
-      name: i.name,
-      kind: i.build ? "build" : "own",
-      dir: i.dir,
-      active: here && !(i.build && coop),
-      select: () => (here ? api.setCoop(false) : api.instanceSelect(i.dir)),
-    };
-    if (!(here && i.build && status?.coopAvailable)) return [own];
-    return [own, { key: `${i.dir}#coop`, name: `${i.name} Coop`, kind: "coop", dir: i.dir, active: coop, select: () => api.setCoop(true) }];
-  });
-}
+/** The game the LYNO//HARDWIRED build is for. */
+export const BUILD_GAME = "cyberpunk2077";
 
 export interface InstallAsk {
   file: string;

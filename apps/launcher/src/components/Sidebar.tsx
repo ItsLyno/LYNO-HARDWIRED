@@ -1,7 +1,11 @@
+import { ContextMenu } from "@base-ui/react/context-menu";
 import { Plus, Rocket, Settings as SettingsIcon, Users } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { api, type InstanceProfiles, type ProfileRow } from "../api";
 import logo from "../assets/logo.webp";
-import { activeInstance, profiles, useApp, type Profile } from "../store";
+import { activeInstance, useApp } from "../store";
+import { GamePicker } from "./GamePicker";
+import { ProfileDialog, type ProfileEdit } from "./ProfileDialog";
 import { Downloads, Limits, Updates } from "./SidebarStatus";
 import { slotRef } from "./Slot";
 
@@ -14,34 +18,55 @@ export function Sidebar() {
       <div data-tauri-drag-region className="flex h-12 shrink-0 items-center px-4">
         <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-4.5 w-auto" />
       </div>
+      <div className="shrink-0 px-2 pb-1">
+        <GamePicker variant="card" />
+      </div>
       <MainNav />
     </aside>
   );
 }
 
 function MainNav() {
-  const { page, setPage, openSettings, settings, status, progress, switchInstance } = useApp();
+  const { page, setPage, openSettings, settings, profileTree } = useApp();
   const isBuild = !!activeInstance(settings)?.build;
+  const [edit, setEdit] = useState<{ edit: ProfileEdit; instance: string } | null>(null);
+  const titled = profileTree.length > 1;
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <Label action={<IconButton label="Добавить профиль MO2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
-          Профили
-        </Label>
-        {profiles(settings, status).map((p) => (
-          <div key={p.key}>
-            <button
-              disabled={!!progress && !p.active}
-              onClick={() => (p.active ? setPage("mods") : void switchInstance(p.select))}
-              title={p.kind === "coop" ? "Только моды автора, как у всех игроков" : p.dir}
-              className={`${ROW} ${rowTone(p.active && page === "mods")} ${p.active ? "font-medium text-fg" : ""} disabled:opacity-50`}
+        {profileTree.length === 0 && (
+          <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
+            Профили
+          </Label>
+        )}
+        {profileTree.map((i) => (
+          <div key={i.dir}>
+            <Label
+              action={
+                i.active && !i.build ? (
+                  <IconButton
+                    label="Новый профиль"
+                    onClick={() => setEdit({ instance: i.name, edit: { kind: "create", from: i.profiles.find((p) => p.active)?.name ?? "Default" } })}
+                  >
+                    <Plus size={14} />
+                  </IconButton>
+                ) : undefined
+              }
             >
-              <ProfileMark profile={p} />
-              <span className="min-w-0 flex-1 truncate">{p.name}</span>
-            </button>
-            {p.active && page === "mods" && <div ref={slotRef("categories")} />}
+              <span title={i.dir} className="truncate">{titled ? i.name : "Профили"}</span>
+            </Label>
+            {i.profiles.length === 0 && (
+              <ProfileButton instance={i} row={{ name: "Не установлена", kind: "build", active: false }} />
+            )}
+            {i.profiles.map((p) => (
+              <div key={p.name}>
+                <ProfileButton instance={i} row={p} onEdit={(e) => setEdit({ instance: i.name, edit: e })} />
+                {p.active && page === "mods" && <div ref={slotRef("categories")} />}
+              </div>
+            ))}
           </div>
         ))}
+        {edit && <ProfileDialog edit={edit.edit} instance={edit.instance} onClose={() => setEdit(null)} />}
         {settings?.authorMode && isBuild && (
           <>
             <Label>Автор</Label>
@@ -65,7 +90,57 @@ function MainNav() {
   );
 }
 
-function ProfileMark({ profile }: { profile: Profile }) {
+/** A profile of the sidebar. Right click on a player's profile of the active instance edits it. */
+function ProfileButton(props: { instance: InstanceProfiles; row: ProfileRow; onEdit?: (edit: ProfileEdit) => void }) {
+  const { page, setPage, progress, switchInstance } = useApp();
+  const { instance, row } = props;
+  const open = () => switchInstance(() => (instance.profiles.length ? api.profileSelect(instance.dir, row.name) : api.instanceSelect(instance.dir)));
+  const button = (
+    <button
+      disabled={!!progress && !row.active}
+      onClick={() => (row.active ? setPage("mods") : void open())}
+      title={row.kind === "coop" ? "Только моды автора, как у всех игроков" : undefined}
+      className={`${ROW} ${rowTone(row.active && page === "mods")} ${row.active ? "font-medium text-fg" : ""} disabled:opacity-50`}
+    >
+      <ProfileMark profile={row} />
+      <span className="min-w-0 flex-1 truncate">{row.name}</span>
+      {row.kind === "build" && instance.profiles.length > 0 && <span className="rounded-full border border-line px-1.5 text-[10px] text-faint">сборка</span>}
+    </button>
+  );
+  if (row.kind !== "own" || !instance.active || !props.onEdit) return button;
+  const onEdit = props.onEdit;
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger render={<div />}>{button}</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className="z-60 outline-none">
+          <ContextMenu.Popup className="popover w-48 p-1 text-[13px] shadow-lg outline-none">
+            {!row.active && <MenuItem onClick={() => void open()}>Открыть</MenuItem>}
+            <MenuItem onClick={() => onEdit({ kind: "rename", name: row.name })}>Переименовать…</MenuItem>
+            <MenuItem onClick={() => onEdit({ kind: "create", from: row.name })}>Копировать…</MenuItem>
+            <ContextMenu.Separator className="mx-1 my-1 border-t border-line" />
+            <MenuItem danger onClick={() => onEdit({ kind: "delete", name: row.name })}>
+              Удалить…
+            </MenuItem>
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function MenuItem(props: { onClick: () => void; danger?: boolean; children: ReactNode }) {
+  return (
+    <ContextMenu.Item
+      onClick={props.onClick}
+      className={`flex h-8 cursor-default items-center rounded-md px-2.5 outline-none select-none data-highlighted:bg-raised ${props.danger ? "text-bad" : "text-fg"}`}
+    >
+      {props.children}
+    </ContextMenu.Item>
+  );
+}
+
+function ProfileMark({ profile }: { profile: ProfileRow }) {
   if (profile.kind === "coop") return <Users size={16} className={profile.active ? "text-accent" : "text-faint"} />;
   return (
 <span className={`mx-1 size-2 shrink-0 rounded-full ${profile.active ? "bg-accent" : "bg-faint/60"}`} />

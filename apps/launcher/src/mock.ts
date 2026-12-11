@@ -42,6 +42,9 @@ import type {
   LogFile,
   Executable,
   FileDropHandlers,
+  Games,
+  InstanceProfiles,
+  ProfileRow,
 } from "./api";
 // Read only inside calls, after api.ts (which imports this file) has run.
 import { gameDir, OVERWRITE } from "./api";
@@ -593,8 +596,32 @@ async function simulateFomodInstall(id: number) {
 
 function useInstance(entry: InstanceEntry) {
   const instances = settings.instances.some((i) => i.dir === entry.dir) ? settings.instances : [...settings.instances, entry];
-  settings = { ...settings, instanceDir: entry.dir, instances };
+  settings = { ...settings, activeGame: entry.game, instanceDir: entry.dir, instances };
   status = { ...status, mo2Installed: true, installedVersion: entry.build ? build.installedVersion : null };
+  ownProfiles[entry.dir] ??= { list: ["Default"], selected: "Default" };
+}
+
+const GAMES = [
+  { id: "cyberpunk2077", name: "Cyberpunk 2077", exe: "bin/x64/Cyberpunk2077.exe", dir: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam" },
+  { id: "stardewvalley", name: "Stardew Valley", exe: "Stardew Valley.exe", dir: "C:\\GOG Games\\Stardew Valley", store: "GOG" },
+];
+
+const ownProfiles: Record<string, { list: string[]; selected: string }> = {};
+
+function ownOf(dir: string) {
+  return (ownProfiles[dir] ??= { list: ["Default", "Тест модов"], selected: "Default" });
+}
+
+function activeOwn() {
+  if (settings.instances.find((i) => i.dir === settings.instanceDir)?.build) throw new Error("Профили сборки пишет лаунчер: создавайте свои в своём Mod Organizer 2");
+  return ownOf(settings.instanceDir);
+}
+
+function freeProfileName(own: { list: string[] }, name: string) {
+  const n = name.trim();
+  if (!n) throw new Error("Название не может быть пустым");
+  if (own.list.some((p) => p.toLowerCase() === n.toLowerCase())) throw new Error(`Профиль «${n}» уже есть`);
+  return n;
 }
 
 export const mock = {
@@ -1000,6 +1027,55 @@ export const mock = {
     throw new Error(`Архива мода «${folder}» нет в загрузках Mod Organizer 2: скачайте мод заново и перетащите его в список`);
   },
   instanceSelect: async (dir: string) => useInstance(settings.instances.find((i) => i.dir === dir)!),
+  games: async (): Promise<Games> => {
+    await delay(150);
+    return {
+      games: GAMES.map((g) => ({ ...g, cover: null, instances: settings.instances.filter((i) => i.game === g.id).length })),
+      errors: [{ dir: "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\plugins\\bg3", message: "api = 2: этот лаунчер читает api = 1" }],
+    };
+  },
+  gameSelect: async (id: string) => {
+    const first = settings.instances.find((i) => i.game === id);
+    settings = { ...settings, activeGame: id, instanceDir: first?.dir ?? "", gameDirs: { ...settings.gameDirs, [id]: GAMES.find((g) => g.id === id)!.dir } };
+    status = { ...status, mo2Installed: !!first, installedVersion: first?.build ? build.installedVersion : null, gameDir: gameDir(settings), gameFound: true };
+  },
+  profiles: async (): Promise<InstanceProfiles[]> =>
+    settings.instances
+      .filter((i) => i.game === settings.activeGame)
+      .map((i) => {
+        const here = i.dir === settings.instanceDir;
+        if (i.build) {
+          const rows: ProfileRow[] = [{ name: "LYNO", kind: "build", active: here && !status.coopActive }];
+          if (status.coopAvailable) rows.push({ name: "Coop", kind: "coop", active: here && status.coopActive });
+          return { name: i.name, dir: i.dir, build: true, active: here, profiles: rows };
+        }
+        const own = ownOf(i.dir);
+        return { name: i.name, dir: i.dir, build: false, active: here, profiles: own.list.map((name) => ({ name, kind: "own" as const, active: here && own.selected === name })) };
+      }),
+  profileSelect: async (dir: string, name: string) => {
+    const entry = settings.instances.find((i) => i.dir === dir)!;
+    if (dir !== settings.instanceDir) useInstance(entry);
+    if (entry.build) status = { ...status, coopActive: name === "Coop" };
+    else ownOf(dir).selected = name;
+  },
+  profileCreate: async (name: string, _copyFrom: string | null) => {
+    const own = activeOwn();
+    const n = freeProfileName(own, name);
+    own.list = [...own.list, n].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    own.selected = n;
+  },
+  profileRename: async (from: string, to: string) => {
+    const own = activeOwn();
+    const n = freeProfileName(own, to);
+    own.list = own.list.map((p) => (p === from ? n : p));
+    if (own.selected === from) own.selected = n;
+  },
+  profileDelete: async (name: string) => {
+    const own = activeOwn();
+    if (own.list.length < 2) throw new Error("Это единственный профиль: без профиля MO2 не запустится");
+    own.list = own.list.filter((p) => p !== name);
+    if (own.selected === name) own.selected = own.list[0];
+  },
   setCoop: async (active: boolean) => {
     status = { ...status, coopActive: active };
   },

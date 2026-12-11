@@ -13,7 +13,9 @@ import { Notices } from "../components/Notices";
 import { PageTitle } from "../components/PageTitle";
 import { Slot } from "../components/Slot";
 import { formatBytes, plural } from "../format";
-import { activeInstance, useApp } from "../store";
+import { activeInstance, BUILD_GAME, useApp } from "../store";
+import { GameCover } from "../components/GamePicker";
+import { InstanceSetup } from "../components/InstanceSetup";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { Checkbox } from "../components/Checkbox";
 
@@ -250,6 +252,7 @@ export function Mods() {
 
   // The player's own MO2: the whole list is their section.
   const isBuild = !!activeInstance(settings)?.build;
+  if (!activeInstance(settings) || (!isBuild && status && !status.mo2Installed)) return <NoInstance />;
   if (!build && isBuild) {
     return (
       <div className="mx-auto max-w-[1600px]">
@@ -1498,6 +1501,27 @@ function navSections(nav: NavItem[]): NavEntry[] {
   }
   // A section of one category is just a longer name for it.
   return out.map((e) => ("section" in e && e.items.length === 1 ? { item: e.items[0].item, label: `${e.section} · ${e.items[0].label}` } : e));
+}
+
+/** The game has no MO2 yet, or the one it had is gone: where to get one, in place of the list. */
+function NoInstance() {
+  const { settings, games } = useApp();
+  const game = games?.games.find((g) => g.id === settings?.activeGame);
+  if (!game || !settings) return null;
+  return (
+    <div className="mx-auto max-w-2xl py-10">
+      <div className="flex flex-col items-center text-center">
+        <GameCover game={game} className="mb-4 h-24 w-18 text-xl" />
+        <h1 className="text-base font-semibold">Для {game.name} ещё нет Mod Organizer 2</h1>
+        <p className="mt-1 text-[13px] text-muted">
+          {game.dir ? `Игра найдена: ${game.dir}` : "Игра не найдена: укажите её папку в настройках, без неё MO2 не запустит игру."}
+        </p>
+      </div>
+      <div className="panel mt-6">
+        <InstanceSetup key={game.id} build={game.id === BUILD_GAME} />
+      </div>
+    </div>
+  );
 }
 
 function isBuildMod(m: Mod | UserMod): m is Mod {

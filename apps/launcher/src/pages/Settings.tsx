@@ -8,23 +8,25 @@ import { NexusAccount } from "../components/NexusAccount";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
-import { activeInstance, isRepairOnly, profiles, useApp, type SettingsTab } from "../store";
+import { activeInstance, BUILD_GAME, isRepairOnly, useApp, type SettingsTab } from "../store";
+import { GamePicker } from "../components/GamePicker";
 import { Slider } from "../components/Slider";
 
 export function Settings() {
-  const { settings, saveSettings, run, setPage, openOnboarding, settingsTab: tab, closeSettings } = useApp();
+  const { settings, games, saveSettings, run, setPage, openOnboarding, settingsTab: tab, closeSettings } = useApp();
   const [draft, setDraft] = useState<SettingsT | null>(settings);
   const [saved, setSaved] = useState(false);
   const [detectNote, setDetectNote] = useState<string | null>(null);
   const [report, setReport] = useState<{ busy: boolean; path: string | null }>({ busy: false, path: null });
 
   useEffect(() => {
-    if (settings && !draft) setDraft(settings);
+    if (settings && (!draft || draft.activeGame !== settings.activeGame)) setDraft(settings);
   }, [settings, draft]);
+  const game = games?.games.find((g) => g.id === settings?.activeGame);
   if (!draft) return null;
 
   // Instances and the check interval change through their own calls, not the Save button.
-  const editable = (s: SettingsT | null) => s && { ...s, instanceDir: null, instances: null, updateCheckHours: null, beta: null };
+  const editable = (s: SettingsT | null) => s && { ...s, activeGame: null, instanceDir: null, instances: null, updateCheckHours: null, beta: null };
   const dirty = JSON.stringify(editable(draft)) !== JSON.stringify(editable(settings));
   const isBuild = !!activeInstance(settings)?.build;
   // Applied at once, not through the Save button; the draft follows so a later save doesn't undo it.
@@ -77,7 +79,10 @@ export function Settings() {
       {tab === "game" && (
         <>
       <div className="panel divide-y divide-line/60">
-        <Field label="Папка Cyberpunk 2077" hint="Папка, в которой лежит bin\x64\Cyberpunk2077.exe.">
+        <Field label="Игра" hint="Моды, профили и запуск — для выбранной игры.">
+          <GamePicker />
+        </Field>
+        <Field label={`Папка ${game?.name ?? "игры"}`} hint={game ? `Папка, в которой лежит ${game.exe.replaceAll("/", "\\")}.` : ""}>
           <div className="flex gap-2">
             <Input value={gameDir(draft) ?? ""} onChange={(v) => update(setGameDir(draft, v || null))} />
             <Button
@@ -243,7 +248,7 @@ function SettingsNav() {
 
 
 export const SETTINGS_TABS: [SettingsTab, string, LucideIcon][] = [
-  ["profiles", "Профили", Layers],
+  ["profiles", "Mod Organizer 2", Layers],
   ["game", "Игра", Gamepad2],
   ["background", "Фон", Image],
   ["updates", "Обновления", RotateCw],
@@ -303,30 +308,30 @@ function BackgroundSettings() {
 }
 
 function Profiles() {
-  const { settings, status, switchInstance, progress } = useApp();
+  const { settings, profileTree, games, switchInstance, progress } = useApp();
   const instances = settings?.instances ?? [];
-  const tags = { build: "сборка", own: "свой MO2", coop: "кооператив" };
+  const game = games?.games.find((g) => g.id === settings?.activeGame);
   return (
     <section className="space-y-3">
       <div>
-        <h2 className="text-base font-semibold">Профиль Mod Organizer 2</h2>
+        <h2 className="text-base font-semibold">Mod Organizer 2{game ? ` для ${game.name}` : ""}</h2>
         <p className="mt-0.5 text-[13px] text-muted">
-          Каждый профиль — отдельная папка MO2 со своими модами. Кнопка «Играть» и список модов работают с активным профилем.
+          Каждая установка — отдельная папка MO2 со своими модами и профилями. Профили переключаются в боковой панели.
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {profiles(settings, status).map((p) => (
+        {profileTree.map((i) => ({ key: i.dir, name: i.name, dir: i.dir, active: i.active, kind: i.build ? ("build" as const) : ("own" as const) })).map((p) => (
           <button
             key={p.key}
             disabled={p.active || !!progress}
-            onClick={() => switchInstance(p.select)}
+            onClick={() => switchInstance(() => api.instanceSelect(p.dir))}
             className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
               p.active ? "ring-1 ring-accent" : "hover:bg-raised/60 disabled:opacity-60"
             }`}
           >
             <span className="flex w-full items-center gap-2">
               <span className="truncate text-sm font-medium">{p.name}</span>
-              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{tags[p.kind]}</span>
+              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{p.kind === "build" ? "сборка" : "свой MO2"}</span>
               <span className="flex-1" />
               {p.active ? (
                 <span className="flex items-center gap-1 text-[12px] text-accent">
@@ -337,20 +342,14 @@ function Profiles() {
                 <span className="text-[12px] text-muted">Переключиться</span>
               )}
             </span>
-            {p.kind === "coop" ? (
-              <span className="block w-full text-[12px] text-faint">
-                Только моды автора, как у всех игроков. Свои моды в этом профиле выключены, список не меняется.
-              </span>
-            ) : (
-              <span className="block w-full truncate font-mono text-[12px] text-faint" title={p.dir}>
-                {p.dir}
-              </span>
-            )}
+            <span className="block w-full truncate font-mono text-[12px] text-faint" title={p.dir}>
+              {p.dir}
+            </span>
           </button>
         ))}
       </div>
       <div className="panel">
-        <InstanceSetup build={!instances.some((i) => i.build)} />
+        <InstanceSetup build={settings?.activeGame === BUILD_GAME && !instances.some((i) => i.build)} />
       </div>
     </section>
   );
