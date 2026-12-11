@@ -38,6 +38,19 @@ pub struct Checker {
     /// mods go into one folder side by side (Stardew Valley's SMAPI mods and their `manifest.json`).
     #[serde(default)]
     folder_with: Option<String>,
+    /// Top-level folders the checker moves into a data folder: Witcher 3 archives often hold `modX/content/`
+    /// without the `mods/` it goes into.
+    #[serde(default)]
+    folder_moves: Vec<FolderMove>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FolderMove {
+    name: crate::games::Glob,
+    /// What the folder holds at its top, so a wrapper of the archive named like a mod is looked through.
+    holding: String,
+    to: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -189,11 +202,23 @@ impl Checker {
     fn makes_valid(&self, rel: &str) -> bool {
         match rel.split_once('/') {
             Some((dir, rest)) => {
-                self.data_dirs.iter().any(|d| d.eq_ignore_ascii_case(dir))
+                self.is_data_dir(dir)
                     || self.folder_with.as_deref().is_some_and(|f| f.eq_ignore_ascii_case(rest))
+                    || self.folder_move(dir).is_some_and(|m| rest.split_once('/').is_some_and(|(top, _)| top.eq_ignore_ascii_case(&m.holding)))
             }
             None => self.moved_to(rel).is_some(),
         }
+    }
+
+    fn is_data_dir(&self, dir: &str) -> bool {
+        self.data_dirs.iter().any(|d| d.eq_ignore_ascii_case(dir))
+    }
+
+    fn folder_move(&self, dir: &str) -> Option<&FolderMove> {
+        if self.is_data_dir(dir) {
+            return None;
+        }
+        self.folder_moves.iter().find(|m| m.name.matches(dir))
     }
 
     fn moved_to(&self, file: &str) -> Option<&str> {
@@ -201,11 +226,14 @@ impl Checker {
     }
 
     /// Where a file goes in the mod folder, `rel` being its path from the mod
-    /// root: MO2's checker moves some loose files into data folders and drops
-    /// loose images and text.
+    /// root: MO2's checker moves some loose files and top folders into data folders
+    /// and drops loose images and text.
     pub fn place(&self, rel: &str) -> Option<String> {
-        if rel.contains('/') {
-            Some(rel.to_owned())
+        if let Some((dir, _)) = rel.split_once('/') {
+            Some(match self.folder_move(dir) {
+                Some(m) => format!("{}/{rel}", m.to.trim_end_matches('/')),
+                None => rel.to_owned(),
+            })
         } else if ext_in(rel, &self.drop) {
             None
         } else if let Some(to) = self.moved_to(rel) {
@@ -454,6 +482,28 @@ mod tests {
 
     fn stardew() -> &'static Checker {
         &crate::games::stardew().archive
+    }
+
+    fn parts() -> Checker {
+        toml::from_str(
+            r#"data_dirs = ["mods", "dlc", "bin"]
+drop = [".txt"]
+folder_moves = [{ name = "mod*", holding = "content", to = "mods" }, { name = "dlc*", holding = "content", to = "dlc" }]"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn folders_named_as_parts_of_a_mod_move_into_their_data_folder() {
+        let loose = parts().layout(&names(&["modFoo/content/blob0.bundle", "dlcFoo/content/x.w3strings", "readme.txt", "bin/config/a.xml"]));
+        assert_eq!(targets(&loose), ["mods/modFoo/content/blob0.bundle", "dlc/dlcFoo/content/x.w3strings", "bin/config/a.xml"]);
+        let packed = parts().layout(&names(&["Foo 1.2/Mods/modFoo/content/blob0.bundle", "Foo 1.2/DLC/dlcFoo/content/a.bundle"]));
+        assert_eq!(targets(&packed), ["Mods/modFoo/content/blob0.bundle", "DLC/dlcFoo/content/a.bundle"], "data folders stay");
+        let wrapped = parts().layout(&names(&["modFoo/Mods/modFoo/content/blob0.bundle"]));
+        assert_eq!(targets(&wrapped), ["Mods/modFoo/content/blob0.bundle"], "a wrapper named like a mod holds no content");
+        assert_eq!(parts().layout(&names(&["modFoo/scripts/a.ws"])), Layout::Mo2(Mo2Reason::Layout));
+        assert_eq!(parts().place("modFoo/content/scripts/a.ws").as_deref(), Some("mods/modFoo/content/scripts/a.ws"), "a FOMOD's file");
+        assert_eq!(parts().place("mods/modFoo/content/scripts/a.ws").as_deref(), Some("mods/modFoo/content/scripts/a.ws"));
     }
 
     #[test]
