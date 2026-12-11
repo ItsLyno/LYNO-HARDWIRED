@@ -1,0 +1,59 @@
+id = "cyberpunk2077"
+name = "Cyberpunk 2077"
+
+[rules]
+# Cyberpunk frameworks write files while the game runs. Through MO2's virtual file system new files
+# land in `overwrite/`, files that already exist in a mod are changed in place. These are generated
+# per machine and game version and never ship:
+#
+# - `r6/cache/`: redscript bundle (`final.redscripts`, `.bk`), REDmod deployment (`r6/cache/modded/`)
+#   and the MO2 plugin's copies of game caches. Built against the author's game version; a stale copy
+#   breaks the game.
+# - `archive/pc/mod/modlist.txt`: archive load order the MO2 Cyberpunk plugin regenerates before every
+#   launch from the MO2 order.
+# - logs: `*.log` (CET, CET mods, TweakXL, ArchiveXL), `r6/logs/` (redscript), `red4ext/logs/`,
+#   `tools/redmod/bin/REDmodLog.txt` (REDmod deploy).
+# - Advanced Crash Reporter (`bin/x64/plugins/AdvancedCrashReporter/`): crash reports and the
+#   `reports/watch/` snapshots, the inventory of installed mods and caches of engine symbols, rewritten
+#   on every launch.
+# - `r6/storages/RedIMGRetriever/`: icon cache the mod rebuilds on its own (tens of MB).
+# - `r6/storages/RedscriptConfigFramework/*.cached.json`: the framework's copy of each mod's config.
+# - `r6/storages/LynoEconomy/*.tsv`: output of the author's price scanner, not read by the game.
+#
+# Mod settings (CET `config.json`/`bindings.json`, per-mod `db.sqlite3` and json files, Mod Settings
+# `red4ext/plugins/mod_settings/user.ini`) do ship: they are what makes a modpack configured.
+runtime = [
+    "r6/cache/**",
+    "r6/logs/**",
+    "red4ext/logs/**",
+    "bin/x64/plugins/advancedcrashreporter/reports/**",
+    "bin/x64/plugins/advancedcrashreporter/*.cache",
+    "bin/x64/plugins/advancedcrashreporter/mod-inventory.txt",
+    "r6/storages/redimgretriever/**",
+    "r6/storages/redscriptconfigframework/**/*.cached.json",
+    "r6/storages/lynoeconomy/**/*.tsv",
+    "archive/pc/mod/modlist.txt",
+    "tools/redmod/bin/redmodlog.txt",
+    "**/*.log",
+]
+
+# Files a player changes, in game or by hand, inside a mod: CET `bindings.json`, a CET mod's
+# `db.sqlite3`, Mod Settings `user.ini`. By extension, so it is a guess. TweakXL / ArchiveXL `.yaml`
+# and `.xl` are content, never rewritten by the game. Codeware keeps the persistent fields of mods'
+# scriptable services (their settings, among others) in `red4ext/plugins/Codeware/Persistent/` and
+# rewrites it on every launch.
+settings = [
+    "**/*.json",
+    "**/*.ini",
+    "**/*.toml",
+    "**/*.cfg",
+    "**/*.conf",
+    "**/*.xml",
+    "**/*.sqlite",
+    "**/*.sqlite3",
+    "**/*.db",
+    "red4ext/plugins/codeware/persistent/**",
+]
+
+# Profile-local game settings (graphics, keybinds), tied to the author's hardware.
+private_profile_files = ["usersettings.json"]

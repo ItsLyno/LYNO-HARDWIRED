@@ -203,7 +203,7 @@ pub fn pending(inst: &Instance, installed: &Manifest) -> Result<Pending> {
 /// If a mod was edited between packing and publishing, the recorded hash no
 /// longer matches its folder and the integrity check reports it as changed:
 /// a pending change for the next release, which is what it is.
-pub fn adopt(inst: &Instance, manifest: &Manifest, out_dir: Option<&Path>) -> Result<State> {
+pub fn adopt(inst: &Instance, game: &crate::games::Game, manifest: &Manifest, out_dir: Option<&Path>) -> Result<State> {
     for spec in manifest.mod_specs() {
         if !inst.mods_dir().join(&spec.name).is_dir() {
             return Err(Error::Manifest(format!(
@@ -245,7 +245,7 @@ pub fn adopt(inst: &Instance, manifest: &Manifest, out_dir: Option<&Path>) -> Re
     let state = State {
         build_version: Some(manifest.build_version.clone()),
         base_hash: Some(manifest.base.hash.clone()),
-        base_files: base_files(inst.root(), &manifest.profile, out_dir)?.into_iter().map(|f| f.path).collect(),
+        base_files: base_files(inst.root(), game, &manifest.profile, out_dir)?.into_iter().map(|f| f.path).collect(),
         base_damaged: false,
         mods,
         removed: Default::default(),

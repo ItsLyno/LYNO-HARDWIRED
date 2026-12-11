@@ -17,6 +17,8 @@ zstd.workspace = true
 ureq.workspace = true
 base64 = "0.22"
 zip = { version = "8", default-features = false, features = ["deflate"] }
+# Game definitions (`games/<id>/game.toml`).
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 # Mod archives from Nexus; pure Rust, so the launcher builds without a C toolchain for 7-Zip.
 sevenz-rust2 = { version = "0.23", default-features = false, features = ["bzip2", "deflate", "ppmd"] }
 # Nexus SSO; TLS on the same rustls + ring as ureq.

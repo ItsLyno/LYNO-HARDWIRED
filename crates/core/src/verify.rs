@@ -34,7 +34,8 @@ use serde::Serialize;
 use crate::files::{self, FileList};
 use crate::install::{is_player_file, Event};
 use crate::mo2::Instance;
-use crate::rules;
+use crate::games::Game;
+use crate::rules::{self, Rules};
 use crate::state::State;
 use crate::tree::{self, FileEntry};
 use crate::{Error, Result};
@@ -104,14 +105,14 @@ impl Files {
 /// of every build mod, so it takes as long as reading the whole build from
 /// disk; progress arrives as [`Event::Step`] per mod and [`Event::Bytes`].
 /// Writes file records for intact mods that have none.
-pub fn verify(inst: &Instance, state: &State, cancel: &AtomicBool, on: &mut dyn FnMut(Event)) -> Result<Report> {
+pub fn verify(inst: &Instance, game: &Game, state: &State, cancel: &AtomicBool, on: &mut dyn FnMut(Event)) -> Result<Report> {
     let mut damaged = Vec::new();
     let mut customized = Vec::new();
 
     let missing: Vec<String> = state
         .base_files
         .iter()
-        .filter(|rel| !is_player_file(rel) && !tree::from_slash(inst.root(), rel).is_file())
+        .filter(|rel| !is_player_file(&game.rules, rel) && !tree::from_slash(inst.root(), rel).is_file())
         .cloned()
         .collect();
     if !missing.is_empty() {
@@ -123,7 +124,7 @@ pub fn verify(inst: &Instance, state: &State, cancel: &AtomicBool, on: &mut dyn 
     }
 
     // List everything first so progress has a total.
-    let keep = |p: &str| rules::is_hashed(p) && !rules::is_generated(p);
+    let keep = |p: &str| rules::is_hashed(p) && !game.rules.is_generated(p);
     let mut mods = Vec::with_capacity(state.mods.len());
     let mut total_bytes = 0;
     for (id, m) in &state.mods {
@@ -151,7 +152,7 @@ pub fn verify(inst: &Instance, state: &State, cancel: &AtomicBool, on: &mut dyn 
         }
 
         let Some(record) = files::load(inst, id, &m.hash) else {
-            let shadows = settings_shadows(inst, current.iter().map(|(f, _)| f.path.as_str()));
+            let shadows = settings_shadows(&game.rules, inst, current.iter().map(|(f, _)| f.path.as_str()));
             if !shadows.is_empty() {
                 customized.push(Customized { id: id.clone(), folder: m.folder.clone(), files: Files::of(shadows) });
             }
@@ -162,8 +163,8 @@ pub fn verify(inst: &Instance, state: &State, cancel: &AtomicBool, on: &mut dyn 
             }
             continue;
         };
-        let mut diff = compare(&record, &current);
-        diff.settings.extend(settings_shadows(inst, record.files.keys().map(String::as_str)));
+        let mut diff = compare(&game.rules, &record, &current);
+        diff.settings.extend(settings_shadows(&game.rules, inst, record.files.keys().map(String::as_str)));
         if !diff.settings.is_empty() {
             customized.push(Customized { id: id.clone(), folder: m.folder.clone(), files: Files::of(diff.settings) });
         }
@@ -178,8 +179,8 @@ pub fn verify(inst: &Instance, state: &State, cancel: &AtomicBool, on: &mut dyn 
     Ok(Report { checked: state.mods.len(), damaged, customized })
 }
 
-fn settings_shadows<'a>(inst: &Instance, paths: impl Iterator<Item = &'a str>) -> Vec<String> {
-    paths.filter(|p| rules::is_settings(p) && !rules::is_generated(p) && tree::from_slash(&inst.overwrite_dir(), p).is_file())
+fn settings_shadows<'a>(rules: &Rules, inst: &Instance, paths: impl Iterator<Item = &'a str>) -> Vec<String> {
+    paths.filter(|p| rules.is_settings(p) && !rules.is_generated(p) && tree::from_slash(&inst.overwrite_dir(), p).is_file())
         .map(|p| format!("overwrite/{p}"))
         .collect()
 }
@@ -195,20 +196,20 @@ pub(crate) struct Diff {
 
 /// A new settings file in a mod folder is ignored like a changed one: some
 /// mods write their config next to themselves when it is first saved.
-pub(crate) fn compare(record: &FileList, current: &[(FileEntry, String)]) -> Diff {
+pub(crate) fn compare(rules: &Rules, record: &FileList, current: &[(FileEntry, String)]) -> Diff {
     let mut diff = Diff::default();
     let now: BTreeMap<&str, &str> = current.iter().map(|(f, h)| (f.path.as_str(), h.as_str())).collect();
     // Records of packages built before a file counted as generated still list it.
-    for (path, want) in record.files.iter().filter(|(p, _)| !rules::is_generated(p)) {
+    for (path, want) in record.files.iter().filter(|(p, _)| !rules.is_generated(p)) {
         match now.get(path.as_str()) {
             None => diff.missing.push(path.clone()),
             Some(h) if *h == want.blake3 => {}
-            Some(_) if rules::is_settings(path) => diff.settings.push(path.clone()),
+            Some(_) if rules.is_settings(path) => diff.settings.push(path.clone()),
             Some(_) => diff.changed.push(path.clone()),
         }
     }
     for path in now.keys() {
-        if !record.files.contains_key(*path) && !rules::is_settings(path) {
+        if !record.files.contains_key(*path) && !rules.is_settings(path) {
             diff.added.push(path.to_string());
         }
     }
@@ -313,7 +314,7 @@ mod tests {
         std::fs::remove_dir_all(inst.mods_dir().join("Gone")).unwrap();
 
         let mut events = Vec::new();
-        let report = verify(&inst, &state, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
+        let report = verify(&inst, crate::games::cyberpunk(), &state, &AtomicBool::new(false), &mut |e| events.push(e)).unwrap();
         assert_eq!(report.checked, 4);
         assert_eq!(
             report.damaged,
@@ -343,7 +344,7 @@ mod tests {
         assert!(matches!(events.last(), Some(Event::Done)));
         assert!(events.iter().any(|e| matches!(e, Event::Step { total: 3, .. })));
 
-        let cancelled = verify(&inst, &state, &AtomicBool::new(true), &mut |_| {});
+        let cancelled = verify(&inst, crate::games::cyberpunk(), &state, &AtomicBool::new(true), &mut |_| {});
         assert!(matches!(cancelled, Err(Error::Cancelled)));
     }
 
@@ -361,7 +362,7 @@ mod tests {
         // The game rewrote one and the reporter rotated the other away.
         write(&inst.mods_dir(), &format!("{acr}/engine-names.cache"), "new");
         std::fs::remove_file(inst.mods_dir().join(format!("{acr}/reports/watch/watch-00.txt"))).unwrap();
-        let report = verify(&inst, &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let report = verify(&inst, crate::games::cyberpunk(), &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
         assert_eq!(report.damaged, []);
     }
 
@@ -380,7 +381,7 @@ mod tests {
         // Without a record a changed setting can't be told from damage.
         write(&inst.mods_dir(), "OldBroken/config.json", "{\"fov\": 90}");
 
-        let report = verify(&inst, &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let report = verify(&inst, crate::games::cyberpunk(), &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
         assert_eq!(
             report.damaged,
             [Damaged { id: Some("old-broken".into()), folder: "OldBroken".into(), problem: Problem::Changed }]
@@ -390,7 +391,7 @@ mod tests {
 
         // With the record, the next check tells a setting from damage.
         write(&inst.mods_dir(), "Old/config.json", "{\"fov\": 90}");
-        let report = verify(&inst, &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
+        let report = verify(&inst, crate::games::cyberpunk(), &state, &AtomicBool::new(false), &mut |_| {}).unwrap();
         assert_eq!(report.damaged.len(), 1);
         assert_eq!(report.customized[0].id, "old");
     }

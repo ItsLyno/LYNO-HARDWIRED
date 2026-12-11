@@ -139,6 +139,7 @@ fn build_cmd(command: Command) -> ExitCode {
     }
 
     let opts = BuildOptions {
+        game: lyno_core::games::cyberpunk(),
         name: "LYNO//HARDWIRED".into(),
         profile,
         build_version: build_version.clone(),

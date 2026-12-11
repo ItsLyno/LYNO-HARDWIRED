@@ -8,6 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use lyno_core::author::{adopt, pending, Pending};
 use lyno_core::download::Downloader;
+use lyno_core::games;
 use lyno_core::install::{state_path, Event, Installer};
 use lyno_core::manifest::Manifest;
 use lyno_core::meta::ModMeta;
@@ -126,6 +127,7 @@ fn serve(dir: PathBuf) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>
 
 fn options(version: &str, base_url: &str, out: &Path, previous: Option<Manifest>) -> BuildOptions {
     BuildOptions {
+        game: games::cyberpunk(),
         name: "LYNO//HARDWIRED".into(),
         profile: "LYNO".into(),
         build_version: version.into(),
@@ -156,7 +158,7 @@ fn try_install(user: &Instance, manifest: &Manifest) -> (Vec<Action>, lyno_core:
     let p = plan(manifest, &state, &current);
     let actions = p.actions.clone();
     let mut events = Vec::new();
-    let result = Installer { inst: user, manifest, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) }
+    let result = Installer { inst: user, game: games::cyberpunk(), manifest, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) }
         .apply(&p, &mut |e| events.push(e));
     if result.is_ok() {
         assert!(matches!(events.last(), Some(Event::Done)));
@@ -183,7 +185,7 @@ fn preflight_warns_before_packing() {
     let author = tmp.path().join("author");
     let out = tmp.path().join("out");
     author_instance(&author);
-    assert_eq!(preflight(&author, "LYNO", "2.31", &out).unwrap(), Vec::<String>::new());
+    assert_eq!(preflight(&author, games::cyberpunk(), "LYNO", "2.31", &out).unwrap(), Vec::<String>::new());
 
     write(&author, "mods/No Nexus/x.archive", b"x");
     write(&author, "mods/Mine/x.archive", b"x");
@@ -194,7 +196,7 @@ fn preflight_warns_before_packing() {
     list.entries.splice(0..0, [Entry::enabled("No Nexus"), Entry::enabled("Gone")]);
     list.entries.extend([Entry::separator("LYNO USER MODS"), Entry::enabled("Mine")]);
     list.save(&path).unwrap();
-    let warnings = preflight(&author, "LYNO", "2.31", &out).unwrap();
+    let warnings = preflight(&author, games::cyberpunk(), "LYNO", "2.31", &out).unwrap();
     assert_eq!(warnings.len(), 4, "{warnings:?}");
     for expected in ["under LYNO USER MODS are not shipped: Mine", "\"Gone\" is in modlist.txt but has no folder",
         "\"No Nexus\": no Nexus mod id", "\"CET\" requires archive-mod, which is switched off"] {
@@ -203,7 +205,7 @@ fn preflight_warns_before_packing() {
 
     list.entries.iter_mut().find(|e| e.name == "Archive Mod").unwrap().state = EntryState::Enabled;
     list.save(&path).unwrap();
-    let warnings = preflight(&author, "LYNO", "2.31", &out).unwrap();
+    let warnings = preflight(&author, games::cyberpunk(), "LYNO", "2.31", &out).unwrap();
     assert_eq!(warnings.len(), 3, "{warnings:?}");
     let built = build(&author, &options("1.0.0", "http://x", &out, None), &mut |_| ModInfo::default(), &mut |_| {}).unwrap();
     assert_eq!(built.warnings, warnings);
@@ -219,7 +221,7 @@ fn repacked_mods_list_their_changed_files() {
     let out = tmp.path().join("out");
     author_instance(&author);
     let m1 = build(&author, &options("1.0.0", "http://x", &out, None), &mut |_| ModInfo::default(), &mut |_| {}).unwrap().manifest;
-    adopt(&Instance::new(&author), &m1, Some(&out)).unwrap();
+    adopt(&Instance::new(&author), games::cyberpunk(), &m1, Some(&out)).unwrap();
 
     let am = "mods/Archive Mod/bin/x64/plugins/cyber_engine_tweaks/mods/am";
     write(&author, "mods/Archive Mod/archive/pc/mod/a.archive", &noise(200_000, 3));
@@ -262,7 +264,7 @@ fn build_records_what_the_authors_coop_profile_enables() {
     );
     assert!(!m.base.parts.is_empty());
     assert!(
-        lyno_core::publish::base_files(&author, "LYNO", None).unwrap().iter().all(|f| !f.path.starts_with("profiles/Coop")),
+        lyno_core::publish::base_files(&author, games::cyberpunk(), "LYNO", None).unwrap().iter().all(|f| !f.path.starts_with("profiles/Coop")),
         "the Coop profile is made by the launcher"
     );
 }
@@ -785,7 +787,7 @@ fn build_install_update() {
     // CET's .asi and MO2's exe. Repair downloads only those again, keeps the
     // binding and doesn't count as an update; a repair with reset brings back
     // the build's binding.
-    let check_integrity = || verify(&user, &State::load(&state_path(&user)).unwrap(), &AtomicBool::new(false), &mut |_| {}).unwrap();
+    let check_integrity = || verify(&user, games::cyberpunk(), &State::load(&state_path(&user)).unwrap(), &AtomicBool::new(false), &mut |_| {}).unwrap();
     let repair = |ids: &[&str], base: bool, reset: bool| {
         let mut st = State::load(&state_path(&user)).unwrap();
         mark(&mut st, &ids.iter().map(|s| s.to_string()).collect::<Vec<_>>(), base, reset);
@@ -1028,7 +1030,7 @@ fn author_releases_from_launcher_instance() {
 
     let inst = Instance::new(tmp.path().join("launcher"));
     install(&inst, &m1);
-    let check = || verify(&inst, &State::load(&state_path(&inst)).unwrap(), &AtomicBool::new(false), &mut |_| {}).unwrap();
+    let check = || verify(&inst, games::cyberpunk(), &State::load(&state_path(&inst)).unwrap(), &AtomicBool::new(false), &mut |_| {}).unwrap();
     assert_eq!(pending(&inst, &m1).unwrap(), Pending::default());
     assert_eq!(check().damaged, []);
 
@@ -1075,7 +1077,7 @@ fn author_releases_from_launcher_instance() {
     assert!(!m2.mod_specs().any(|m| m.name == "My Test"));
     assert!(!m2.mod_specs().find(|m| m.name == "REDmod Thing").unwrap().enabled);
 
-    let st = adopt(&inst, &m2, Some(&out)).unwrap();
+    let st = adopt(&inst, games::cyberpunk(), &m2, Some(&out)).unwrap();
     assert_eq!(st.build_version.as_deref(), Some("1.1.0"));
     let record = st.last_update.as_ref().unwrap();
     assert_eq!((record.added.as_slice(), record.updated.as_slice()), (&["new-mod".to_string()][..], &["archive-mod".to_string()][..]));
@@ -1112,7 +1114,7 @@ fn author_releases_from_launcher_instance() {
 
     // The author takes back edits of a mod: its published package comes again from the
     // release, the list stays as they made it.
-    let installer = Installer { inst: &inst, manifest: &m2, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) };
+    let installer = Installer { inst: &inst, game: games::cyberpunk(), manifest: &m2, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) };
     let am = inst.mods_dir().join("Archive Mod");
     let am_settings = am.join("bin/x64/plugins/cyber_engine_tweaks/mods/am/settings.json");
     write(&am, "archive/pc/mod/a.archive", &noise(200_000, 11));
@@ -1144,7 +1146,7 @@ fn author_releases_from_launcher_instance() {
     // A build from another instance is not adopted.
     let other = Instance::new(tmp.path().join("other"));
     install(&other, &m1);
-    assert!(adopt(&other, &m2, None).unwrap_err().to_string().contains("\"New Mod\""));
+    assert!(adopt(&other, games::cyberpunk(), &m2, None).unwrap_err().to_string().contains("\"New Mod\""));
 }
 
 /// What a fake GitHub holds: the manifests on `main` and releases with assets.

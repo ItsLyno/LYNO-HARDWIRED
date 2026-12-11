@@ -14,6 +14,7 @@ pub mod error;
 pub mod files;
 pub mod fomod;
 pub mod game;
+pub mod games;
 pub mod github;
 pub mod hash;
 pub mod hash_cache;

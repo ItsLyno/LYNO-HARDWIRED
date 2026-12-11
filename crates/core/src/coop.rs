@@ -8,7 +8,7 @@ use crate::modlist::ModList;
 use crate::mo2::Instance;
 use crate::plan::coop_modlist;
 use crate::state::State;
-use crate::{rules, Error, Result};
+use crate::{Error, Result};
 
 /// Which profile the launcher works with is the player's choice: Coop is on while this marker is in
 /// the instance's launcher folder.
@@ -49,7 +49,7 @@ pub fn prepare(inst: &Instance, manifest: &Manifest, state: &State) -> Result<()
         for f in files.flatten().filter(|f| f.file_type().is_ok_and(|t| t.is_file())) {
             let name = f.file_name();
             let target = to.join(&name);
-            if !rules::is_private_profile_file(&name.to_string_lossy()) && !target.exists() {
+            if !crate::games::cyberpunk().rules.is_private_profile_file(&name.to_string_lossy()) && !target.exists() {
                 std::fs::copy(f.path(), &target).map_err(|e| Error::io(&target, e))?;
             }
         }

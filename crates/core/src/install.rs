@@ -19,7 +19,8 @@ use crate::mod_install;
 use crate::modlist::{Entry, EntryState, ModList};
 use crate::package;
 use crate::prefetch::{self, Job, Prefetch, Report};
-use crate::rules;
+use crate::games::Game;
+use crate::rules::{self, Rules};
 use crate::plan::{self, Action, UpdatePlan};
 use crate::state::{InstalledMod, OwnCopy, State};
 use crate::tree::{self, FileEntry};
@@ -162,6 +163,7 @@ pub fn restore_mod(inst: &Instance, id: &str) -> Result<()> {
 
 pub struct Installer<'a> {
     pub inst: &'a Instance,
+    pub game: &'a Game,
     pub manifest: &'a Manifest,
     pub downloader: &'a Downloader,
     pub cancel: &'a AtomicBool,
@@ -334,7 +336,7 @@ impl Installer<'_> {
                     unpack(i, pkg, &dest)?;
                     let base_files: Vec<String> = tree::list_files(&dest)?.into_iter().map(|f| f.path).collect();
                     package::merge_into(&dest, self.inst.root())?;
-                    remove_stale_base_files(self.inst.root(), &state.base_files, &base_files)?;
+                    remove_stale_base_files(&self.game.rules, self.inst.root(), &state.base_files, &base_files)?;
                     state.base_hash = Some(pkg.hash.clone());
                     state.base_files = base_files;
                     state.base_damaged = false;
@@ -348,14 +350,14 @@ impl Installer<'_> {
                         let old = state.mods.get(id);
                         if !old.is_some_and(|m| m.reset_settings) {
                             let record = old.and_then(|m| files::load(self.inst, id, &m.hash));
-                            keep_settings(&mods_dir.join(from_folder), &dest, &hashes, record.as_ref())?;
+                            keep_settings(&self.game.rules, &mods_dir.join(from_folder), &dest, &hashes, record.as_ref())?;
                         } else {
-                            backup_settings(&mods_dir.join(from_folder), &backup.join("mods").join(from_folder))?;
+                            backup_settings(&self.game.rules, &mods_dir.join(from_folder), &backup.join("mods").join(from_folder))?;
                         }
                     }
                     package::swap_folder(&dest, &mods_dir.join(&spec.name))?;
                     files::save(self.inst, &FileList::new(&spec.id, &spec.package.hash, &hashes))?;
-                    move_shadowing_files(&self.inst.overwrite_dir(), &mods_dir.join(&spec.name), &backup, reset_settings)?;
+                    move_shadowing_files(&self.game.rules, &self.inst.overwrite_dir(), &mods_dir.join(&spec.name), &backup, reset_settings)?;
                     if let Action::Update { from_folder, .. } | Action::Repair { from_folder, .. } = action {
                         if *from_folder != spec.name {
                             remove_dir(&mods_dir.join(from_folder))?;
@@ -516,7 +518,7 @@ impl Installer<'_> {
             }
             if keep_settings {
                 let record = files::load(self.inst, id, &installed.hash);
-                self::keep_settings(&dir, &staging, &hashes, record.as_ref())?;
+                self::keep_settings(&self.game.rules, &dir, &staging, &hashes, record.as_ref())?;
             }
             // A renamed folder is the mod by `[LYNO] id`, which the published `meta.ini` may lack.
             let meta_path = staging.join("meta.ini");
@@ -557,10 +559,10 @@ impl Installer<'_> {
 
 /// Deletes files an older base package installed that the new one dropped,
 /// e.g. an MO2 plugin the author removed.
-fn remove_stale_base_files(root: &Path, old: &[String], new: &[String]) -> Result<()> {
+fn remove_stale_base_files(rules: &Rules, root: &Path, old: &[String], new: &[String]) -> Result<()> {
     let new: std::collections::HashSet<String> = new.iter().map(|p| p.to_lowercase()).collect();
     for rel in old {
-        if new.contains(&rel.to_lowercase()) || is_player_file(rel) {
+        if new.contains(&rel.to_lowercase()) || is_player_file(rules, rel) {
             continue;
         }
         let path = tree::from_slash(root, rel);
@@ -575,9 +577,9 @@ fn remove_stale_base_files(root: &Path, old: &[String], new: &[String]) -> Resul
 
 /// Profile files that may have been shipped by an older build but have
 /// since become the player's own (saves, game settings).
-pub(crate) fn is_player_file(rel: &str) -> bool {
+pub(crate) fn is_player_file(rules: &Rules, rel: &str) -> bool {
     let mut parts = rel.splitn(3, '/');
-    matches!((parts.next(), parts.next(), parts.next()), (Some("profiles"), Some(_), Some(file)) if rules::is_private_profile_file(file))
+    matches!((parts.next(), parts.next(), parts.next()), (Some("profiles"), Some(_), Some(file)) if rules.is_private_profile_file(file))
 }
 
 /// An update or a repair replaces the whole mod folder, but the player's
@@ -588,8 +590,8 @@ pub(crate) fn is_player_file(rel: &str) -> bool {
 /// player's, so the new package's version of it comes in. Without a record
 /// every existing file counts as the player's. Only paths the package ships,
 /// so a stray file doesn't come back.
-fn keep_settings(old: &Path, staging: &Path, files: &[(FileEntry, String)], record: Option<&FileList>) -> Result<()> {
-    for (f, _) in files.iter().filter(|(f, _)| rules::is_settings(&f.path)) {
+fn keep_settings(rules: &Rules, old: &Path, staging: &Path, files: &[(FileEntry, String)], record: Option<&FileList>) -> Result<()> {
+    for (f, _) in files.iter().filter(|(f, _)| rules.is_settings(&f.path)) {
         let from = tree::from_slash(old, &f.path);
         if !from.is_file() {
             continue;
@@ -609,16 +611,16 @@ fn keep_settings(old: &Path, staging: &Path, files: &[(FileEntry, String)], reco
 /// created there before the build shipped it would hide the build's version
 /// forever, so it is moved to `backup`. Settings receive new JSON/INI keys,
 /// or move to the backup too when the player explicitly resets them.
-fn move_shadowing_files(overwrite: &Path, mod_dir: &Path, backup: &Path, reset_settings: bool) -> Result<()> {
+fn move_shadowing_files(rules: &Rules, overwrite: &Path, mod_dir: &Path, backup: &Path, reset_settings: bool) -> Result<()> {
     if !overwrite.is_dir() {
         return Ok(());
     }
-    for f in tree::list_files_with(mod_dir, &|p| rules::is_hashed(p) && !rules::is_generated(p))? {
+    for f in tree::list_files_with(mod_dir, &|p| rules::is_hashed(p) && !rules.is_generated(p))? {
         let shadow = tree::from_slash(overwrite, &f.path);
         if !shadow.is_file() {
             continue;
         }
-        if rules::is_settings(&f.path) && !reset_settings {
+        if rules.is_settings(&f.path) && !reset_settings {
             // Merge into a temporary file: the mod folder remains the author's
             // source of truth, while overwrite keeps the player's priority.
             let temp = shadow.with_file_name(format!(".lyno-merge-{}.tmp", uuid::Uuid::new_v4()));
@@ -646,11 +648,11 @@ fn move_shadowing_files(overwrite: &Path, mod_dir: &Path, backup: &Path, reset_s
     Ok(())
 }
 
-fn backup_settings(from: &Path, backup: &Path) -> Result<()> {
+fn backup_settings(rules: &Rules, from: &Path, backup: &Path) -> Result<()> {
     if !from.is_dir() {
         return Ok(());
     }
-    for f in tree::list_files_with(from, &|p| rules::is_settings(p) && !rules::is_generated(p))? {
+    for f in tree::list_files_with(from, &|p| rules.is_settings(p) && !rules.is_generated(p))? {
         let dest = unused_backup_path(tree::from_slash(backup, &f.path));
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
@@ -701,6 +703,10 @@ fn remove_dir(p: &Path) -> Result<()> {
 mod settings_tests {
     use super::*;
 
+    fn cyberpunk() -> &'static Rules {
+        &crate::games::cyberpunk().rules
+    }
+
     fn write(root: &Path, rel: &str, bytes: &[u8]) {
         let path = tree::from_slash(root, rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -719,7 +725,7 @@ mod settings_tests {
         write(&staging, "config.json", br#"{"volume":3,"newMod":{"enabled":true}}"#);
         write(&staging, "unchanged.json", br#"{"value":3}"#);
         let hashes = tree::hash_files_with(&staging, &rules::is_hashed).unwrap();
-        keep_settings(&old, &staging, &hashes, Some(&record)).unwrap();
+        keep_settings(cyberpunk(), &old, &staging, &hashes, Some(&record)).unwrap();
         let result: serde_json::Value = serde_json::from_slice(&std::fs::read(staging.join("config.json")).unwrap()).unwrap();
         assert_eq!(result, serde_json::json!({"volume":2,"newMod":{"enabled":true}}));
         assert_eq!(std::fs::read(staging.join("unchanged.json")).unwrap(), br#"{"value":3}"#);
@@ -736,18 +742,18 @@ mod settings_tests {
         write(&overwrite, "unrelated.json", b"{}");
         write(&overwrite, "r6/cache/final.redscripts", b"cache");
         write(&author, rel, b"[OldMod]\nvalue=author\n[NewMod]\nenabled=true\n");
-        move_shadowing_files(&overwrite, &author, &backup, false).unwrap();
+        move_shadowing_files(cyberpunk(), &overwrite, &author, &backup, false).unwrap();
         let merged = std::fs::read_to_string(tree::from_slash(&overwrite, rel)).unwrap();
         assert!(merged.contains("value=player") && merged.contains("[NewMod]"));
         assert!(std::fs::read_to_string(tree::from_slash(&author, rel)).unwrap().contains("value=author"));
-        move_shadowing_files(&overwrite, &author, &backup, true).unwrap();
+        move_shadowing_files(cyberpunk(), &overwrite, &author, &backup, true).unwrap();
         assert!(!tree::from_slash(&overwrite, rel).exists());
         assert_eq!(std::fs::read_to_string(tree::from_slash(&backup, rel)).unwrap(), merged);
         assert!(overwrite.join("unrelated.json").exists());
         assert!(overwrite.join("r6/cache/final.redscripts").exists());
         // Another reset in the same build must retain the previous backup.
         write(&overwrite, rel, b"[OldMod]\nvalue=second\n");
-        move_shadowing_files(&overwrite, &author, &backup, true).unwrap();
+        move_shadowing_files(cyberpunk(), &overwrite, &author, &backup, true).unwrap();
         assert_eq!(std::fs::read_to_string(tree::from_slash(&backup, rel)).unwrap(), merged);
         assert!(backup.join(format!("{rel}.1")).is_file());
     }

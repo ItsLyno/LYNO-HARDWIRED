@@ -142,7 +142,7 @@ pub fn author_adopt(state: TauriState<'_, AppState>) -> CmdResult<()> {
 }
 
 fn adopt(inst: &Instance, manifest: &Manifest, out: Option<&std::path::Path>) -> CmdResult<()> {
-    author::adopt(inst, manifest, out).map_err(|e| {
+    author::adopt(inst, lyno_core::games::cyberpunk(), manifest, out).map_err(|e| {
         log::error!("adopt build {}: {e}", manifest.build_version);
         format!("Не удалось принять версию {}: {e}", manifest.build_version)
     })?;
@@ -255,7 +255,7 @@ pub fn author_rollback(app: AppHandle, id: String, folder: String, keep_settings
 
     std::thread::spawn(move || {
         log::info!("rollback of {id:?} in {folder:?} to build {} (keep settings: {keep_settings})", installed.build_version);
-        let installer = Installer { inst: &inst, manifest: &installed, downloader: &Downloader::new(), cancel: &cancel };
+        let installer = Installer { inst: &inst, game: lyno_core::games::cyberpunk(), manifest: &installed, downloader: &Downloader::new(), cancel: &cancel };
         let mut last_emit = Instant::now() - Duration::from_secs(1);
         let result = installer.rollback(&id, &folder, keep_settings, &mut |event| {
             let is_bytes = matches!(event, install::Event::Bytes { .. });
@@ -370,7 +370,7 @@ pub async fn author_preflight(app: AppHandle, game_version: String) -> CmdResult
     let inst = Instance::new(&settings.instance_dir);
     let profile = installed_manifest(&inst).ok_or("Сборка не установлена")?.profile;
     // Reads every meta.ini: off the UI thread.
-    tauri::async_runtime::spawn_blocking(move || lyno_core::publish::preflight(inst.root(), &profile, game_version.trim(), &out))
+    tauri::async_runtime::spawn_blocking(move || lyno_core::publish::preflight(inst.root(), lyno_core::games::cyberpunk(), &profile, game_version.trim(), &out))
         .await
         .map_err(err)?
         .map_err(|e| format!("Не удалось проверить список модов: {e}"))
@@ -415,6 +415,7 @@ pub fn author_build(app: AppHandle, version: String, game_version: String, notes
     changelog.extend(published.changelog.iter().filter(|e| e.version != version).cloned());
     let cancel = Arc::new(AtomicBool::new(false));
     let opts = BuildOptions {
+        game: lyno_core::games::cyberpunk(),
         name: published.name.clone(),
         profile: published.profile.clone(),
         build_version: version.clone(),

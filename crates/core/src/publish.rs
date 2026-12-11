@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::download::Downloader;
+use crate::games::Game;
 use crate::files::{self, FileList};
 use crate::hash_cache::HashCache;
 use crate::manifest::{ChangelogEntry, Manifest, ModEntry, ModSpec, NexusRef, Package, Part, COOP_PROFILE, SCHEMA_VERSION};
@@ -18,7 +19,8 @@ use crate::package::{self, PackOptions, PackedPart};
 use crate::plan::USER_SEPARATOR;
 use crate::tree::FileEntry;
 use crate::verify::Files;
-use crate::{rules, tree};
+use crate::rules::{self, Rules};
+use crate::tree;
 use crate::{Error, Result};
 
 /// Top-level instance folders that never go into the base package.
@@ -45,6 +47,7 @@ fn is_mo2_path(first: &str, rest: &str) -> bool {
 }
 
 pub struct BuildOptions {
+    pub game: &'static Game,
     pub name: String,
     pub profile: String,
     pub build_version: String,
@@ -118,9 +121,9 @@ pub struct FileChanges {
 }
 
 /// Unlike a player's, a new settings file of the author's is a change: it ships.
-fn file_changes(record: &FileList, current: &[(FileEntry, String)]) -> FileChanges {
-    let mut diff = crate::verify::compare(record, current);
-    let new_settings = current.iter().map(|(f, _)| &f.path).filter(|p| rules::is_settings(p) && !record.files.contains_key(*p));
+fn file_changes(rules: &Rules, record: &FileList, current: &[(FileEntry, String)]) -> FileChanges {
+    let mut diff = crate::verify::compare(rules, record, current);
+    let new_settings = current.iter().map(|(f, _)| &f.path).filter(|p| rules.is_settings(p) && !record.files.contains_key(*p));
     diff.settings.extend(new_settings.cloned());
     FileChanges {
         changed: Files::of(diff.changed),
@@ -149,14 +152,14 @@ pub fn build(
     // The author's Coop profile never ships: players get it made from these flags.
     let coop_path = inst.modlist_path(COOP_PROFILE);
     let coop_list = if coop_path.is_file() { Some(ModList::load(&coop_path)?) } else { None };
-    let mut warnings = preflight(root, &opts.profile, &opts.game_version, &opts.out_dir)?;
+    let mut warnings = preflight(root, opts.game, &opts.profile, &opts.game_version, &opts.out_dir)?;
     let cache = if opts.hash_cache { HashCache::load(root.join(".lyno").join("pack-cache.json")) } else { HashCache::disabled() };
     let mut packer = Packer { inst: &inst, opts, cache, assets: Vec::new(), repacked: Vec::new() };
     let (entries, _) = split_user_section(&list);
     let is_mod = |e: &&Entry| e.state != EntryState::Unmanaged && e.separator_title().is_none();
     let steps = 1 + entries.iter().filter(is_mod).count();
 
-    let mut files = base_files(root, &opts.profile, Some(&opts.out_dir))?;
+    let mut files = base_files(root, opts.game, &opts.profile, Some(&opts.out_dir))?;
     warnings.extend(base_warnings(&files));
     let staged_ini = stage_mo2_ini(root, &mut files)?;
     let base_source = |p: &str| match &staged_ini {
@@ -191,7 +194,7 @@ pub fn build(
         let id = mod_id(&entry.name, &meta);
 
         let (generated, files): (Vec<_>, Vec<_>) =
-            tree::list_files(&folder)?.into_iter().partition(|f| rules::is_generated(&f.path));
+            tree::list_files(&folder)?.into_iter().partition(|f| opts.game.rules.is_generated(&f.path));
         if let Some(first) = generated.first() {
             warnings.push(format!(
                 "{:?}: {} generated file(s) not shipped (logs, r6/cache, load order), e.g. {}",
@@ -273,7 +276,7 @@ pub fn build(
 /// profile alone, without listing or reading mod files: a real build packs for
 /// hours, and a forgotten flag is cheaper to see before that. Only generated
 /// files in mods and an oversized base are left to the build.
-pub fn preflight(root: &Path, profile: &str, game_version: &str, out_dir: &Path) -> Result<Vec<String>> {
+pub fn preflight(root: &Path, game: &Game, profile: &str, game_version: &str, out_dir: &Path) -> Result<Vec<String>> {
     let inst = Instance::new(root);
     let list = ModList::load(&inst.modlist_path(profile))?;
     let metas = inst.scan_mods()?;
@@ -315,7 +318,7 @@ pub fn preflight(root: &Path, profile: &str, game_version: &str, out_dir: &Path)
             warnings.push(format!("{name:?} requires {dep}, which is switched off: the build will fail"));
         }
     }
-    warnings.extend(overwrite_warning(&inst.overwrite_dir())?);
+    warnings.extend(overwrite_warning(&game.rules, &inst.overwrite_dir())?);
     if let Some(exe) = game_patch(&inst) {
         if crate::game::compare_patch(&exe, game_version) != Some(std::cmp::Ordering::Equal) {
             warnings.push(format!(
@@ -348,7 +351,7 @@ pub fn mod_id(folder: &str, meta: &ModMeta) -> String {
 /// Files of the base package: MO2 and the build's profile (only what MO2 itself ships:
 /// [`MO2_FOLDERS`]), without what the game and MO2 generate, the author's other profiles and private files, and
 /// `out_dir` when it sits inside the instance.
-pub fn base_files(root: &Path, profile: &str, out_dir: Option<&Path>) -> Result<Vec<FileEntry>> {
+pub fn base_files(root: &Path, game: &Game, profile: &str, out_dir: Option<&Path>) -> Result<Vec<FileEntry>> {
     let out_rel = out_dir
         .and_then(|o| std::path::absolute(o).ok())
         .zip(std::path::absolute(root).ok())
@@ -358,7 +361,7 @@ pub fn base_files(root: &Path, profile: &str, out_dir: Option<&Path>) -> Result<
         if out_rel.as_deref().is_some_and(|o| p == o || p.starts_with(&format!("{o}/"))) {
             return false;
         }
-        if rules::is_generated(p) {
+        if game.rules.is_generated(p) {
             return false;
         }
         let (first, rest) = p.split_once('/').unwrap_or((p, ""));
@@ -379,7 +382,7 @@ pub fn base_files(root: &Path, profile: &str, out_dir: Option<&Path>) -> Result<
         if !first.eq_ignore_ascii_case("profiles") {
             return true;
         }
-        rest.split_once('/').is_some_and(|(name, file)| name == profile && !rules::is_private_profile_file(file))
+        rest.split_once('/').is_some_and(|(name, file)| name == profile && !game.rules.is_private_profile_file(file))
     };
     tree::list_files_with(root, &keep)
 }
@@ -517,11 +520,11 @@ fn has_redmod(folder: &Path) -> bool {
 
 /// Files the game created in `overwrite/` that are not regenerated on their
 /// own: usually mod settings, which only ship once moved into a mod.
-fn overwrite_warning(dir: &Path) -> Result<Option<String>> {
+fn overwrite_warning(rules: &Rules, dir: &Path) -> Result<Option<String>> {
     if !dir.is_dir() {
         return Ok(None);
     }
-    let files = tree::list_files_with(dir, &|p| !rules::is_generated(p))?;
+    let files = tree::list_files_with(dir, &|p| !rules.is_generated(p))?;
     Ok(files.first().map(|first| {
         format!(
             "overwrite/ has {} file(s) that are not shipped, e.g. {}. If these are mod settings, \
@@ -646,7 +649,7 @@ impl Packer<'_> {
     ) -> Result<()> {
         let path = file_record_path(&self.opts.out_dir, id, &hash.hash);
         std::fs::write(&path, serde_json::to_string(&FileList::new(id, &hash.hash, current))?).map_err(|e| Error::io(&path, e))?;
-        let files = previous.and_then(|p| files::load(self.inst, id, &p.hash)).map(|record| file_changes(&record, current));
+        let files = previous.and_then(|p| files::load(self.inst, id, &p.hash)).map(|record| file_changes(&self.opts.game.rules, &record, current));
         self.repacked.push(Repacked { name: name.to_owned(), changed: previous.is_some(), files });
         Ok(())
     }

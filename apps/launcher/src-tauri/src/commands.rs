@@ -669,7 +669,7 @@ fn run_update(app: &AppHandle, manifest: &Manifest, settings: &Settings, cancel:
     let plan = plan::plan(manifest, &state, &current);
 
     let downloader = Downloader::new();
-    let installer = Installer { inst: &inst, manifest, downloader: &downloader, cancel };
+    let installer = Installer { inst: &inst, game: lyno_core::games::cyberpunk(), manifest, downloader: &downloader, cancel };
     let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
     installer.apply(&plan, &mut |event| {
         match &event {
@@ -733,7 +733,7 @@ pub async fn verify_build(app: AppHandle) -> CmdResult<Option<verify::Report>> {
     let handle = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
-        verify::verify(&inst, &installed, &cancel, &mut |event| {
+        verify::verify(&inst, lyno_core::games::cyberpunk(), &installed, &cancel, &mut |event| {
             let is_bytes = matches!(event, install::Event::Bytes { .. });
             if !is_bytes || last_emit.elapsed().as_millis() >= 100 {
                 last_emit = std::time::Instant::now();

@@ -1,47 +1,44 @@
-//! Which files of an MO2 instance are part of the build.
-//!
-//! Cyberpunk frameworks write files while the game runs. Through MO2's
-//! virtual file system new files land in `overwrite/`, files that already
-//! exist in a mod are changed in place. Some of them are generated per
-//! machine and game version and must never be shipped:
-//!
-//! - `r6/cache/*`: redscript bundle (`final.redscripts`, `.bk`), REDmod
-//!   deployment (`r6/cache/modded/`) and the plugin's copies of game caches.
-//!   Built against the author's game version; a stale copy breaks the game.
-//! - `archive/pc/mod/modlist.txt`: archive load order the MO2 Cyberpunk
-//!   plugin regenerates before every launch from the MO2 order.
-//! - logs: `*.log` (CET, CET mods, TweakXL, ArchiveXL), `r6/logs/` (redscript),
-//!   `red4ext/logs/`, `tools/redmod/bin/REDmodLog.txt` (REDmod deploy).
-//! - Advanced Crash Reporter (`bin/x64/plugins/AdvancedCrashReporter/`):
-//!   crash reports and the `reports/watch/` snapshots, the inventory of
-//!   installed mods and caches of engine symbols, rewritten on every launch.
-//! - `r6/storages/RedIMGRetriever/`: icon cache the mod rebuilds on its own (tens of MB).
-//! - `r6/storages/RedscriptConfigFramework/*.cached.json`: the framework's copy of each mod's config.
-//! - `r6/storages/LynoEconomy/*.tsv`: output of the author's price scanner, not read by the game.
-//!
-//! Mod settings (CET `config.json`/`bindings.json`, per-mod `db.sqlite3` and
-//! json files, Mod Settings `red4ext/plugins/mod_settings/user.ini`) are
-//! shipped: they are what makes the build configured.
+//! Which files of an MO2 instance are part of a modpack. What the game and its frameworks generate
+//! and which files hold settings is the game's ([`crate::games::Game`]); MO2's own rules are here.
 
-/// True for files the game, its frameworks or MO2 regenerate at runtime.
-/// `path` is relative to a mod folder (= the game folder), with `/`.
-pub fn is_generated(path: &str) -> bool {
-    let p = path.to_ascii_lowercase();
-    const PREFIXES: &[&str] = &[
-        "r6/cache/",
-        "r6/logs/",
-        "red4ext/logs/",
-        "bin/x64/plugins/advancedcrashreporter/reports/",
-        "r6/storages/redimgretriever/",
-    ];
-    const CRASH_REPORTER: &str = "bin/x64/plugins/advancedcrashreporter/";
-    PREFIXES.iter().any(|x| p.starts_with(x))
-        || p == "archive/pc/mod/modlist.txt"
-        || p == "tools/redmod/bin/redmodlog.txt"
-        || p.ends_with(".log")
-        || (p.starts_with("r6/storages/redscriptconfigframework/") && p.ends_with(".cached.json"))
-        || (p.starts_with("r6/storages/lynoeconomy/") && p.ends_with(".tsv"))
-        || p.strip_prefix(CRASH_REPORTER).is_some_and(|f| !f.contains('/') && (f.ends_with(".cache") || f == "mod-inventory.txt"))
+use serde::Deserialize;
+
+use crate::games::Glob;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    runtime: Vec<Glob>,
+    settings: Vec<Glob>,
+    private_profile_files: Vec<Glob>,
+}
+
+impl Rules {
+    /// True for files the game, its frameworks or MO2 regenerate at runtime: they never ship.
+    /// `path` is relative to a mod folder (= the game folder), with `/`.
+    pub fn is_generated(&self, path: &str) -> bool {
+        self.runtime.iter().any(|g| g.matches(path))
+    }
+
+    /// True for files that hold settings: the ones a player changes, in game or by hand, inside a
+    /// mod. Through MO2's virtual file system the game writes new files to `overwrite/`, but rewrites
+    /// files that already exist in a mod in place, so a shipped config the player changed differs
+    /// from the package without the mod being damaged. [`crate::verify`] reports such files apart
+    /// from damage, and a repair keeps them.
+    pub fn is_settings(&self, path: &str) -> bool {
+        is_hashed(path) && self.settings.iter().any(|g| g.matches(path))
+    }
+
+    /// True for files of `profiles/<profile>/` that are the author's own and stay out of the base
+    /// package (`rel` is relative to the profile folder): `modlist.txt` (the manifest defines the load
+    /// order), profile-local `saves/`, logs, and what the game keeps there per machine.
+    pub fn is_private_profile_file(&self, rel: &str) -> bool {
+        let p = rel.to_ascii_lowercase();
+        p == "modlist.txt"
+            || p.starts_with("saves/")
+            || p.ends_with(".log")
+            || self.private_profile_files.iter().any(|g| g.matches(&p))
+    }
 }
 
 /// True for files whose content identifies a mod package.
@@ -54,42 +51,13 @@ pub fn is_hashed(path: &str) -> bool {
     !path.eq_ignore_ascii_case("meta.ini")
 }
 
-/// True for files that hold settings: the ones a player changes, in game or
-/// by hand, inside a build mod. Through MO2's virtual file system the game
-/// writes new files to `overwrite/`, but rewrites files that already exist in
-/// a mod in place, so a shipped config the player changed (CET `bindings.json`,
-/// a CET mod's `db.sqlite3`, Mod Settings `user.ini`) differs from the package
-/// without the mod being damaged. [`crate::verify`] reports such files apart
-/// from damage, and a repair keeps them.
-///
-/// By extension, so it is a guess: a truncated config also counts as a
-/// setting. TweakXL / ArchiveXL `.yaml` and `.xl` are content, never
-/// rewritten by the game, and don't count. Codeware keeps the persistent
-/// fields of mods' scriptable services (their settings, among others) in
-/// `red4ext/plugins/Codeware/Persistent/` and rewrites it on every launch.
-pub fn is_settings(path: &str) -> bool {
-    let p = path.to_ascii_lowercase();
-    let ext = p.rsplit_once('.').map_or("", |(_, e)| e);
-    is_hashed(&p)
-        && (matches!(ext, "json" | "ini" | "toml" | "cfg" | "conf" | "xml" | "sqlite" | "sqlite3" | "db")
-            || p.starts_with("red4ext/plugins/codeware/persistent/"))
-}
-
-/// True for files of `profiles/<profile>/` that are the author's own and
-/// stay out of the base package (`rel` is relative to the profile folder).
-///
-/// - `modlist.txt`: the manifest defines the load order.
-/// - `saves/`: profile-local saves.
-/// - `UserSettings.json`: profile-local game settings (graphics, keybinds),
-///   tied to the author's hardware.
-pub fn is_private_profile_file(rel: &str) -> bool {
-    let p = rel.to_ascii_lowercase();
-    p == "modlist.txt" || p == "usersettings.json" || p.starts_with("saves/") || p.ends_with(".log")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rules() -> &'static Rules {
+        &crate::games::cyberpunk().rules
+    }
 
     #[test]
     fn generated_files() {
@@ -113,7 +81,7 @@ mod tests {
             "r6/storages/RedscriptConfigFramework/TraumaTeam.cached.json",
             "r6/storages/LynoEconomy/items.tsv",
         ] {
-            assert!(is_generated(p), "{p}");
+            assert!(rules().is_generated(p), "{p}");
         }
         for p in [
             "archive/pc/mod/basegame_x.archive",
@@ -128,7 +96,7 @@ mod tests {
             "bin/x64/plugins/AdvancedCrashReporter/config.ini",
             "red4ext/plugins/Codeware/Persistent/ScriptableServiceContainer.dat",
         ] {
-            assert!(!is_generated(p), "{p}");
+            assert!(!rules().is_generated(p), "{p}");
         }
     }
 
@@ -141,10 +109,10 @@ mod tests {
             "engine/config/platform/pc/ultra.INI",
             "red4ext/plugins/Codeware/Persistent/ScriptableServiceContainer.dat",
         ] {
-            assert!(is_settings(p), "{p}");
+            assert!(rules().is_settings(p), "{p}");
         }
         for p in ["archive/pc/mod/a.archive", "r6/tweaks/mod.yaml", "archive/pc/mod/a.archive.xl", "bin/x64/x.dll", "meta.ini", "init.lua"] {
-            assert!(!is_settings(p), "{p}");
+            assert!(!rules().is_settings(p), "{p}");
         }
     }
 
@@ -158,10 +126,10 @@ mod tests {
     #[test]
     fn private_profile_files() {
         for p in ["modlist.txt", "UserSettings.json", "saves/ManualSave-1/sav.dat"] {
-            assert!(is_private_profile_file(p), "{p}");
+            assert!(rules().is_private_profile_file(p), "{p}");
         }
         for p in ["settings.ini", "plugins.txt", "archives.txt"] {
-            assert!(!is_private_profile_file(p), "{p}");
+            assert!(!rules().is_private_profile_file(p), "{p}");
         }
     }
 }
