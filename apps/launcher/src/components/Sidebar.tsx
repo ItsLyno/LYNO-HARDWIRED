@@ -11,7 +11,7 @@ const rowTone = (on: boolean) => (on ? "bg-raised text-fg" : "text-muted hover:b
 export function Sidebar() {
   return (
     <aside className="relative z-30 flex w-64 shrink-0 flex-col border-r border-line bg-surface">
-      <div data-tauri-drag-region className="flex h-12 shrink-0 items-center px-4">
+      <div data-tauri-drag-region className="flex h-14 shrink-0 items-center px-4">
         <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-4.5 w-auto" />
       </div>
       <MainNav />

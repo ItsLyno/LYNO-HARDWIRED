@@ -10,14 +10,17 @@ import { slotRef } from "./Slot";
 export function Topbar() {
   const win = isTauri() ? getCurrentWindow() : null;
   return (
-    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-bg/70 pl-5 backdrop-blur-md">
-      <div ref={slotRef("title")} data-tauri-drag-region className="flex min-w-0 flex-1 items-baseline gap-3" />
-      <div className="flex items-center gap-1">
+    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-2 pl-3">
+      <div
+        ref={slotRef("title")}
+        data-tauri-drag-region
+        className="flex h-9 min-w-0 flex-1 items-center gap-3 rounded-lg border border-line bg-surface/80 px-3.5 backdrop-blur-md"
+      />
+      <div className="flex h-9 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
         <Inbox />
         <Launch />
       </div>
-      <div className="h-4 w-px bg-line" />
-      <div className="flex h-full items-stretch">
+      <div className="flex h-8 items-stretch self-start">
         <WinButton label="Свернуть" onClick={() => win?.minimize()}>
           <Minus size={16} strokeWidth={1.5} />
         </WinButton>

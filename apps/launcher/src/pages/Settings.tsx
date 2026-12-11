@@ -261,8 +261,8 @@ function BackgroundSettings() {
     if (path) set({ source: "custom", path });
   };
   const choices: [Background["source"], string][] = [
-    ["waves", "Волны"],
     ["default", "Стандартный"],
+    ["waves", "Волны"],
     ["custom", "Свой файл"],
     ["none", "Без фона"],
   ];
