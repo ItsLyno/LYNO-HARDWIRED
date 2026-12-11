@@ -5,7 +5,7 @@ use lyno_core::download::Downloader;
 use lyno_core::games::Game;
 use lyno_core::install;
 use lyno_core::mo2::Instance;
-use lyno_core::requires;
+use lyno_core::requires::{self, State};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -19,6 +19,7 @@ pub struct RequireInfo {
     github: String,
     installed: Option<String>,
     latest: Option<String>,
+    manual: bool,
 }
 
 #[tauri::command]
@@ -30,16 +31,24 @@ pub async fn requires(app: AppHandle) -> CmdResult<Vec<RequireInfo>> {
     if settings.build() || game.requires.is_empty() || !inst.is_installed() {
         return Ok(Vec::new());
     }
-    let installed = requires::installed(&inst).map_err(err)?;
+    let record = requires::installed(&inst).map_err(err)?;
+    let game_dir = settings.game_dir().map(Path::to_owned).filter(|d| game.detect.is_game_dir(d));
     tauri::async_runtime::spawn_blocking(move || {
         let dl = Downloader::new();
         game.requires
             .iter()
-            .map(|r| RequireInfo {
-                name: r.name.clone(),
-                github: r.github.clone(),
-                installed: installed.get(&r.name).cloned(),
-                latest: requires::latest(&dl, r).map(|l| l.version).inspect_err(|e| log::warn!("{}: {e}", r.github)).ok(),
+            .map(|r| {
+                let state = requires::state(&record, r, game_dir.as_deref());
+                RequireInfo {
+                    name: r.name.clone(),
+                    github: r.github.clone(),
+                    installed: match &state {
+                        State::Installed(v) => Some(v.clone()),
+                        State::Missing | State::Manual => None,
+                    },
+                    latest: requires::latest(&dl, r).map(|l| l.version).inspect_err(|e| log::warn!("{}: {e}", r.github)).ok(),
+                    manual: state == State::Manual,
+                }
             })
             .collect()
     })
@@ -91,12 +100,16 @@ pub(crate) fn install_all(
     steps_before: usize,
 ) -> lyno_core::Result<()> {
     let total = steps_before + game.requires.len();
-    let installed = requires::installed(inst)?;
+    let record = requires::installed(inst)?;
     let dl = Downloader::new();
     for (i, require) in game.requires.iter().enumerate() {
         let _ = app.emit("update-progress", install::Event::Step { index: steps_before + i + 1, total, label: format!("Установка {}", require.name) });
+        let state = requires::state(&record, require, game_dir);
+        if state == State::Manual {
+            continue;
+        }
         let release = requires::latest(&dl, require)?;
-        if installed.get(&require.name) == Some(&release.version) {
+        if state == State::Installed(release.version.clone()) {
             continue;
         }
         log::info!("{} {} from {}", require.name, release.version, release.url);

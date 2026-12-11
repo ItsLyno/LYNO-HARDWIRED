@@ -426,7 +426,9 @@ function Updates() {
               current={r.installed}
               next={action === "update" ? (r.latest ?? undefined) : undefined}
               state={
-                action === "install"
+                r.manual
+                  ? { tone: "muted", text: "Установлен вручную" }
+                  : action === "install"
                   ? { tone: "accent", text: "Не установлен" }
                   : action === "update"
                     ? { tone: "accent", text: "Есть обновление" }

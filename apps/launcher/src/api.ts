@@ -288,6 +288,7 @@ export interface RequireInfo {
   github: string;
   installed: string | null;
   latest: string | null;
+  manual: boolean;
 }
 
 export interface PluginError {

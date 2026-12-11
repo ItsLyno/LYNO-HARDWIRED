@@ -17,6 +17,25 @@ pub struct Require {
     pub asset: Glob,
     #[serde(default)]
     pub installer: Option<Installer>,
+    #[serde(default)]
+    pub game_file: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    Missing,
+    Manual,
+    Installed(String),
+}
+
+pub fn state(record: &BTreeMap<String, String>, require: &Require, game_dir: Option<&Path>) -> State {
+    if let Some(version) = record.get(&require.name) {
+        return State::Installed(version.clone());
+    }
+    match (&require.game_file, game_dir) {
+        (Some(file), Some(dir)) if dir.join(file).is_file() => State::Manual,
+        _ => State::Missing,
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -182,6 +201,21 @@ asset = "cet_*.zip""#;
         assert!(installer.run.matches("SMAPI 4.5.2 installer/internal/windows/SMAPI.Installer.exe"));
         assert!(installer.args.contains(&"{game}".to_owned()));
         assert!(games::cyberpunk().requires.is_empty());
+    }
+
+    #[test]
+    fn a_requirement_put_into_the_game_by_hand_is_found_by_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let smapi = &games::stardew().requires[0];
+        assert_eq!(smapi.game_file.as_deref(), Some("StardewModdingAPI.exe"));
+        let mut record = BTreeMap::new();
+        assert_eq!(state(&record, smapi, Some(dir.path())), State::Missing);
+        assert_eq!(state(&record, smapi, None), State::Missing);
+        std::fs::write(dir.path().join("StardewModdingAPI.exe"), "").unwrap();
+        assert_eq!(state(&record, smapi, Some(dir.path())), State::Manual);
+        record.insert("SMAPI".to_owned(), "4.5.2".to_owned());
+        assert_eq!(state(&record, smapi, Some(dir.path())), State::Installed("4.5.2".into()));
+        assert_eq!(state(&BTreeMap::new(), &require(CET), Some(dir.path())), State::Missing, "no file to look for");
     }
 
     #[test]

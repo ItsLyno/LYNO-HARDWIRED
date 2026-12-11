@@ -1148,7 +1148,7 @@ export const mock = {
     await delay(200);
     const own = settings.instances.find((i) => i.dir === settings.instanceDir && !i.build);
     if (!own || settings.activeGame !== "stardewvalley") return [];
-    return [{ name: "SMAPI", github: "Pathoschild/SMAPI", installed: mockSmapi, latest: "4.5.2" }];
+    return [{ name: "SMAPI", github: "Pathoschild/SMAPI", installed: mockSmapi, latest: "4.5.2", manual: false }];
   },
   startRequiresInstall: async () => {
     progress?.({ kind: "step", index: 1, total: 1, label: "Установка SMAPI" });

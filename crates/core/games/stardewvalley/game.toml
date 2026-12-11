@@ -33,4 +33,5 @@ private_profile_files = []
 name = "SMAPI"
 github = "Pathoschild/SMAPI"
 asset = "SMAPI-*-installer.zip"
+game_file = "StardewModdingAPI.exe"
 installer = { run = "*/internal/windows/SMAPI.Installer.exe", args = ["--install", "--no-prompt", "--game-path", "{game}"] }
