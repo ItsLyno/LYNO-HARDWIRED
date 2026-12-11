@@ -798,13 +798,15 @@ function Intro({ gameName, onDone }: { gameName: string; onDone: () => void }) {
       window.removeEventListener("keydown", skip);
     };
   }, [onDone]);
-  const reveal = { duration: 1.3, delay: 0.3, ease: [0.65, 0, 0.35, 1] as const };
+  const caption = `Mod Organizer 2 · ${gameName}`;
+  const typeFrom = 1.55;
+  const typeStep = 0.028;
   return (
     <motion.button
       type="button"
       onClick={onDone}
       aria-label="Пропустить заставку"
-      className="absolute inset-0 z-40 flex cursor-default flex-col items-center justify-center gap-5 outline-none"
+      className="absolute inset-0 z-40 flex cursor-default flex-col items-center justify-center gap-4 outline-none"
       exit={{ opacity: 0, filter: "blur(12px)", scale: 1.04 }}
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
     >
@@ -812,40 +814,40 @@ function Intro({ gameName, onDone }: { gameName: string; onDone: () => void }) {
         <MotionWordmark
           role="img"
           aria-label="Tessera"
-          className="block h-14 w-auto text-accent drop-shadow-[0_0_24px_rgb(243_230_0/0.35)]"
-          initial={{ clipPath: "inset(0 100% 0 0)" }}
-          animate={{ clipPath: "inset(0 0% 0 0)" }}
-          transition={reveal}
+          className="block h-14 w-auto text-accent"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.8, duration: 0 }}
         />
-        {[
-          { x: -3, color: "rgb(34 211 238 / 0.9)" },
-          { x: 3, color: "rgb(239 68 68 / 0.9)" },
-        ].map((g) => (
-          <MotionWordmark
-            key={g.x}
-            aria-hidden
-            className="absolute inset-0 h-14 w-auto text-accent mix-blend-screen"
-            style={{ filter: `drop-shadow(0 0 0 ${g.color}) opacity(0.7)` }}
-            initial={{ opacity: 0, x: 0 }}
-            animate={{ opacity: [0, 0.9, 0, 0.7, 0], x: [0, g.x, -g.x / 2, g.x, 0] }}
-            transition={{ duration: 0.38, delay: 1.6, times: [0, 0.25, 0.5, 0.75, 1] }}
-          />
-        ))}
         <motion.span
-          className="absolute -inset-y-3 w-0.5 bg-accent shadow-[0_0_18px_4px_rgb(243_230_0/0.7)]"
-          initial={{ left: "0%", opacity: 0 }}
-          animate={{ left: "100%", opacity: [0, 1, 1, 0] }}
-          transition={{ ...reveal, opacity: { duration: reveal.duration, delay: reveal.delay, times: [0, 0.1, 0.85, 1] } }}
+          aria-hidden
+          className="absolute -inset-x-2 -inset-y-1.5 bg-accent"
+          initial={{ clipPath: "inset(0 100% 0 0)" }}
+          animate={{ clipPath: ["inset(0 100% 0 0)", "inset(0 0% 0 0)", "inset(0 0% 0 100%)"] }}
+          transition={{ duration: 1.1, delay: 0.3, times: [0, 0.45, 1], ease: [0.76, 0, 0.24, 1] }}
         />
       </span>
       <motion.span
-        className="font-mono text-xs tracking-wide text-muted"
-        initial={{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1.7, duration: 0.6 }}
-      >
-        Mod Organizer 2 · {gameName}
-      </motion.span>
+        aria-hidden
+        className="h-px w-64 origin-left bg-white/25"
+        initial={{ scaleX: 0 }}
+        animate={{ scaleX: 1 }}
+        transition={{ delay: 1.2, duration: 0.5, ease: [0.76, 0, 0.24, 1] }}
+      />
+      <span className="flex items-center font-mono text-xs tracking-wide text-muted" aria-label={caption}>
+        {[...caption].map((ch, i) => (
+          <motion.span key={i} aria-hidden className="whitespace-pre" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: typeFrom + i * typeStep, duration: 0 }}>
+            {ch}
+          </motion.span>
+        ))}
+        <motion.span
+          aria-hidden
+          className="ml-1 inline-block h-3 w-1.5 bg-accent"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [1, 1, 0, 0] }}
+          transition={{ delay: typeFrom, duration: 0.9, times: [0, 0.5, 0.5, 1], repeat: Infinity, ease: "linear" }}
+        />
+      </span>
     </motion.button>
   );
 }

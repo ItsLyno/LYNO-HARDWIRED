@@ -71,8 +71,8 @@ export function GamePicker(props: { variant?: "field" | "card" }) {
       <Select.Trigger
         aria-label="Игра"
         className={cn(
-          "flex w-full items-center gap-2.5 rounded-lg border border-line text-left transition-colors outline-none hover:bg-raised/60 focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60",
-          card ? "bg-surface p-1.5" : "bg-bg p-1.5 pr-3",
+          "flex w-full items-center gap-2.5 rounded-lg text-left transition-colors outline-none hover:bg-raised/60 focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60",
+          card ? "bg-surface p-1.5" : "border border-line bg-bg p-1.5 pr-3",
         )}
       >
         <GameCover game={active} className={card ? "h-10 w-7.5 text-[11px]" : "h-9 w-7 text-[10px]"} />
