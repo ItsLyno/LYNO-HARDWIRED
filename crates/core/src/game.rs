@@ -5,20 +5,23 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 /// Where a game is installed and how to recognize it: `[detect]` of its `game.toml`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Detect {
-    /// The game's exe, relative to its folder.
-    exe: String,
+    /// The game's exe, relative to its folder; several when installs differ (Witcher 3: `bin/x64` of
+    /// Classic and 4.04, only `bin/x64_dx12` in a Remastered install). The first one is the usual one.
+    #[serde(deserialize_with = "exes")]
+    exe: Vec<String>,
     /// The game's process when another exe than `exe` runs it (a mod loader).
     process: Option<String>,
     /// Its folder under `steamapps/common/`.
     steam_dir: Option<String>,
-    /// GOG's game id: its install path is in the registry under it.
-    gog: Option<String>,
+    /// GOG's game ids, one per edition (GOTY has its own): the install path is in the registry under it.
+    #[serde(default, deserialize_with = "one_or_many")]
+    gog: Vec<String>,
     steam_id: Option<u32>,
     /// Start of the game's `DisplayName` in Epic's install manifests.
     epic_name: Option<String>,
@@ -39,18 +42,20 @@ impl Detect {
         self.steam_id
     }
 
-    /// The game's exe, relative to its folder, with `/`.
+    /// The game's usual exe, relative to its folder, with `/`.
     pub fn exe(&self) -> &str {
-        &self.exe
+        &self.exe[0]
     }
 
+    /// The exe this install has; the usual one when none is there.
     pub fn exe_path(&self, game_dir: &Path) -> PathBuf {
-        self.exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c))
+        let path = |exe: &str| exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c));
+        self.exe.iter().map(|e| path(e)).find(|p| p.is_file()).unwrap_or_else(|| path(self.exe()))
     }
 
     /// The game's process, as the OS lists it: by default its exe's file name.
     pub fn process_name(&self) -> &str {
-        self.process.as_deref().unwrap_or_else(|| self.exe.rsplit('/').next().unwrap_or(&self.exe))
+        self.process.as_deref().unwrap_or_else(|| self.exe().rsplit('/').next().unwrap_or(self.exe()))
     }
 
     /// The saves folder; `known` resolves a known folder by its name.
@@ -96,6 +101,27 @@ impl Detect {
             found.push(GameInstall { path, store });
         }
     }
+}
+
+fn one_or_many<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(match OneOrMany::deserialize(d)? {
+        OneOrMany::One(one) => vec![one],
+        OneOrMany::Many(many) => many,
+    })
+}
+
+fn exes<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let exes = one_or_many(d)?;
+    if exes.is_empty() {
+        return Err(serde::de::Error::custom("exe: at least one"));
+    }
+    Ok(exes)
 }
 
 /// REDmod is a free DLC; without it REDmod mods can't be deployed.
@@ -457,6 +483,31 @@ mod tests {
         assert_eq!(cyberpunk().saves_dir(known), Some(PathBuf::from("C:/Users/V/Saved Games/CD Projekt Red/Cyberpunk 2077")));
         assert_eq!(crate::games::stardew().detect.saves_dir(known), Some(PathBuf::from("C:/Users/V/AppData/Roaming/StardewValley/Saves")));
         assert_eq!(crate::games::stardew().detect.saves_dir(|_| None), None, "an unknown folder");
+    }
+
+    #[test]
+    fn a_game_may_have_one_of_several_exes() {
+        let d: Detect = toml::from_str(r#"exe = ["bin/x64/witcher3.exe", "bin/x64_dx12/witcher3.exe"]"#).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!d.is_game_dir(dir.path()));
+        assert_eq!(d.exe_path(dir.path()), dir.path().join("bin/x64/witcher3.exe"), "the first one when none is there");
+        std::fs::create_dir_all(dir.path().join("bin/x64_dx12")).unwrap();
+        std::fs::write(dir.path().join("bin/x64_dx12/witcher3.exe"), "").unwrap();
+        assert!(d.is_game_dir(dir.path()));
+        assert_eq!(d.exe_path(dir.path()), dir.path().join("bin/x64_dx12/witcher3.exe"));
+        assert_eq!(d.exe(), "bin/x64/witcher3.exe");
+        assert_eq!(d.process_name(), "witcher3.exe");
+        assert!(toml::from_str::<Detect>("exe = []").unwrap_err().to_string().contains("exe"));
+    }
+
+    #[test]
+    fn a_game_may_have_several_gog_ids() {
+        let d: Detect = toml::from_str("exe = \"g.exe\"\ngog = [\"1207664663\", \"1495134320\"]").unwrap();
+        assert_eq!(d.gog, ["1207664663", "1495134320"]);
+        let d: Detect = toml::from_str("exe = \"g.exe\"\ngog = \"1207664663\"").unwrap();
+        assert_eq!(d.gog, ["1207664663"]);
+        let d: Detect = toml::from_str("exe = \"g.exe\"").unwrap();
+        assert!(d.gog.is_empty());
     }
 
     #[test]
