@@ -52,7 +52,7 @@ function Account() {
       <Section
         title="Аккаунт"
         action={
-          <Button variant="ghost" className="-mr-2 h-8 text-[13px]" onClick={logout}>
+          <Button variant="ghost" className="-mr-2" onClick={logout}>
             <LogOut size={14} />
             Выйти
           </Button>
@@ -115,7 +115,7 @@ function Account() {
             {busy === "sso" && (
               <>
                 <span className="text-[13px] text-muted">Подтвердите вход в открывшемся браузере…</span>
-                <Button variant="ghost" className="h-8 text-[13px]" onClick={() => void api.nexusSsoCancel()}>
+                <Button variant="ghost" onClick={() => void api.nexusSsoCancel()}>
                   Отменить
                 </Button>
               </>

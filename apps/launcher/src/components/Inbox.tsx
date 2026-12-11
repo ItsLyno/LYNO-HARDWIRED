@@ -142,7 +142,7 @@ function OwnCopiesItem({ update, onDismiss }: { update: LastUpdate; onDismiss: (
                     </div>
                   </div>
                   {c.optional ? (
-                    <Button variant="ghost" className="h-8 shrink-0 text-[13px]" title="Выключить мод сборки и включить ваш" onClick={() => keepMine(c)}>
+                    <Button variant="ghost" className="shrink-0" title="Выключить мод сборки и включить ваш" onClick={() => keepMine(c)}>
                       Оставить мой
                     </Button>
                   ) : (
@@ -157,7 +157,7 @@ function OwnCopiesItem({ update, onDismiss }: { update: LastUpdate; onDismiss: (
         )
       }
     >
-      <Button variant="ghost" className="h-8 text-[13px]" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <Button variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
         Подробнее
         <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>

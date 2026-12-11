@@ -44,7 +44,7 @@ export function RunProblems({ report, onClose }: { report: RunReport; onClose: (
                   {p.severity === "warning" ? plural(p.count, "предупреждение", "предупреждения", "предупреждений") : plural(p.count, "ошибка", "ошибки", "ошибок")}
                 </div>
               </div>
-              <Button variant="ghost" className="h-8 text-[13px]" onClick={() => setLog(p.log)} title={p.log}>
+              <Button variant="ghost" onClick={() => setLog(p.log)} title={p.log}>
                 <ScrollText size={14} />
                 Лог
               </Button>

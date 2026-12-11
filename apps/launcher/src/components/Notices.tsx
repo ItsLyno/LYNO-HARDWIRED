@@ -14,7 +14,7 @@ export function Notices() {
       {progress && <UpdateProgress progress={progress} />}
       {status && !status.gameFound && (
         <Alert tone="bad" icon={FolderSearch} title="Игра не найдена" text="Без папки Cyberpunk 2077 игру не запустить">
-          <Button className="h-8 text-[13px]" onClick={() => openSettings("game")}>
+          <Button onClick={() => openSettings("game")}>
             Указать в настройках
           </Button>
         </Alert>
@@ -63,7 +63,7 @@ function GameMismatchAlert({ m }: { m: GameMismatch }) {
         )
       }
     >
-      <Button variant="ghost" className="h-8 text-[13px]" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <Button variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}>
         Подробнее
         <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
       </Button>

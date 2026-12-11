@@ -28,7 +28,7 @@ export function UpdateProgress({ progress, onCancel = api.cancelUpdate }: { prog
           {bytes ? `${formatBytes(bytes.done)} / ${formatBytes(bytes.total)}` : " "}
           {retry && <span className="font-sans text-warn"> · Нет соединения, переподключение (попытка {retry.attempt})…</span>}
         </span>
-        <Button variant="ghost" className="-mr-2 h-7 px-3 font-sans text-[13px]" onClick={() => void onCancel()}>
+        <Button variant="ghost" size="sm" className="-mr-2 font-sans" onClick={() => void onCancel()}>
           Отменить
         </Button>
       </div>

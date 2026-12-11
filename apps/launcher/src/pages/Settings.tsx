@@ -407,7 +407,7 @@ function Updates() {
               state: { tone: "accent", text: isRepairOnly(build) ? "Нужно восстановить файлы" : installed ? "Есть обновление" : "Не установлена" },
               detail: `${build.changes} ${plural(build.changes, "изменение", "изменения", "изменений")} · ${downloadLabel(build)}`,
               action: (
-                <Button className="h-8 text-[13px]" disabled={busy} onClick={updateBuild}>
+                <Button disabled={busy} onClick={updateBuild}>
                   {installed ? "Обновить" : "Установить"}
                 </Button>
               ),
@@ -436,7 +436,7 @@ function Updates() {
           detail={launcherUpdate?.notes ?? undefined}
           action={
             launcherUpdate && (
-              <Button className="h-8 text-[13px]" onClick={installLauncher} disabled={installing || busy}>
+              <Button onClick={installLauncher} disabled={installing || busy}>
                 {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 {installing ? "Загрузка…" : "Обновить"}
               </Button>

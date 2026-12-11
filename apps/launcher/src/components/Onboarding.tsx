@@ -363,7 +363,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                   (detectedGames && detectedGames.length > 0 ? detectedGames[0].path : "Укажите папку с Cyberpunk2077.exe")
                 }
                 action={
-                  <Button className="mt-3 h-8 px-3 text-[12px]" onClick={() => void pickGameFolder()}>
+                  <Button size="sm" className="mt-3" onClick={() => void pickGameFolder()}>
                     <FolderOpen size={13} />
                     {status?.gameFound ? "Изменить папку" : "Указать папку"}
                   </Button>
