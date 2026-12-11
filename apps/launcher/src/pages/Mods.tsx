@@ -1,6 +1,6 @@
 import { ChevronRight, ExternalLink, Power, PowerOff, FolderOpen, Lock, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, type LucideIcon, TriangleAlert, Undo2, ArrowUp, Plus, RotateCw, CircleArrowUp, Wrench, Palette, Eraser, PackagePlus, SeparatorHorizontal, ScrollText, History, Anchor, Info, Link2, UserRound, Layers } from "lucide-react";
 import { Switch as BaseSwitch } from "@base-ui/react/switch";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { api, OVERWRITE, type ModRow, type Need, type UserRow } from "../api";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
@@ -388,7 +388,7 @@ export function Mods() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Поиск: просто начните печатать"
               spellCheck={false}
-              className="h-9 w-full rounded-control border border-input bg-input/32 pr-3 pl-9 text-sm outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
+              className="h-8 w-full rounded-control border border-input bg-surface pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-neon/64 focus:ring-2 focus:ring-neon/16"
             />
           </label>
           {/* The rare actions share one menu; a running one still shows itself next to it. */}
@@ -503,7 +503,7 @@ export function Mods() {
                     onPointerDown={author ? (e) => startMove(e, buildTarget(m)) : undefined}
                     onClick={(e) => select(e, m.name)}
                     onContextMenu={(e) => openMenu(e, buildTarget(m))}
-                    className={`h-10 cursor-pointer border-b border-line/60 last:border-b-0 ${rowTone(selected.has(m.name), menu?.target.folder === m.name)} ${line(m.name)}`}
+                    className={`group/row h-10 cursor-pointer border-b border-line/60 last:border-b-0 ${rowTone(selected.has(m.name), menu?.target.folder === m.name)} ${line(m.name)}`}
                   >
                     <PriorityCell n={priority.get(m.name)} />
                     <td>
@@ -543,7 +543,7 @@ export function Mods() {
                             className="mr-1 inline-flex h-[18px] w-8 items-center justify-center text-faint"
                             title={!m.optional ? "Обязательный мод: отмечен автором как основа сборки" : dependencyReason(m.id)}
                           >
-                            <Lock size={13} />
+                            <Lock size={14} />
                           </span>
                         )}
                         <MenuButton onOpen={(x, y) => setMenu({ target: buildTarget(m), x, y })} />
@@ -603,7 +603,7 @@ export function Mods() {
                 <tr
                   onClick={(e) => openMenu(e, overwriteTarget)}
                   onContextMenu={(e) => openMenu(e, overwriteTarget)}
-                  className={`h-10 cursor-pointer hover:bg-raised/50 ${menu?.target.kind === "overwrite" ? "bg-raised/50" : ""}`}
+                  className={`group/row h-10 cursor-pointer hover:bg-raised/50 ${menu?.target.kind === "overwrite" ? "bg-raised/50" : ""}`}
                   title="Файлы, которые игра и моды создали через Mod Organizer 2: настройки CET, логи, кэш. Они важнее любого мода."
                 >
                   <td />
@@ -670,7 +670,7 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
         props.active === n.key ? "bg-raised text-fg" : "text-muted"
       } ${props.folded(n.key) ? "opacity-70" : ""}`}
     >
-      <span className="h-3.5 w-1 shrink-0 rounded-full" style={{ background: n.color ?? "var(--color-line)" }} />
+      <span className="size-2 shrink-0 rounded-full" style={{ background: n.color ?? "var(--color-faint)" }} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <span className="font-mono text-[11px] text-muted tabular-nums">{n.count}</span>
     </button>
@@ -693,8 +693,8 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
             >
               <ChevronRight size={14} className={`shrink-0 opacity-60 transition-transform ${shown ? "rotate-90" : ""}`} />
               <span className="flex shrink-0 gap-0.5">
-                {[...new Set(e.items.map((i) => i.item.color ?? "var(--color-line)"))].slice(0, 3).map((c) => (
-                  <span key={c} className="h-3.5 w-1 rounded-full" style={{ background: c }} />
+                {[...new Set(e.items.map((i) => i.item.color ?? "var(--color-faint)"))].slice(0, 3).map((c) => (
+                  <span key={c} className="size-2 rounded-full" style={{ background: c }} />
                 ))}
               </span>
               <span className="min-w-0 flex-1 truncate">{e.section}</span>
@@ -715,7 +715,7 @@ function MenuButton({ onOpen }: { onOpen: (x: number, y: number) => void }) {
         const r = e.currentTarget.getBoundingClientRect();
         onOpen(r.right, r.bottom + 4);
       }}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-raised hover:text-fg"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted opacity-0 transition-[opacity,background-color] group-hover/row:opacity-100 group-hover/sep:opacity-100 hover:bg-raised hover:text-fg focus-visible:opacity-100 aria-expanded:opacity-100"
       title="Действия с модом"
       aria-haspopup="menu"
     >
@@ -1207,7 +1207,7 @@ const DROP_LINE =
 const badgeTones = {
   state: "text-faint",
   info: "bg-ok/10 text-ok",
-  pending: "text-muted ring-1 ring-inset ring-line",
+  pending: "bg-white/4 text-muted",
   problem: "bg-warn/15 font-medium text-warn",
 };
 
@@ -1215,15 +1215,15 @@ const badgeTones = {
 function Badge(props: { children?: string; tone: keyof typeof badgeTones; icon?: LucideIcon; title?: string }) {
   const Icon = props.icon;
   const bare = !props.children;
-  const shape = props.tone === "state" ? "" : bare ? "size-5 justify-center" : "px-2 py-0.5";
+  const shape = props.tone === "state" ? "" : bare ? "size-5 justify-center" : "h-5 px-1.5";
   return (
     <span
       title={props.title}
       role={bare ? "img" : undefined}
       aria-label={bare ? props.title : undefined}
-      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full text-[11px] leading-4 ${shape} ${badgeTones[props.tone]}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md text-[11px] leading-4 ${shape} ${badgeTones[props.tone]}`}
     >
-      {Icon && <Icon size={bare ? 12 : 11} />}
+      {Icon && <Icon size={bare ? 14 : 12} />}
       {props.children}
     </span>
   );
@@ -1268,7 +1268,7 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
         onFocus={show}
         onBlur={() => setTip(null)}
         aria-label={`Новая версия на Nexus: ${update.version ?? "без номера"}`}
-        className="rounded-full bg-warn/10 px-2 py-0.5 font-mono text-xs text-warn tabular-nums transition-colors outline-none hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-warn/50"
+        className="rounded-md bg-warn/10 px-1.5 py-0.5 font-mono text-xs text-warn tabular-nums transition-colors outline-none hover:bg-warn/20 focus-visible:ring-1 focus-visible:ring-warn/50"
       >
         {version ?? "—"}
       </button>
@@ -1343,7 +1343,7 @@ function UserModRow(props: {
       onPointerDown={props.onPress}
       onClick={props.onSelect}
       onContextMenu={props.onContext}
-      className={`h-10 cursor-pointer border-b border-line/60 last:border-b-0 ${rowTone(props.selected, props.active)} ${props.lineClass}`}
+      className={`group/row h-10 cursor-pointer border-b border-line/60 last:border-b-0 ${rowTone(props.selected, props.active)} ${props.lineClass}`}
     >
       <PriorityCell n={props.priority} />
       <td>
@@ -1389,19 +1389,11 @@ function SeparatorRow(props: {
   onMenu?: (x: number, y: number) => void;
   onPress?: (e: React.PointerEvent) => void;
 }) {
-  // Opaque background: the row sticks under the table header while its group scrolls by.
-  const style: CSSProperties = props.color
-    ? {
-        background: `linear-gradient(color-mix(in srgb, ${props.color} 14%, transparent), color-mix(in srgb, ${props.color} 14%, transparent)), var(--color-surface)`,
-        color: `color-mix(in srgb, ${props.color} 55%, var(--color-fg))`,
-      }
-    : { background: "var(--color-raised)" };
   const onMenu = props.onMenu;
   return (
     <tr data-drop-after={props.dropKey} className={props.lineClass}>
       <td colSpan={4} className="sticky top-9 z-[5] p-0">
         <div
-          style={style}
           onPointerDown={props.onPress}
           onContextMenu={
             onMenu &&
@@ -1410,16 +1402,17 @@ function SeparatorRow(props: {
               onMenu(e.clientX, e.clientY);
             })
           }
-          className={`flex h-9 items-center pr-5 transition-[filter] hover:brightness-125 ${props.active ? "brightness-125" : ""}`}
+          className={`group/sep flex h-8 items-center border-b border-line bg-surface pr-5 transition-colors hover:bg-raised ${props.active ? "bg-raised" : ""}`}
         >
           <button
             onClick={props.onToggle}
             aria-expanded={props.open}
-            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-[13px] font-semibold"
+            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-[12px] font-medium text-muted group-hover/sep:text-fg"
           >
-            <ChevronRight size={14} className={`shrink-0 opacity-70 transition-transform ${props.open ? "rotate-90" : ""}`} />
+            <ChevronRight size={14} className={`shrink-0 text-faint transition-transform ${props.open ? "rotate-90" : ""}`} />
+            <span className="size-2 shrink-0 rounded-full" style={{ background: props.color ?? "var(--color-faint)" }} />
             <span className="truncate">{props.title}</span>
-            <span className="font-mono text-[11px] font-normal opacity-60 tabular-nums">{props.count}</span>
+            <span className="font-mono text-[11px] font-normal text-faint tabular-nums">{props.count}</span>
             {props.hint && <span className="truncate text-[12px] font-normal text-faint">{props.hint}</span>}
           </button>
           {onMenu && (
