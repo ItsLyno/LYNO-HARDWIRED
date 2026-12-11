@@ -1,8 +1,9 @@
 import { Select } from "@base-ui/react/select";
-import { Check, ChevronsUpDown, TriangleAlert } from "lucide-react";
-import { useEffect } from "react";
+import { Check, ChevronsUpDown, Plus, TriangleAlert } from "lucide-react";
+import { useEffect, useState } from "react";
 import type { GameInfo } from "../api";
 import { plural } from "../format";
+import { addedGames } from "../games";
 import { cn } from "../lib/cn";
 import { useApp } from "../store";
 import { Skeleton } from "./Skeleton";
@@ -32,21 +33,24 @@ function found(g: GameInfo) {
   return `${where} · ${mo2}`;
 }
 
-/** The game the launcher shows, with the list of every game it can manage. */
-export function GamePicker() {
-  const { games, settings, progress, refreshGames, selectGame } = useApp();
+/** The game the launcher shows. `card`: the sidebar's, with the games the player added; otherwise every game it can manage. */
+export function GamePicker(props: { variant?: "field" | "card" }) {
+  const { games, settings, progress, refreshGames, selectGame, openSettings } = useApp();
   useEffect(() => {
     if (!games) void refreshGames();
   }, [games, refreshGames]);
   const active = games?.games.find((g) => g.id === settings?.activeGame);
+  const card = props.variant === "card";
+  const [open, setOpen] = useState(false);
+  const listed = games && settings && card ? addedGames(games.games, settings.games) : (games?.games ?? []);
   if (!games || !active) {
     return (
       <div
         role="status"
         aria-label="Загрузка игры…"
-        className="flex w-full items-center gap-2.5 rounded-lg border border-line bg-bg p-1.5 pr-3"
+        className={cn("flex w-full items-center gap-2.5 rounded-lg border border-line p-1.5", card ? "bg-surface" : "bg-bg pr-3")}
       >
-        <Skeleton className="h-9 w-7 shrink-0 rounded-md" />
+        <Skeleton className={cn("shrink-0 rounded-md", card ? "h-10 w-7.5" : "h-9 w-7")} />
         <span className="min-w-0 flex-1 space-y-2">
           <Skeleton shape="pill" className="h-3 w-28" />
           <Skeleton shape="pill" className="h-2.5 w-40 max-w-full" />
@@ -56,6 +60,8 @@ export function GamePicker() {
   }
   return (
     <Select.Root
+      open={open}
+      onOpenChange={setOpen}
       value={active.id}
       disabled={!!progress}
       onValueChange={(id) => {
@@ -64,9 +70,12 @@ export function GamePicker() {
     >
       <Select.Trigger
         aria-label="Игра"
-        className="flex w-full items-center gap-2.5 rounded-lg border border-line bg-bg p-1.5 pr-3 text-left transition-colors outline-none hover:bg-raised/60 focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60"
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-lg border border-line text-left transition-colors outline-none hover:bg-raised/60 focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-60",
+          card ? "bg-surface p-1.5" : "bg-bg p-1.5 pr-3",
+        )}
       >
-        <GameCover game={active} className="h-9 w-7 text-[10px]" />
+        <GameCover game={active} className={card ? "h-10 w-7.5 text-[11px]" : "h-9 w-7 text-[10px]"} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium">{active.name}</span>
           <span className="block truncate text-[11px] text-faint">{found(active)}</span>
@@ -77,7 +86,7 @@ export function GamePicker() {
         <Select.Positioner sideOffset={6} alignItemWithTrigger={false} className="z-60 outline-none">
           <Select.Popup className="popover max-h-[min(420px,var(--available-height))] w-(--anchor-width) min-w-72 overflow-y-auto p-1 shadow-2xl outline-none">
             <Select.List>
-              {games.games.map((g) => (
+              {listed.map((g) => (
                 <Select.Item
                   key={g.id}
                   value={g.id}
@@ -94,7 +103,24 @@ export function GamePicker() {
                 </Select.Item>
               ))}
             </Select.List>
-            {games.errors.length > 0 && (
+            {card && (
+              <>
+                <div className="mx-1 my-1 border-t border-line" />
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    openSettings("games");
+                  }}
+                  className="flex w-full cursor-default items-center gap-2.5 rounded-md p-1.5 pr-2.5 text-left text-[13px] text-muted outline-none hover:bg-raised hover:text-fg"
+                >
+                  <span className="flex h-6 w-7.5 shrink-0 items-center justify-center">
+                    <Plus size={15} />
+                  </span>
+                  Добавить игру…
+                </button>
+              </>
+            )}
+            {!card && games.errors.length > 0 && (
               <>
                 <div className="mx-1 my-1 border-t border-line" />
                 {games.errors.map((e) => (
