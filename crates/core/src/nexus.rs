@@ -146,6 +146,14 @@ pub struct ModFiles {
     pub file_updates: Vec<FileUpdate>,
 }
 
+impl ModFiles {
+    pub fn downloadable(&self) -> Vec<FileInfo> {
+        let mut files: Vec<_> = self.files.iter().filter(|f| f.is_current()).cloned().collect();
+        files.sort_by_key(|f| (f.category_name.as_deref() != Some("MAIN"), std::cmp::Reverse(f.uploaded_timestamp)));
+        files
+    }
+}
+
 /// The parts of `/mods/{id}.json` version tracking needs.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModPage {
@@ -611,6 +619,32 @@ mod tests {
         assert_eq!(r[1].notes, "a\\b & c");
         assert_eq!(r[2].url, "https://reshade.me/");
         assert_eq!(unescape("&broken &#99999999; &lt;"), "&broken &#99999999; <");
+    }
+
+    #[test]
+    fn downloadable_files_put_main_first_and_drop_old_versions() {
+        let file = |file_id, category: Option<&str>, uploaded_timestamp| FileInfo {
+            file_id,
+            name: String::new(),
+            version: None,
+            category_name: category.map(str::to_owned),
+            file_name: String::new(),
+            size_in_bytes: None,
+            size_kb: None,
+            uploaded_timestamp,
+        };
+        let files = ModFiles {
+            files: vec![
+                file(1, Some("OPTIONAL"), 30),
+                file(2, Some("OLD_VERSION"), 40),
+                file(3, Some("MAIN"), 10),
+                file(4, Some("MAIN"), 20),
+                file(5, None, 50),
+                file(6, Some("UPDATE"), 60),
+            ],
+            file_updates: Vec::new(),
+        };
+        assert_eq!(files.downloadable().iter().map(|f| f.file_id).collect::<Vec<_>>(), [4, 3, 6, 1]);
     }
 
     #[test]

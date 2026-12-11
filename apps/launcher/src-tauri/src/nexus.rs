@@ -26,7 +26,7 @@ use lyno_core::games::{Catalog, Game};
 use lyno_core::meta::ModMeta;
 use lyno_core::mo2::Instance;
 use lyno_core::mod_install::{self, BuildMod, Context, Download, DownloadItem, Fomod, Outcome, Progress, Target};
-use lyno_core::nexus::{NexusApi, RateLimit, User};
+use lyno_core::nexus::{CatalogPage, CatalogQuery, FileInfo, NexusApi, RateLimit, User};
 use lyno_core::nexus_sso;
 use lyno_core::nxm::{self, HandlerStatus, NxmLink};
 use lyno_core::tracking::{self, Cache, Need, Status, Tracked};
@@ -873,6 +873,43 @@ pub fn nexus_download(app: AppHandle, game: String, mod_id: u64, file_id: u64) -
         return Err("Без Premium Nexus отдаёт файлы только по кнопке «Mod Manager Download» на сайте".into());
     }
     Ok(enqueue(&app, NxmLink { game, mod_id, file_id, key: None, expires: None }))
+}
+
+fn catalog_api() -> NexusApi {
+    NexusApi::new(&secrets::get(Secret::NexusKey).unwrap_or_default())
+}
+
+#[tauri::command]
+pub async fn nexus_catalog(app: AppHandle, query: CatalogQuery) -> CmdResult<CatalogPage> {
+    let game = app.state::<AppState>().game().nexus.clone();
+    let api = catalog_api();
+    let page = tauri::async_runtime::spawn_blocking(move || api.catalog(&game, &query)).await.map_err(err)?;
+    page.map_err(|e| nexus_error(&e))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogDetails {
+    description: String,
+    files: Option<Vec<FileInfo>>,
+}
+
+#[tauri::command]
+pub async fn nexus_catalog_mod(app: AppHandle, mod_id: u64) -> CmdResult<CatalogDetails> {
+    let state = app.state::<AppState>();
+    let game = state.game().nexus.clone();
+    let premium = state.nexus.account.lock().unwrap().as_ref().is_some_and(|a| a.premium);
+    let api = catalog_api();
+    let result = tauri::async_runtime::spawn_blocking(move || -> lyno_core::Result<_> {
+        let description = api.description(&game, mod_id)?;
+        let files = if premium { Some(api.files(&game, mod_id)?.downloadable()) } else { None };
+        Ok((CatalogDetails { description, files }, api.rate_limit()))
+    })
+    .await
+    .map_err(err)?;
+    let (details, limit) = result.map_err(|e| nexus_error(&e))?;
+    record_limit(&app, limit);
+    Ok(details)
 }
 
 /// The newest archives of MO2's downloads, for the downloads list.
