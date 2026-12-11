@@ -29,6 +29,7 @@ pub mod nexus;
 pub mod nexus_sso;
 pub mod nxm;
 pub mod package;
+pub mod profiles;
 pub mod plan;
 pub mod prefetch;
 pub mod publish;
