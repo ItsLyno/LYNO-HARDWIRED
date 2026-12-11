@@ -609,7 +609,6 @@ function Tour({ canClose, onFinish, onClose }: OnboardingProps) {
                 game={game}
                 gameFound={gameStatusText}
                 version={build?.latestVersion ?? "1.4.0"}
-                nexusName={nexus?.account?.name ?? null}
               />
             </motion.div>
           </motion.div>

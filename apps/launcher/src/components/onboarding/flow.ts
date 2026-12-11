@@ -76,7 +76,7 @@ export function cameraAt(a: Pose, b: Pose, t: number, dip: number): Camera {
   return cameraOf(poseAt(a, b, t, dip));
 }
 
-export const SIDEBAR_W = 288;
+export const SIDEBAR_W = 272;
 
 export function focusFor(step: StepId, w: number, h: number): Rect {
   switch (step) {
@@ -85,11 +85,11 @@ export function focusFor(step: StepId, w: number, h: number): Rect {
     case "mode":
       return { x: 0, y: 0, w: w * 0.72, h: h * 0.62 };
     case "updates":
-      return { x: 120, y: h - 300, w: w - 220, h: 300 };
+      return { x: SIDEBAR_W, y: 0, w: w - SIDEBAR_W, h: 360 };
     case "own":
       return { x: SIDEBAR_W, y: h - 330, w: w - SIDEBAR_W, h: 330 };
     case "nexus":
-      return { x: 0, y: h - 330, w: SIDEBAR_W + 470, h: 330 };
+      return { x: 0, y: 0, w: SIDEBAR_W + 240, h: 400 };
     case "diagnose":
       return { x: w - 900, y: 0, w: 900, h: 340 };
     default:

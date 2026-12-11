@@ -15,7 +15,9 @@ import {
   Play,
   Search,
   Settings as SettingsIcon,
-  Users,
+  Layers,
+  LayoutGrid,
+  PanelLeftClose,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -24,7 +26,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "../Badge";
 import { segmentedGroupClassName, segmentedItemClassName } from "../SegmentedControl";
 import type { GameInfo } from "../../api";
-import Wordmark from "../../assets/tessera-logo.svg?react";
+import SymbolMark from "../../assets/tessera-symbol.svg?react";
 import { DitherLayer } from "../../background";
 import { Button } from "../Button";
 import { GameCover } from "../GamePicker";
@@ -146,7 +148,6 @@ export interface MockProps {
   game?: GameInfo;
   gameFound: string;
   version: string;
-  nexusName: string | null;
 }
 
 export function LauncherMock(props: MockProps) {
@@ -171,137 +172,94 @@ export function LauncherMock(props: MockProps) {
 
 type Demo = MockProps & { phase: number };
 
-function MockSidebar({ step, phase, game, gameFound, version, nexusName }: Demo) {
+function MockSidebar({ step, phase, game, gameFound }: Demo) {
   const scanning = step === "game" && phase === 0;
   const found = step === "game" && phase === 1;
-  const update = step === "updates" && phase < 2;
   const downloading = step === "nexus" && phase < 3;
   return (
-    <aside className="relative z-30 flex shrink-0 flex-col border-r border-line bg-bg" style={{ width: SIDEBAR_W }}>
-      <div className="flex h-12 shrink-0 items-center px-4">
-        <Wordmark aria-hidden className="h-4 w-auto text-accent" />
-      </div>
-      <div className="shrink-0 px-2 pb-1">
-        <div
-          className={`relative flex w-full items-center gap-2.5 overflow-hidden rounded-lg border bg-surface p-1.5 transition-[border-color,box-shadow] duration-500 ${
-            found ? "border-accent/60 shadow-[0_0_24px_-4px_var(--color-accent)]" : "border-line"
-          }`}
-        >
-          {game ? <GameCover game={game} className="h-10 w-7.5 text-[11px]" /> : <span className="h-10 w-7.5 rounded-md bg-raised" />}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium">{game?.name ?? "Cyberpunk 2077"}</span>
-            <span className={`block truncate text-[11px] ${found ? "text-accent" : "text-faint"}`}>{scanning ? "Поиск игры…" : gameFound}</span>
+    <aside className="relative z-30 flex shrink-0 border-r border-line bg-bg" style={{ width: SIDEBAR_W }}>
+      <div className="flex w-[52px] shrink-0 flex-col items-center gap-1 border-r border-line pb-2 text-muted">
+        <div className="mb-1 grid h-12 place-items-center">
+          <SymbolMark aria-hidden className="w-6 text-accent" />
+        </div>
+        {[Layers, LayoutGrid, Download].map((Icon, index) => (
+          <span key={index} className={`grid size-9 place-items-center rounded-lg ${index === (downloading ? 2 : 0) ? "bg-accent/10 text-accent" : ""}`}>
+            <Icon size={19} strokeWidth={1.8} />
           </span>
-          <ChevronsUpDown size={14} className="shrink-0 text-faint" />
-          {scanning && (
-            <motion.span
-              className="pointer-events-none absolute inset-y-0 w-24 bg-[linear-gradient(90deg,transparent,rgb(243_230_0/0.18),transparent)]"
-              initial={{ left: "-30%" }}
-              animate={{ left: "110%" }}
-              transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
-            />
-          )}
-        </div>
+        ))}
+        <span className="mt-auto grid size-9 place-items-center"><SettingsIcon size={19} /></span>
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden px-2 pb-2">
-        <Label>Профили</Label>
-        <div className={`${ROW} gap-2 bg-raised font-medium text-fg`}>
-          <span className="mx-1 size-2 shrink-0 rounded-full bg-accent" />
-          <span className="min-w-0 flex-1 truncate">LYNO</span>
-          <Badge variant="outline" size="sm">сборка</Badge>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex h-12 shrink-0 items-center justify-between px-4 text-[13px] font-medium">
+          {downloading ? "Загрузки" : "Библиотека"}
+          <PanelLeftClose size={16} className="text-muted" />
         </div>
-        <div className="mt-0.5 ml-6 w-fit rounded-md px-2 py-0.5 text-[11px] text-faint">Свернуть все</div>
-        <nav className="py-0.5">
-          {NAV.map((n, i) =>
-            "section" in n ? (
-              <div key={n.section} className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-[13px] font-medium text-muted">
-                <ChevronRight size={14} className="shrink-0 opacity-60" />
-                <span className="flex shrink-0 gap-0.5">
-                  {n.colors.map((c) => (
-                    <span key={c} className="size-2 rounded-full" style={{ background: c }} />
-                  ))}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{n.section}</span>
-                <span className="font-mono text-[11px] font-normal text-muted tabular-nums">{n.count}</span>
-              </div>
-            ) : (
-              <div
-                key={n.name}
-                className={`flex h-7 w-full items-center gap-2.5 rounded-md pr-2 pl-6 text-[13px] ${i === 0 ? "bg-raised text-fg" : "text-muted"}`}
-              >
-                <span className="size-2 shrink-0 rounded-full" style={{ background: n.color }} />
-                <span className="min-w-0 flex-1 truncate">{n.name}</span>
-                <span className="font-mono text-[11px] text-muted tabular-nums">{n.count}</span>
-              </div>
-            ),
-          )}
-        </nav>
-        <div className={`${ROW} gap-2 text-muted`}>
-          <Users size={16} className="text-faint" />
-          Coop
-        </div>
-      </div>
-      <div className="shrink-0 space-y-0.5 border-t border-line p-2">
-        <AnimatePresence initial={false}>
-          {update && (
-            <motion.div
-              key="update"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 260, damping: 26 }}
-              className="overflow-hidden"
-            >
-              <div className={`${ROW} relative gap-2 ${phase === 1 ? "bg-raised" : ""}`}>
-                {phase === 1 ? <Loader2 size={16} className="animate-spin text-accent" /> : <Package size={16} className="text-accent" />}
-                {phase === 1 ? "Обновление" : `Сборка ${nextVersion(version)}`}
-                <span className="font-mono text-muted tabular-nums">{phase === 1 ? "4 мода" : "1,4 ГБ"}</span>
-                <ChevronRight size={13} className="ml-auto text-faint" />
-                {phase === 1 && (
-                  <span className="absolute inset-x-2 bottom-0.5 h-0.5 overflow-hidden rounded-full bg-raised">
-                    <motion.span
-                      className="block h-full rounded-full bg-accent"
-                      initial={{ width: "0%" }}
-                      animate={{ width: "100%" }}
-                      transition={{ duration: 2.4, ease: [0.4, 0, 0.2, 1] }}
-                    />
-                  </span>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <div className="relative">
-          <div className={`${ROW} gap-2 ${downloading ? "bg-raised text-fg" : "text-muted"}`}>
-            {downloading && phase !== 1 ? <Loader2 size={16} className="animate-spin text-accent" /> : <Download size={16} className="text-faint" />}
-            Загрузки
-            {downloading && (
-              <Badge variant={phase === 1 ? "warning" : "info"} size="sm" className="font-mono tabular-nums">1</Badge>
+        <div className="mx-2 mb-2 shrink-0 rounded-lg bg-surface">
+          <div
+            className={`relative flex w-full items-center gap-2.5 overflow-hidden rounded-lg border bg-surface p-1.5 transition-[border-color,box-shadow] duration-500 ${
+              found ? "border-accent/60 shadow-[0_0_24px_-4px_var(--color-accent)]" : "border-line"
+            }`}
+          >
+            {game ? <GameCover game={game} className="h-8 w-6 text-[11px]" /> : <span className="h-8 w-6 rounded-md bg-raised" />}
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium">{game?.name ?? "Cyberpunk 2077"}</span>
+              {step === "game" && <span className={`block truncate text-[11px] ${found ? "text-accent" : "text-faint"}`}>{scanning ? "Поиск игры…" : gameFound}</span>}
+            </span>
+            <ChevronsUpDown size={14} className="shrink-0 text-faint" />
+            {scanning && (
+              <motion.span
+                className="pointer-events-none absolute inset-y-0 w-24 bg-[linear-gradient(90deg,transparent,rgb(243_230_0/0.18),transparent)]"
+                initial={{ left: "-30%" }}
+                animate={{ left: "110%" }}
+                transition={{ duration: 1.1, repeat: Infinity, ease: "easeInOut" }}
+              />
             )}
-            <ChevronRight size={13} className="ml-auto text-faint" />
           </div>
-          <AnimatePresence>{step === "nexus" && phase < 3 && <DownloadsPopover phase={phase} />}</AnimatePresence>
+          <div className={`${ROW} gap-2 border-t border-line text-muted`}>
+            <span className="mx-1 size-2 rounded-full bg-accent" />
+            <span className="flex-1">LYNO</span>
+            <ChevronDown size={14} />
+          </div>
         </div>
-        <div className={`${ROW} ${nexusName ? "gap-1.5 text-muted" : "text-faint"}`}>
-          {nexusName ? (
-            <>
-              Nexus · {nexusName}
-              <span className="ml-auto font-mono text-ok tabular-nums">20 000</span>
-            </>
-          ) : (
-            "Nexus: не выполнен вход"
-          )}
-        </div>
-        <div className={`${ROW} gap-2 text-muted`}>
-          <SettingsIcon size={16} className="text-faint" />
-          Настройки
-        </div>
+        {downloading ? <MockDownloads phase={phase} /> : (
+          <div className="min-h-0 flex-1 overflow-hidden px-2 pb-2">
+            <div className="flex h-8 items-center justify-between px-2 text-[11px] text-faint">
+              <span>Категории</span>
+              <span>Свернуть все</span>
+            </div>
+            <nav className="py-0.5">
+              {NAV.map((n, i) =>
+                "section" in n ? (
+                  <div key={n.section} className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-2 text-[13px] font-medium text-muted">
+                    <ChevronRight size={14} className="shrink-0 opacity-60" />
+                    <span className="flex shrink-0 gap-0.5">
+                      {n.colors.map((c) => (
+                        <span key={c} className="size-2 rounded-full" style={{ background: c }} />
+                      ))}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{n.section}</span>
+                    <span className="font-mono text-[11px] font-normal text-muted tabular-nums">{n.count}</span>
+                  </div>
+                ) : (
+                  <div
+                    key={n.name}
+                    className={`flex h-7 w-full items-center gap-2.5 rounded-md pr-2 pl-2 text-[13px] ${i === 0 ? "bg-raised text-fg" : "text-muted"}`}
+                  >
+                    <span className="size-2 shrink-0 rounded-full" style={{ background: n.color }} />
+                    <span className="min-w-0 flex-1 truncate">{n.name}</span>
+                    <span className="font-mono text-[11px] text-muted tabular-nums">{n.count}</span>
+                  </div>
+                ),
+              )}
+            </nav>
+          </div>
+        )}
       </div>
     </aside>
   );
 }
 
-function DownloadsPopover({ phase }: { phase: number }) {
+function MockDownloads({ phase }: { phase: number }) {
   const state = phase === 0 ? "Загрузка" : phase === 1 ? "Выбор вариантов" : "Установлен";
   return (
     <motion.div
@@ -309,11 +267,11 @@ function DownloadsPopover({ phase }: { phase: number }) {
       animate={{ opacity: 1, x: 0, scale: 1 }}
       exit={{ opacity: 0, x: -8, scale: 0.97 }}
       transition={{ type: "spring", stiffness: 320, damping: 28 }}
-      className="popover absolute bottom-0 left-full z-40 ml-3 flex w-[420px] origin-bottom-left flex-col overflow-hidden text-[13px] shadow-2xl"
+      className="flex flex-col overflow-hidden text-[13px]"
     >
       <ul className="divide-y divide-line/60 border-b border-line">
         <li className="py-2 pr-4 pl-4">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-0.5">
             <span className="min-w-0 flex-1 truncate">Nova LUT 2.3</span>
             <span className={`shrink-0 ${phase === 1 ? "text-warn" : phase === 2 ? "text-ok" : "text-muted"}`}>{state}</span>
           </div>
@@ -327,7 +285,7 @@ function DownloadsPopover({ phase }: { phase: number }) {
           </div>
           <div className="mt-1 flex justify-between font-mono text-[11px] text-faint tabular-nums">
             <span>{phase === 0 ? "48 МБ · 12,4 МБ/с" : "48 МБ"}</span>
-            <span>{phase === 1 ? "FOMOD: 3 шага" : "nxm://cyberpunk2077"}</span>
+            {phase === 1 && <span>FOMOD: 3 шага</span>}
           </div>
         </li>
       </ul>
@@ -383,6 +341,12 @@ function MockTopbar({ step, phase, version }: Demo) {
           </span>
           <AnimatePresence>{problem && phase === 2 && <InboxPopover />}</AnimatePresence>
         </div>
+        {step === "updates" && phase < 2 && (
+          <Button variant="ghost" size="sm" tabIndex={-1} className="text-accent">
+            {phase === 1 ? <Loader2 className="animate-spin" /> : <Package />}
+            {phase === 1 ? "Обновление…" : "Обновить"}
+          </Button>
+        )}
         <Button variant="ghost" size="sm" tabIndex={-1}>
           <Wrench size={16} />
           Программы
@@ -650,12 +614,6 @@ function Chip(props: { active?: boolean; count?: number; children: string }) {
       {props.children}
       {props.count !== undefined && <Badge variant="secondary" size="sm" className="font-mono tabular-nums">{props.count}</Badge>}
     </span>
-  );
-}
-
-function Label({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex h-8 items-center justify-between pt-3 pr-1 pl-2 text-[11px] font-medium text-faint">{children}</div>
   );
 }
 

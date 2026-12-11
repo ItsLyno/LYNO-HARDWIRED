@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraAt, fitCamera, poseOf, stepsFor } from "./flow";
+import { cameraAt, fitCamera, focusFor, poseOf, stepsFor } from "./flow";
 
 describe("cameraAt", () => {
   const view = { x: 0, y: 0, w: 1000, h: 500 };
@@ -67,5 +67,17 @@ describe("fitCamera", () => {
   it("puts the mock exactly over the window when both are the window", () => {
     const window = { x: 0, y: 0, w: 1280, h: 760 };
     expect(fitCamera(window, window, 3)).toEqual({ scale: 1, x: 0, y: 0 });
+  });
+});
+
+describe("sidebar tour", () => {
+  it("shows the top bar update action and the downloads panel at the top left", () => {
+    const updates = focusFor("updates", 1280, 760);
+    expect(updates.y).toBe(0);
+    expect(updates.x + updates.w).toBeGreaterThan(1000);
+    const downloads = focusFor("nexus", 1280, 760);
+    expect(downloads.x).toBe(0);
+    expect(downloads.y).toBe(0);
+    expect(downloads.h).toBeGreaterThanOrEqual(360);
   });
 });
