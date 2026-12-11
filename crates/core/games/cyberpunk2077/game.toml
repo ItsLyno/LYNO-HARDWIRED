@@ -1,5 +1,14 @@
 id = "cyberpunk2077"
 name = "Cyberpunk 2077"
+nexus = "cyberpunk2077"
+
+# The Cyberpunk plugin MO2 2.5.2 ships is 2.3.1: it predates forced load libraries, so CET and
+# RED4ext would not load. 3.0.0, the copy here, runs on 2.5.2's `basic_games`; 3.0.1 needs a newer
+# one (`BasicLocalSavegames(self)`). MIT, see LICENSE-basic_games.
+[mo2]
+game_name = "Cyberpunk 2077"
+executable = "Cyberpunk 2077"
+basic_games = "game_cyberpunk2077.py"
 
 [detect]
 exe = "bin/x64/Cyberpunk2077.exe"

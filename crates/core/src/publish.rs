@@ -217,7 +217,7 @@ pub fn build(
         let package = packer.package(&source, &prefix, &files, &id, &entry.name, &step_label, previous, log)?;
 
         let nexus = meta.mod_id.map(|mod_id| NexusRef {
-            game: meta.game_name.as_deref().unwrap_or("cyberpunk2077").to_lowercase(),
+            game: meta.game_name.as_deref().unwrap_or(&opts.game.nexus).to_lowercase(),
             mod_id,
         });
         let mut extra = if nexus.is_some() { info(&meta) } else { ModInfo::default() };

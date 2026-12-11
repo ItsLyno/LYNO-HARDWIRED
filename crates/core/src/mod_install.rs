@@ -74,7 +74,7 @@ impl Download {
 
     /// An archive from disk. Nexus names its files `Name-modid-version-timestamp`;
     /// like MO2, the mod page and version are taken from such a name.
-    pub fn from_file(path: &Path) -> Self {
+    pub fn from_file(game: &Game, path: &Path) -> Self {
         let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let parts: Vec<&str> = stem.split('-').collect();
@@ -91,7 +91,7 @@ impl Download {
             None => (stem.trim().to_owned(), 0, None),
         };
         Self {
-            game: if mod_id != 0 { DEFAULT_GAME.into() } else { String::new() },
+            game: if mod_id != 0 { game.nexus.clone() } else { String::new() },
             mod_id,
             file_id: 0,
             mod_name,
@@ -102,8 +102,6 @@ impl Download {
         }
     }
 }
-
-const DEFAULT_GAME: &str = "cyberpunk2077";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -173,6 +171,7 @@ pub enum Progress {
 /// What [`fetch`] needs to know about the instance.
 pub struct Context<'a> {
     pub inst: &'a Instance,
+    pub game: &'static Game,
     pub profile: &'a str,
     /// The author updates build mods; a player only their own and the optional build mods
     /// of `manifest` (the installed build), which then become theirs.
@@ -207,7 +206,7 @@ pub fn fetch(
     let size = file.size().ok_or_else(|| Error::Download(format!("Nexus gives no size for {}", file.file_name)))?;
 
     let (tracked, _) = match ctx.inst.modlist_path(ctx.profile).is_file() {
-        true => tracking::tracked_mods(ctx.inst, ctx.profile)?,
+        true => tracking::tracked_mods(ctx.inst, ctx.game, ctx.profile)?,
         false => Default::default(),
     };
     let replaces = tracking::target(&tracked, &files, &link.game, link.mod_id, link.file_id);
@@ -687,7 +686,7 @@ const ARCHIVE_EXTS: &[&str] = &["zip", "7z", "rar"];
 
 /// The newest archives of `downloads/`, newest first. MO2's hidden ones
 /// (`removed=true`) are left out, as in its Downloads tab.
-pub fn recent_downloads(inst: &Instance, limit: usize) -> Result<Vec<DownloadItem>> {
+pub fn recent_downloads(inst: &Instance, game: &Game, limit: usize) -> Result<Vec<DownloadItem>> {
     let dir = inst.downloads_dir();
     let Ok(read) = std::fs::read_dir(&dir) else { return Ok(Vec::new()) };
     let mut out = Vec::new();
@@ -703,7 +702,7 @@ pub fn recent_downloads(inst: &Instance, limit: usize) -> Result<Vec<DownloadIte
         if ini.get("removed").is_some_and(|v| v == "true") {
             continue;
         }
-        let dl = download_from(&path, &ini);
+        let dl = download_from(game, &path, &ini);
         out.push(DownloadItem {
             file_name: dl.file_name.clone(),
             size: meta.len(),
@@ -760,13 +759,13 @@ fn read_meta(archive_path: &Path) -> HashMap<String, String> {
     out
 }
 
-fn download_from(path: &Path, ini: &HashMap<String, String>) -> Download {
-    let guessed = Download::from_file(path);
+fn download_from(game: &Game, path: &Path, ini: &HashMap<String, String>) -> Download {
+    let guessed = Download::from_file(game, path);
     let num = |k: &str| ini.get(k).and_then(|v| v.parse::<u64>().ok()).filter(|n| *n > 0);
     let text = |k: &str| ini.get(k).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
     let mod_id = num("modID").unwrap_or(guessed.mod_id);
     Download {
-        game: text("gameName").map(|g| g.to_lowercase()).unwrap_or(if mod_id != 0 { DEFAULT_GAME.into() } else { String::new() }),
+        game: text("gameName").map(|g| g.to_lowercase()).unwrap_or(if mod_id != 0 { game.nexus.clone() } else { String::new() }),
         mod_id,
         file_id: num("fileID").unwrap_or(0),
         mod_name: text("modName").unwrap_or(guessed.mod_name),
@@ -779,8 +778,8 @@ fn download_from(path: &Path, ini: &HashMap<String, String>) -> Download {
 }
 
 /// What a file in `downloads/` (or from the player's disk) knows about itself.
-pub fn download_for(path: &Path) -> Download {
-    download_from(path, &read_meta(path))
+pub fn download_for(game: &Game, path: &Path) -> Download {
+    download_from(game, path, &read_meta(path))
 }
 
 /// Which mod a downloaded archive goes to, without asking Nexus: the mod
@@ -789,6 +788,7 @@ pub fn download_for(path: &Path) -> Download {
 /// the installed build) becomes theirs; `Err`: a core one.
 pub fn target_for(
     inst: &Instance,
+    game: &Game,
     profile: &str,
     dl: &Download,
     author: bool,
@@ -799,7 +799,7 @@ pub fn target_for(
     if dl.mod_id == 0 || !inst.modlist_path(profile).is_file() {
         return Ok(Ok(new));
     }
-    let (tracked, _) = tracking::tracked_mods(inst, profile)?;
+    let (tracked, _) = tracking::tracked_mods(inst, game, profile)?;
     let cache = Cache::load(&Cache::path(inst));
     let files = cache.get(&dl.game, dl.mod_id).map(|c| c.files.clone()).unwrap_or_default();
     // A file id of 0 (guessed from the name) matches no install: a new mod, as MO2 does.
@@ -1287,10 +1287,10 @@ mod tests {
 
     #[test]
     fn guesses_nexus_files_by_name() {
-        let dl = Download::from_file(Path::new("C:/Users/v/Desktop/Better Lightning - HDR-15520-3-2-1735000000.7z"));
+        let dl = Download::from_file(games::cyberpunk(), Path::new("C:/Users/v/Desktop/Better Lightning - HDR-15520-3-2-1735000000.7z"));
         assert_eq!((dl.mod_name.as_str(), dl.mod_id, dl.version.as_deref()), ("Better Lightning - HDR", 15520, Some("3.2")));
         assert_eq!((dl.game.as_str(), dl.file_id, dl.local), ("cyberpunk2077", 0, true));
-        let plain = Download::from_file(Path::new("my-cool-mod.zip"));
+        let plain = Download::from_file(games::cyberpunk(), Path::new("my-cool-mod.zip"));
         assert_eq!((plain.mod_name.as_str(), plain.mod_id, plain.version), ("my-cool-mod", 0, None));
         assert_eq!(plain.file_name, "my-cool-mod.zip");
     }
@@ -1321,7 +1321,7 @@ mod tests {
         let (dir, inst) = instance("+Build Mod\r\n");
         let archive = dir.path().join("my-mod.zip");
         zip_with(&archive, &[("r6/scripts/x.reds", b"x")]);
-        let dl = Download::from_file(&archive);
+        let dl = Download::from_file(games::cyberpunk(), &archive);
         let target = Target::New { personal: true, after: Some("Build Mod".into()), name: None };
         assert_eq!(install(&inst, games::cyberpunk(), "LYNO", &archive, &dl, &target).unwrap(), Outcome::Installed { folder: "my-mod".into() });
         assert!(archive.is_file(), "not moved");
@@ -1347,19 +1347,19 @@ mod tests {
         std::fs::write(inst.downloads_dir().join("hidden.zip.meta"), "[General]\r\nremoved=true\r\n").unwrap();
         std::fs::write(inst.downloads_dir().join("notes.txt"), b"").unwrap();
 
-        let items = recent_downloads(&inst, 10).unwrap();
+        let items = recent_downloads(&inst, games::cyberpunk(), 10).unwrap();
         let mut seen: Vec<(&str, &str, u64, bool)> = items.iter().map(|i| (i.file_name.as_str(), i.mod_name.as_str(), i.mod_id, i.installed)).collect();
         seen.sort();
         assert_eq!(seen, [("Cool Mod-42-7.zip", "Cool: Mod", 42, true), ("Other-9-2-0-1735000000.rar", "Other, the mod", 9, false)]);
-        assert_eq!(recent_downloads(&inst, 1).unwrap().len(), 1);
+        assert_eq!(recent_downloads(&inst, games::cyberpunk(), 1).unwrap().len(), 1);
 
         // The same file again replaces its mod; another file of the page is a new mod.
-        let same = download_for(&inst.downloads_dir().join("Cool Mod-42-7.zip"));
+        let same = download_for(games::cyberpunk(), &inst.downloads_dir().join("Cool Mod-42-7.zip"));
         assert_eq!((same.mod_id, same.file_id, same.local), (42, 7, false));
-        assert_eq!(target_for(&inst, "LYNO", &same, false, None, None).unwrap().unwrap(), Target::Replace("Cool_ Mod".into()));
-        let other = download_for(&inst.downloads_dir().join("Other-9-2-0-1735000000.rar"));
+        assert_eq!(target_for(&inst, games::cyberpunk(), "LYNO", &same, false, None, None).unwrap().unwrap(), Target::Replace("Cool_ Mod".into()));
+        let other = download_for(games::cyberpunk(), &inst.downloads_dir().join("Other-9-2-0-1735000000.rar"));
         assert_eq!((other.mod_name.as_str(), other.file_id, other.version.as_deref()), ("Other, the mod", 90, Some("2.0")));
-        assert_eq!(target_for(&inst, "LYNO", &other, false, None, Some("x".into())).unwrap().unwrap(), Target::New { personal: true, after: Some("x".into()), name: None });
+        assert_eq!(target_for(&inst, games::cyberpunk(), "LYNO", &other, false, None, Some("x".into())).unwrap().unwrap(), Target::New { personal: true, after: Some("x".into()), name: None });
 
         // Installing MO2's download keeps its `.meta` and only flips the flag.
         let p = inst.downloads_dir().join("Other-9-2-0-1735000000.rar");

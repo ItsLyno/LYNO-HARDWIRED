@@ -22,13 +22,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::games::Game;
 use crate::mo2::Instance;
 use crate::modlist::{EntryState, ModList};
 use crate::nexus::{FileInfo, ModFiles, ModPage, NexusApi, Period, Requirement};
 use crate::state::State;
 use crate::{Error, Result};
-
-const DEFAULT_GAME: &str = "cyberpunk2077";
 
 /// A mod folder that came from a Nexus page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -59,7 +58,7 @@ fn cache_key(game: &str, mod_id: u64) -> String {
 
 /// Mods of the profile's list with a Nexus page, in MO2's order, and the
 /// folders without one (hand-made mods, other sites).
-pub fn tracked_mods(inst: &Instance, profile: &str) -> Result<(Vec<Tracked>, Vec<String>)> {
+pub fn tracked_mods(inst: &Instance, game: &Game, profile: &str) -> Result<(Vec<Tracked>, Vec<String>)> {
     let list = ModList::load(&inst.modlist_path(profile))?;
     let metas = inst.scan_mods()?;
     let state = State::load(&crate::install::state_path(inst))?;
@@ -75,7 +74,7 @@ pub fn tracked_mods(inst: &Instance, profile: &str) -> Result<(Vec<Tracked>, Vec
         let managed = managed.contains(e.name.as_str());
         tracked.push(Tracked {
             folder: e.name.clone(),
-            game: meta.game_name.map_or_else(|| DEFAULT_GAME.to_owned(), |g| g.to_lowercase()),
+            game: meta.game_name.map_or_else(|| game.nexus.clone(), |g| g.to_lowercase()),
             mod_id,
             file_id: meta.file_id,
             version: meta.version,

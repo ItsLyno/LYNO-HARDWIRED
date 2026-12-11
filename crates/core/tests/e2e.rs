@@ -1495,7 +1495,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     let api = NexusApi::with_base(&base, "key");
     let downloader = Downloader::new();
     let never = || false;
-    let player = Context { inst: &user, profile: "LYNO", author: false, manifest: None, now };
+    let player = Context { inst: &user, game: games::cyberpunk(), profile: "LYNO", author: false, manifest: None, now };
 
     // The player's own mod: the new file only goes to MO2's downloads, the
     // installed folder stays until the player drags the archive onto the list.
@@ -1528,7 +1528,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
 
     // Tracking: 42 was just recorded; 107 is asked for, and `updated.json` is
     // only needed for mods checked before.
-    let (tracked, untracked) = tracked_mods(&user, "LYNO").unwrap();
+    let (tracked, untracked) = tracked_mods(&user, games::cyberpunk(), "LYNO").unwrap();
     assert_eq!(tracked.iter().map(|t| (t.folder.as_str(), t.personal, t.managed)).collect::<Vec<_>>(), [("CET", false, true), ("Old Mod", true, false)]);
     assert!(untracked.is_empty());
     let mut cache = Cache::load(&Cache::path(&user));
@@ -1582,7 +1582,7 @@ fn nexus_updates_are_tracked_and_installed_from_nxm_links() {
     let own = Context { manifest: Some(&m), ..player };
     let (dl, outcome) = fetch(&api, &downloader, &own, &cet, &never, &mut |_| {}).unwrap().unwrap();
     assert_eq!(outcome, Outcome::Downloaded { replaces: Some("CET".into()) });
-    let target = lyno_core::mod_install::target_for(&user, "LYNO", &dl, false, Some(&m), None).unwrap().unwrap();
+    let target = lyno_core::mod_install::target_for(&user, games::cyberpunk(), "LYNO", &dl, false, Some(&m), None).unwrap().unwrap();
     assert_eq!(target, Target::Own { folder: "CET".into(), id: "cet".into() });
     // A swap that fails (a file held open on Windows) leaves the build's files: the build keeps the mod.
     write(root, "mods/CET.lyno-old", b"in the way");
@@ -1643,7 +1643,7 @@ fn nexus_fomod_update_keeps_the_players_choice() {
     let now = 1_800_000_000;
     fake_nexus(&nexus_dir, &base, now, &buf.into_inner());
     let api = NexusApi::with_base(&base, "key");
-    let player = Context { inst: &user, profile: "LYNO", author: false, manifest: None, now };
+    let player = Context { inst: &user, game: games::cyberpunk(), profile: "LYNO", author: false, manifest: None, now };
 
     let link = NxmLink::parse("nxm://cyberpunk2077/mods/42/files/11?key=abc&expires=99").unwrap();
     let (dl, outcome) = fetch(&api, &Downloader::new(), &player, &link, &|| false, &mut |_| {}).unwrap().unwrap();

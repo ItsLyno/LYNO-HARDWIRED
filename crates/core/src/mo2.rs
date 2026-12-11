@@ -3,22 +3,35 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::games::Game;
 use crate::meta::ModMeta;
 use crate::{Error, Result};
 
 pub const EXE_NAME: &str = "ModOrganizer.exe";
-/// Executable entries MO2's Cyberpunk plugin registers. The REDmod one adds
+/// The executable entry MO2's Cyberpunk plugin registers next to the game's: it adds
 /// `-modded` and deploys REDmod mods before the game starts.
-pub const GAME_EXECUTABLE: &str = "Cyberpunk 2077";
 pub const GAME_EXECUTABLE_REDMOD: &str = "Cyberpunk 2077 (REDmod)";
 
-/// The MO2 executable entry to start the build with.
-pub fn game_executable(redmod: bool) -> &'static str {
+/// The MO2 executable entry to start the game with.
+pub fn game_executable(game: &Game, redmod: bool) -> &str {
     if redmod {
         GAME_EXECUTABLE_REDMOD
     } else {
-        GAME_EXECUTABLE
+        &game.mo2.executable
     }
+}
+
+/// What MO2 knows the game by: `[mo2]` of its `game.toml`.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GameSupport {
+    /// `gameName` in `ModOrganizer.ini`: the name of MO2's game plugin.
+    pub game_name: String,
+    /// Title of the executable entry the game plugin registers for the game.
+    pub executable: String,
+    /// A `basic_games` plugin of the game that replaces the one MO2 ships, by file name.
+    #[serde(default)]
+    pub basic_games: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -273,15 +286,7 @@ pub fn open_args(profile: &str) -> Vec<String> {
     vec!["-p".into(), profile.into()]
 }
 
-/// `gameName` of the Cyberpunk plugin.
-const GAME_NAME: &str = "Cyberpunk 2077";
-
-/// The Cyberpunk plugin MO2 2.5.2 ships is 2.3.1: it predates forced load
-/// libraries, so CET and RED4ext would not load. 3.0.0, the build's copy, runs on
-/// 2.5.2's `basic_games`; 3.0.1 needs a newer one (`BasicLocalSavegames(self)`).
-/// MIT, see `assets/LICENSE-basic_games`.
-const CYBERPUNK_PLUGIN: &[u8] = include_bytes!("../assets/game_cyberpunk2077.py");
-const CYBERPUNK_PLUGIN_PATH: &str = "plugins/basic_games/games/game_cyberpunk2077.py";
+const BASIC_GAMES_DIR: &str = "plugins/basic_games/games";
 
 /// Profile of an instance the launcher creates without the build.
 pub const DEFAULT_PROFILE: &str = "Default";
@@ -319,9 +324,9 @@ fn pick_release(json: &serde_json::Value) -> Option<Release> {
 }
 
 /// Unpacks MO2's portable archive into `inst` (which must not exist yet) and
-/// sets it up for Cyberpunk, so MO2 starts without its instance wizard. Goes
+/// sets it up for `game`, so MO2 starts without its instance wizard. Goes
 /// through `<root>.part`: a failed attempt leaves no half instance behind.
-pub fn create_portable(inst: &Instance, archive_path: &Path, game_dir: Option<&Path>) -> Result<()> {
+pub fn create_portable(inst: &Instance, game: &Game, archive_path: &Path, game_dir: Option<&Path>) -> Result<()> {
     let root = inst.root();
     if root.exists() {
         return Err(Error::Io { path: root.to_owned(), source: std::io::ErrorKind::AlreadyExists.into() });
@@ -347,11 +352,13 @@ pub fn create_portable(inst: &Instance, archive_path: &Path, game_dir: Option<&P
     let staged = Instance::new(&part);
     let write = |path: PathBuf, text: &str| std::fs::write(&path, text).map_err(|e| Error::io(&path, e));
     write(part.join("portable.txt"), "")?;
-    let plugin = part.join(CYBERPUNK_PLUGIN_PATH);
-    std::fs::write(&plugin, CYBERPUNK_PLUGIN).map_err(|e| Error::io(&plugin, e))?;
+    if let (Some(name), Some(bytes)) = (&game.mo2.basic_games, game.basic_games_plugin) {
+        let plugin = part.join(BASIC_GAMES_DIR).join(name);
+        std::fs::write(&plugin, bytes).map_err(|e| Error::io(&plugin, e))?;
+    }
     write(
         staged.ini_path(),
-        &format!("[General]\r\ngameName={GAME_NAME}\r\nselected_profile=@ByteArray({DEFAULT_PROFILE})\r\n"),
+        &format!("[General]\r\ngameName={}\r\nselected_profile=@ByteArray({DEFAULT_PROFILE})\r\n", game.mo2.game_name),
     )?;
     if let Some(dir) = game_dir {
         staged.set_game_path(dir)?;
@@ -432,7 +439,7 @@ mod tests {
 
     #[test]
     fn builds_run_args() {
-        assert_eq!(run_args("LYNO", GAME_EXECUTABLE), ["-p", "LYNO", "run", "-e", "Cyberpunk 2077"]);
+        assert_eq!(run_args("LYNO", &crate::games::cyberpunk().mo2.executable), ["-p", "LYNO", "run", "-e", "Cyberpunk 2077"]);
     }
 
     #[test]
@@ -481,9 +488,9 @@ mod tests {
         w.finish().unwrap();
 
         let inst = Instance::new(dir.path().join("inst"));
-        create_portable(&inst, &archive, Some(Path::new("C:/Games/Cyberpunk 2077"))).unwrap();
+        create_portable(&inst, crate::games::cyberpunk(), &archive, Some(Path::new("C:/Games/Cyberpunk 2077"))).unwrap();
         assert!(inst.is_installed() && inst.is_portable());
-        let plugin = std::fs::read_to_string(inst.root().join(CYBERPUNK_PLUGIN_PATH)).unwrap();
+        let plugin = std::fs::read_to_string(inst.root().join(BASIC_GAMES_DIR).join("game_cyberpunk2077.py")).unwrap();
         assert!(plugin.contains("Version = \"3.0.0\""));
         assert!(!inst.root().join("readme.txt").exists());
         assert!(inst.modlist_path(DEFAULT_PROFILE).is_file());
@@ -491,7 +498,7 @@ mod tests {
         let ini = std::fs::read_to_string(inst.ini_path()).unwrap();
         assert!(ini.contains("gameName=Cyberpunk 2077") && ini.contains("gamePath=@ByteArray(C:/Games/Cyberpunk 2077)"), "{ini}");
         // Never over an existing folder.
-        assert!(create_portable(&inst, &archive, None).is_err());
+        assert!(create_portable(&inst, crate::games::cyberpunk(), &archive, None).is_err());
     }
 
     #[test]

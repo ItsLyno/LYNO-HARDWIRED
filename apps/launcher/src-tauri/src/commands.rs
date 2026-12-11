@@ -1325,7 +1325,7 @@ fn open_dir(path: &std::path::Path) -> CmdResult<()> {
 #[tauri::command]
 pub fn executables(state: TauriState<'_, AppState>) -> Vec<mo2::Executable> {
     let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
-    let game = mo2::game_executable(installed_manifest(&inst).is_some_and(|m| m.redmod));
+    let game = mo2::game_executable(lyno_core::games::cyberpunk(), installed_manifest(&inst).is_some_and(|m| m.redmod));
     inst.executables().into_iter().filter(|e| e.title != game).collect()
 }
 
@@ -1382,9 +1382,9 @@ pub fn launch_game(state: TauriState<'_, AppState>, executable: Option<String>) 
     if !coop {
         snapshot(&inst, &profile, "Перед запуском игры", false);
     }
-    let executable = executable.unwrap_or_else(|| mo2::game_executable(redmod).to_owned());
+    let executable = executable.unwrap_or_else(|| mo2::game_executable(lyno_core::games::cyberpunk(), redmod).to_owned());
     log::info!("launching {executable:?} (profile {profile}, REDmod {redmod})");
-    let is_game = executable == mo2::game_executable(redmod);
+    let is_game = executable == mo2::game_executable(lyno_core::games::cyberpunk(), redmod);
     // A window the player opened on their own is not the "locked" one.
     let mo2_was_open = running_processes().1;
     spawn_mo2(&inst, &mo2::run_args(&profile, &executable))?;
@@ -1628,7 +1628,7 @@ fn setup_mo2(app: &AppHandle, data_dir: &Path, dir: &Path, game_dir: Option<&Pat
         PartEvent::Retry { attempt, delay, error } => emit(install::Event::Retry { attempt, delay_secs: delay.as_secs(), error }),
     })?;
     emit(install::Event::Step { index: 2, total: 2, label: "Распаковка Mod Organizer 2".into() });
-    mo2::create_portable(&Instance::new(dir), &archive, game_dir)?;
+    mo2::create_portable(&Instance::new(dir), lyno_core::games::cyberpunk(), &archive, game_dir)?;
     let _ = std::fs::remove_file(&archive);
     Ok(())
 }
