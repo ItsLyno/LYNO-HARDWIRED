@@ -8,7 +8,6 @@ import { slotRef } from "./Slot";
 
 // The window is frameless: this bar is the title bar and holds the window controls.
 export function Topbar() {
-  const win = isTauri() ? getCurrentWindow() : null;
   return (
     <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2 px-6">
       <div
@@ -21,18 +20,25 @@ export function Topbar() {
         <Inbox />
         <Launch />
       </div>
-      <div className="flex h-9 items-center gap-0.5 rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
-        <WinButton label="Свернуть" onClick={() => win?.minimize()}>
-          <Minus size={16} strokeWidth={1.5} />
-        </WinButton>
-        <WinButton label="Развернуть" onClick={() => win?.toggleMaximize()}>
-          <Square size={12} strokeWidth={1.5} />
-        </WinButton>
-        <WinButton label="Закрыть" danger onClick={() => win?.close()}>
-          <X size={16} strokeWidth={1.5} />
-        </WinButton>
-      </div>
+      <WindowControls />
     </header>
+  );
+}
+
+export function WindowControls() {
+  const win = isTauri() ? getCurrentWindow() : null;
+  return (
+    <div className="flex h-9 items-center gap-0.5 rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
+      <WinButton label="Свернуть" onClick={() => win?.minimize()}>
+        <Minus size={16} strokeWidth={1.5} />
+      </WinButton>
+      <WinButton label="Развернуть" onClick={() => win?.toggleMaximize()}>
+        <Square size={12} strokeWidth={1.5} />
+      </WinButton>
+      <WinButton label="Закрыть" danger onClick={() => win?.close()}>
+        <X size={16} strokeWidth={1.5} />
+      </WinButton>
+    </div>
   );
 }
 

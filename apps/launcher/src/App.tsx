@@ -116,15 +116,18 @@ export default function App() {
 
   if (showOnboarding) {
     return (
-      <Onboarding
-        canClose={onboardingOpen && !firstRun}
-        onClose={closeOnboarding}
-        onFinish={(startBuildInstall) => {
-          closeOnboarding();
-          setPage("mods");
-          if (startBuildInstall) void startUpdate();
-        }}
-      />
+      <>
+        <BackgroundLayer />
+        <Onboarding
+          canClose={onboardingOpen && !firstRun}
+          onClose={closeOnboarding}
+          onFinish={(startBuildInstall) => {
+            closeOnboarding();
+            setPage("mods");
+            if (startBuildInstall) void startUpdate();
+          }}
+        />
+      </>
     );
   }
 

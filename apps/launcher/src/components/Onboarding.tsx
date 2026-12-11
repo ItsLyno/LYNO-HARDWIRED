@@ -1,5 +1,3 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,9 +14,7 @@ import {
   Layers,
   Link2,
   Loader2,
-  Minus,
   ShieldCheck,
-  Square,
   Stethoscope,
   X,
 } from "lucide-react";
@@ -29,6 +25,7 @@ import slashes from "../assets/slashes.webp";
 import { formatBytes } from "../format";
 import { activeInstance, useApp } from "../store";
 import { Button } from "./Button";
+import { WindowControls } from "./Topbar";
 import { Checkbox } from "./Checkbox";
 
 type Step = "splash" | "welcome" | "checks" | "features" | "setup" | "nexus";
@@ -81,7 +78,6 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
   const [nexusBusy, setNexusBusy] = useState(false);
 
   const prevProgress = useRef(progress);
-  const win = isTauri() ? getCurrentWindow() : null;
 
   // Splash → Welcome → Checks pacing (skippable by click or keyboard).
   useEffect(() => {
@@ -281,47 +277,41 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden text-fg select-none">
-      {/* Frameless window drag bar + minimal controls */}
-      <div data-tauri-drag-region className="relative z-20 flex h-14 shrink-0 items-center justify-between pr-2 pl-6">
-        <div data-tauri-drag-region className="flex items-center gap-4">
-          {stepIndex >= 0 && (
-            <>
-              <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-5 w-auto" />
-              <div className="flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 font-mono text-[11px] text-muted tabular-nums">
-                {ORDERED_STEPS.map((s, i) => (
-                  <span
-                    key={s}
-                    className={`h-1.5 rounded-full transition-all ${
-                      i === stepIndex ? "w-4 bg-neon" : i < stepIndex ? "w-1.5 bg-ok" : "w-1.5 bg-line"
-                    }`}
-                  />
-                ))}
-                <span className="ml-1.5">
-                  {stepIndex + 1}/{ORDERED_STEPS.length}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {canClose && onClose && (
-            <Button variant="ghost" className="mr-1 h-8 text-[13px]" onClick={onClose}>
+      <div data-tauri-drag-region className="relative z-20 flex h-12 shrink-0 items-center gap-2 px-6">
+        {stepIndex >= 0 && (
+          <div className="flex h-9 items-center gap-3 rounded-lg border border-line bg-surface/80 px-3.5 backdrop-blur-md">
+            <img src={logo} alt="LYNO//HARDWIRED" draggable={false} className="pointer-events-none h-4 w-auto" />
+            <div className="h-4 w-px bg-line" />
+            <div className="flex items-center gap-1.5 font-mono text-[11px] text-muted tabular-nums">
+              {ORDERED_STEPS.map((s, i) => (
+                <span
+                  key={s}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === stepIndex ? "w-4 bg-accent" : i < stepIndex ? "w-1.5 bg-accent/50" : "w-1.5 bg-line"
+                  }`}
+                />
+              ))}
+              <span className="ml-1.5">
+                {stepIndex + 1}/{ORDERED_STEPS.length}
+              </span>
+            </div>
+          </div>
+        )}
+        <div data-tauri-drag-region className="h-full flex-1" />
+        {canClose && onClose && (
+          <div className="flex h-9 items-center rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
+            <Button variant="ghost" size="sm" onClick={onClose}>
               Закрыть мастер
             </Button>
-          )}
-          <WinControl label="Свернуть" onClick={() => win?.minimize()}>
-            <Minus size={14} />
-          </WinControl>
-          <WinControl label="Развернуть" onClick={() => win?.toggleMaximize()}>
-            <Square size={11} />
-          </WinControl>
-          <WinControl label="Закрыть" danger onClick={() => win?.close()}>
-            <X size={15} />
-          </WinControl>
-        </div>
+          </div>
+        )}
+        <WindowControls />
       </div>
 
-      {/* Main centered stage */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_62%_58%_at_50%_52%,rgb(0_0_0/0.92)_35%,rgb(0_0_0/0.55)_70%,transparent)]"
+      />
       <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-8 pb-10">
         {step === "splash" && (
           <button
@@ -473,7 +463,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                     <span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[10px] text-accent">v1.2 → v1.3</span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised">
-                    <div className="h-full w-2/3 rounded-full bg-neon" />
+                    <div className="h-full w-2/3 rounded-full bg-accent" />
                   </div>
                   <div className="flex justify-between font-mono text-[11px] text-muted">
                     <span>4 изменения</span>
@@ -553,7 +543,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
             {mo2Waiting ? (
               <div className="grid grid-cols-3 gap-3">
                 <div className="panel flex min-h-[156px] flex-col justify-between p-5">
-                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-neon">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-accent/15 text-accent">
                     <Loader2 size={17} className="animate-spin" />
                   </span>
                   <div>
@@ -562,7 +552,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                       <div className="mt-2 space-y-1.5">
                         <div className="h-1.5 w-full overflow-hidden rounded-full bg-raised">
                           <div
-                            className="h-full rounded-full bg-neon transition-all"
+                            className="h-full rounded-full bg-accent transition-all"
                             style={{ width: `${Math.min(100, (progress.bytes.done / progress.bytes.total) * 100)}%` }}
                           />
                         </div>
@@ -744,7 +734,6 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                             ? "Подключить MO2"
                             : "Выберите вариант"
                   }
-                  rightPrimary={!!mode}
                   rightDisabled={!mode || setupBusy || (mode === "existing" && !existingDir.trim())}
                   onRight={() => void confirmSetup()}
                 />
@@ -795,7 +784,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
             ) : nexusMode === "sso" ? (
               <div className="grid grid-cols-3 gap-3">
                 <div className="panel flex min-h-[156px] flex-col justify-between p-5">
-                  <span className="flex size-9 items-center justify-center rounded-control bg-raised text-neon">
+                  <span className="flex size-9 items-center justify-center rounded-control bg-accent/15 text-accent">
                     <Loader2 size={17} className="animate-spin" />
                   </span>
                   <span className="text-[13px] text-muted">Ожидание браузера…</span>
@@ -929,7 +918,6 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
                 setStep("setup");
               }}
               rightLabel={willInstallBuild ? "Начать установку сборки" : "Открыть лаунчер"}
-              rightPrimary
               onRight={() => onFinish(willInstallBuild)}
             />
           </div>
@@ -1024,13 +1012,13 @@ function ModeCard(props: {
       type="button"
       onClick={props.onClick}
       className={`panel group flex min-h-[164px] flex-col justify-between p-5 text-left transition-colors ${
-        props.active ? "ring-1 ring-neon" : "hover:bg-raised/60"
+        props.active ? "ring-1 ring-accent" : "hover:bg-raised/60"
       }`}
     >
       <div className="flex items-start justify-between gap-2">
         <span
           className={`flex size-9 items-center justify-center rounded-control transition-colors ${
-            props.active ? "bg-neon/15 text-neon" : "bg-raised text-muted group-hover:text-fg"
+            props.active ? "bg-accent/15 text-accent" : "bg-raised text-muted group-hover:text-fg"
           }`}
         >
           {props.icon}
@@ -1053,7 +1041,6 @@ function StepFooter(props: {
   rightLabel: string;
   onRight: () => void;
   rightDisabled?: boolean;
-  rightPrimary?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between pt-2">
@@ -1066,7 +1053,7 @@ function StepFooter(props: {
         )}
       </div>
       <Button
-        variant={props.rightPrimary ? "primary" : "secondary"}
+        variant="primary"
         size="lg"
         disabled={props.rightDisabled}
         onClick={props.onRight}
@@ -1080,28 +1067,12 @@ function StepFooter(props: {
 
 function ErrorBanner({ message, onDismiss }: { message: string; onDismiss: () => void }) {
   return (
-    <div role="alert" className="flex items-start gap-3 rounded-2xl bg-raised px-4 py-3 text-[13px] text-bad">
+    <div role="alert" className="flex items-start gap-3 rounded-xl border border-bad/30 bg-surface/90 px-4 py-3 text-[13px] text-bad backdrop-blur-md">
       <AlertTriangle size={15} className="mt-0.5 shrink-0" />
       <span className="flex-1">{message}</span>
       <button type="button" onClick={onDismiss} aria-label="Закрыть" className="text-muted hover:text-fg">
         <X size={14} />
       </button>
     </div>
-  );
-}
-
-function WinControl(props: { label: string; danger?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      title={props.label}
-      onClick={props.onClick}
-      className={`flex size-9 items-center justify-center rounded-control text-muted transition-colors ${
-        props.danger ? "hover:bg-bad hover:text-white" : "hover:bg-raised hover:text-fg"
-      }`}
-    >
-      {props.children}
-    </button>
   );
 }
