@@ -55,7 +55,9 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    Cyberpunk's); one build instance per game (`Settings::build_instance`, by default `games/<id>/modpack`, Cyberpunk's
    stays at `instance`). Settings → Игра lists games and broken plugins, adds a plugin from its folder
    (`games::install_plugin`: a copy into `plugins/<id>`), deletes one, restarts the launcher to load the change.
-   Still global: author mode and its repository (`author_repo`), the Saves folder (Cyberpunk's).
+   Per game too: the author's repository (`Settings::author_repo`: the one the modpack's manifest is in, or
+   `author_repos`), the saves folder (`[detect] saves`), covers (built-ins: Steam's library capsules). Log diagnostics
+   (`diagnose`) run for Cyberpunk only; file conflicts for every game, archive ones are Cyberpunk's by nature.
 
 ## Writing a game plugin
 
@@ -71,6 +73,7 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 | `[mo2]` `binary` | Optional: what `executable` starts, from the game folder, when not the game's exe (a loader) |
 | `[mo2]` `basic_games` | Optional: a `basic_games` `.py` next to `game.toml`, put into a downloaded MO2 |
 | `[detect]` `exe`, `process`, `steam_dir`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids |
+| `[detect]` `saves` | Optional: the saves folder from `{home}`, `{appdata}`, `{localappdata}` or `{documents}` |
 | `[archive]` `data_dirs`, `drop`, `moves`, `folder_with` | MO2's mod data checker: valid top folders, extensions to drop, loose files to move, a file that makes a folder a mod |
 | `[rules]` `runtime`, `settings`, `private_profile_files` | Globs: generated files never shipped, settings kept for the player, profile files not shipped |
 | `[modpack]` `name`, `manifest` | Optional: a modpack the launcher installs and updates for the game |
