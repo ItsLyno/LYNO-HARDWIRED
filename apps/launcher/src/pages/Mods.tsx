@@ -440,7 +440,7 @@ export function Mods() {
       )}
       </div>
 
-      <div className="mt-4 flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1">
         <Slot name="categories">
           {nav.length > 0 && (
             <button
