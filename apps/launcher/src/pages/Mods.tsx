@@ -345,7 +345,7 @@ export function Mods() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="px-6 pt-4">
+      <div className="relative z-20 px-6 pt-4">
       <div className="flex items-end justify-between gap-6">
         <PageTitle
           sub={
@@ -1252,6 +1252,8 @@ function NeedsBadge({ needs }: { needs?: Need[] }) {
 type NexusUpdate = { version: string | null; url: string };
 
 // An outdated version is a link to the mod's files on Nexus; installing the download is the player's drag.
+const TOOLTIP_WIDTH = 288;
+
 function VersionCell({ version, update }: { version: string | null; update?: NexusUpdate }) {
   const { run } = useApp();
   const [tip, setTip] = useState<{ left: number; top: number } | null>(null);
@@ -1265,7 +1267,7 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
   if (!update) return <td className="truncate font-mono text-xs text-muted tabular-nums">{version ?? "—"}</td>;
   const show = (e: { currentTarget: HTMLElement }) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setTip({ left: r.left, top: r.bottom + 6 });
+    setTip({ left: Math.max(8, Math.min(r.left, window.innerWidth - TOOLTIP_WIDTH - 8)), top: r.bottom + 6 });
   };
   return (
     <td className="truncate" onClick={(e) => e.stopPropagation()}>
@@ -1281,7 +1283,7 @@ function VersionCell({ version, update }: { version: string | null; update?: Nex
         {version ?? "—"}
       </button>
       {tip && (
-        <div role="tooltip" style={tip} className="popover pointer-events-none fixed z-50 px-3.5 py-2.5 shadow-2xl">
+        <div role="tooltip" style={tip} className="popover pointer-events-none fixed z-50 w-72 px-3.5 py-2.5 shadow-2xl">
           <div className="flex items-center gap-2 text-[13px]">
             <span className="text-muted">Новая версия</span>
             <span className="font-mono text-xs text-warn tabular-nums">{update.version ?? "без номера"}</span>

@@ -9,7 +9,7 @@ import { slotRef } from "./Slot";
 // The window is frameless: this bar is the title bar and holds the window controls.
 export function Topbar() {
   return (
-    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2 px-6">
+    <header data-tauri-drag-region className="relative z-30 flex h-12 shrink-0 items-center gap-2 px-6">
       <div
         ref={slotRef("title")}
         data-tauri-drag-region
