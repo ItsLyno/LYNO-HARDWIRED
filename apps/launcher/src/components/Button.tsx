@@ -11,7 +11,7 @@ const buttonVariants = cva(
         primary:
           "border-accent bg-accent text-accent-fg shadow-xs shadow-accent/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:not-disabled:bg-accent/90",
         secondary:
-          "[--control-icon-color:var(--color-muted)] border-input bg-input/32 text-fg shadow-xs/5 not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:not-disabled:bg-input/64",
+          "[--control-icon-color:var(--color-muted)] border-input bg-[color-mix(in_srgb,var(--color-white)_4%,var(--color-surface))] text-fg shadow-xs/5 not-disabled:before:shadow-[0_-1px_--theme(--color-white/2%)] not-disabled:not-active:not-data-pressed:before:shadow-[0_-1px_--theme(--color-white/6%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:not-disabled:bg-[color-mix(in_srgb,var(--color-white)_8%,var(--color-surface))]",
         ghost:
           "[--control-icon-color:var(--color-muted)] border-transparent text-fg data-pressed:bg-white/4 [:hover,[data-pressed]]:not-disabled:bg-white/4",
         danger:

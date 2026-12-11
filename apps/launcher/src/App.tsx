@@ -117,7 +117,7 @@ export default function App() {
   if (showOnboarding) {
     return (
       <>
-        <BackgroundLayer />
+        <BackgroundLayer className="fixed inset-0 -z-10" />
         <Onboarding
           canClose={onboardingOpen && !firstRun}
           onClose={closeOnboarding}
@@ -134,11 +134,11 @@ export default function App() {
   return (
     <Toaster>
       <div className="flex h-full">
-        <BackgroundLayer />
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative isolate flex min-w-0 flex-1 flex-col">
+          <BackgroundLayer className="absolute inset-x-0 top-0 -z-10 h-38 [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" />
           <Topbar />
-          <main className="relative min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-6">
+          <main className={`relative min-h-0 flex-1 overflow-y-auto ${page === "mods" ? "" : "px-6 pt-5 pb-6"}`}>
             <PageView />
           </main>
         </div>

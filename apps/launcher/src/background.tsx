@@ -254,16 +254,18 @@ function usePictureSrc(source: Background["source"], path: string | null): strin
   return source === "custom" && path && allowed === path ? convertFileSrc(path) : null;
 }
 
-export function BackgroundLayer() {
+export function BackgroundLayer({ className }: { className: string }) {
   const { source, path, intensity } = useBackground();
   const picture = usePictureSrc(source, path);
+  const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    const host = hostRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (source === "none" || !canvas || !ctx) return;
+    if (source === "none" || !host || !canvas || !ctx) return;
     if (source !== "waves" && !picture) return;
     const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const start = performance.now();
@@ -294,8 +296,9 @@ export function BackgroundLayer() {
     };
 
     const build = async () => {
-      const cols = Math.ceil(window.innerWidth / CELL_PX);
-      const rows = Math.ceil(window.innerHeight / CELL_PX);
+      const cols = Math.ceil(host.clientWidth / CELL_PX);
+      const rows = Math.ceil(host.clientHeight / CELL_PX);
+      if (cols === 0 || rows === 0) return;
       const next: Field = { cols, rows, density: new Float32Array(cols * rows), image: new ImageData(cols, rows) };
       const loaded = picture ? await loadPicture(picture) : null;
       if (disposed) return;
@@ -318,7 +321,10 @@ export function BackgroundLayer() {
     };
     const onPress = (e: PointerEvent) => {
       if (e.button !== 0 || reduceMotion || (e.target instanceof Element && e.target.closest(INTERACTIVE))) return;
-      ripples = [...ripples.slice(1 - MAX_RIPPLES), { x: e.clientX, y: e.clientY, start: performance.now(), phase: Math.random() * 6.28 }];
+      const box = host.getBoundingClientRect();
+      if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) return;
+      const ripple = { x: e.clientX - box.left, y: e.clientY - box.top, start: performance.now(), phase: Math.random() * 6.28 };
+      ripples = [...ripples.slice(1 - MAX_RIPPLES), ripple];
       clearTimeout(timer);
       timer = 0;
       schedule();
@@ -326,7 +332,8 @@ export function BackgroundLayer() {
     const onVisibility = () => schedule();
 
     void build();
-    window.addEventListener("resize", onResize);
+    const resize = new ResizeObserver(onResize);
+    resize.observe(host);
     window.addEventListener("pointerdown", onPress, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -334,7 +341,7 @@ export function BackgroundLayer() {
       clearTimeout(timer);
       clearTimeout(resizeTimer);
       cancelAnimationFrame(frame);
-      window.removeEventListener("resize", onResize);
+      resize.disconnect();
       window.removeEventListener("pointerdown", onPress);
       document.removeEventListener("visibilitychange", onVisibility);
       setReady(false);
@@ -345,8 +352,9 @@ export function BackgroundLayer() {
   const dot = `radial-gradient(circle at center, #000 ${DOT_RADIUS_PX}px, transparent ${DOT_RADIUS_PX + 0.4}px)`;
   return (
     <div
+      ref={hostRef}
       aria-hidden
-      className="pointer-events-none fixed inset-0 -z-10 overflow-hidden transition-opacity duration-700 ease-out forced-colors:hidden"
+      className={`pointer-events-none overflow-hidden transition-opacity duration-700 ease-out forced-colors:hidden ${className}`}
       style={{ opacity: ready ? intensity / 100 : 0 }}
     >
       <canvas

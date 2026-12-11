@@ -338,7 +338,8 @@ export function Mods() {
   const line = (key: string) => (lineAfter === key || (lineAfter === "end" && key === endKey) ? DROP_LINE : "");
 
   return (
-    <div className="mx-auto flex h-full max-w-[1600px] flex-col">
+    <div className="flex h-full flex-col">
+      <div className="px-6 pt-4">
       <div className="flex items-end justify-between gap-6">
         <PageTitle
           sub={
@@ -437,8 +438,9 @@ export function Mods() {
           Удалены в {last.to}: {last.removed.join(", ")}
         </p>
       )}
+      </div>
 
-      <div className="mt-4 flex min-h-0 flex-1 gap-4">
+      <div className="mt-4 flex min-h-0 flex-1">
         <Slot name="categories">
           {nav.length > 0 && (
             <button
@@ -457,7 +459,7 @@ export function Mods() {
           onKeyDown={onKey}
           tabIndex={0}
           data-drop-zone
-          className={`panel min-h-0 flex-1 overflow-y-auto outline-none transition-shadow ${dropping ? "ring-1 ring-accent/40" : ""}`}
+          className={`min-h-0 flex-1 overflow-y-auto border-t border-line bg-bg outline-none transition-shadow ${dropping ? "ring-1 ring-accent/40 ring-inset" : ""}`}
         >
           <table className="w-full table-fixed text-left select-none">
             <colgroup>
@@ -743,7 +745,7 @@ function PageMenu({ items }: { items: Item[] }) {
   }, [open]);
   return (
     <div ref={ref} className="relative">
-      <Button variant="ghost" size="icon" title="Ещё" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button size="icon" title="Ещё" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <MoreHorizontal size={16} />
       </Button>
       {open && (
