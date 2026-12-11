@@ -1,0 +1,49 @@
+# Multi-game launcher
+
+The launcher becomes an MO2 front end for any game MO2 supports. Cyberpunk 2077 is the first game, and
+LYNO//HARDWIRED the first modpack.
+
+## Decisions
+
+- **MO2 stays the engine.** Instances, profiles, `modlist.txt`, USVFS and the launch through
+  `ModOrganizer.exe` are kept. One MO2 instance holds one game; the launcher can manage only games MO2
+  supports (its own game plugins, or a `basic_games` `.py` the game plugin ships).
+- **Game plugins are declarative, with Rust extensions.** A game is a `game.toml` (store ids, executables,
+  archive layout, runtime and settings files, MO2 game name, Nexus domain). Logic a file can't hold
+  (exe version, conflicts inside game archives, log diagnostics, pre-launch hooks, load order) lives in
+  built-in Rust code keyed by the game id. Third-party code plugins (WASM) only if someone needs them.
+- **The build becomes modpacks for any game.** Manifest, packages, publish, update and verify take their
+  rules from the game. Coop stays a Cyberpunk feature.
+- **Second game: The Witcher 3**, through `game.toml` only. BG3 is third: it needs `modsettings.lsx`, the
+  first load-order extension. Bethesda games (plugins.txt, LOOT) later.
+
+## Model
+
+```
+Game (plugin)       cyberpunk2077, witcher3, ...
+ └─ Instance        portable MO2
+     ├─ modpack?    optional binding to a manifest (replaces InstanceEntry.build)
+     └─ Profiles    MO2 profiles
+```
+
+## Phases
+
+1. **Cyberpunk behind the game definition, no behavior change.** Rules, archive layout, detection,
+   executables, MO2 game name and Nexus domain come from `games/cyberpunk2077.toml`; exe version,
+   REDmod, archive conflicts, diagnostics and Coop become the Cyberpunk extension. Check: existing tests
+   and `e2e.rs` pass unchanged.
+2. **External game files.** Loader for `game.toml` from the launcher's `plugins/`, `api` version,
+   errors shown instead of crashing.
+3. **Settings v2.** `games → instances → profiles`, `active_game`; migration from older `settings.json`.
+   Existing folders stay where they are. Check: migration tests on old settings fixtures.
+4. **UI.** Game rail, "add game" from detection over all plugins, instances per game, profile
+   create/copy/rename/delete/switch. Check: `pnpm build`, mock with two games, manual run on Windows.
+5. **The Witcher 3.** Check: e2e install of an archive into a Witcher 3 instance; manual run through MO2.
+6. **Modpacks for any game.** `game` in the manifest (`serde(default)`: Cyberpunk, no schema bump),
+   `lyno-pack --game`. Check: e2e build → install → update for the second game.
+7. **Plugin management in the UI.**
+
+## Constraints
+
+- The Tauri `identifier` stays: settings path, updater and nxm registration hang on it.
+- One nxm handler for all games: a link goes to the game by its Nexus domain.
