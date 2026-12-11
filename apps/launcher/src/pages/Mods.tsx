@@ -482,7 +482,6 @@ export function Mods() {
               <tbody key={g.title ?? `group-${i}`} data-group={g.title ?? undefined}>
                 {g.title && (
                   <SeparatorRow
-                    gap={i > 0}
                     dropKey={author ? `${g.title}_separator` : undefined}
                     lineClass={line(`${g.title}_separator`)}
                     title={g.title}
@@ -1386,7 +1385,6 @@ function SeparatorRow(props: {
   lineClass?: string;
   /** What the group is to the rest of the list. */
   hint?: string;
-  gap?: boolean;
   active?: boolean;
   onMenu?: (x: number, y: number) => void;
   onPress?: (e: React.PointerEvent) => void;
@@ -1394,12 +1392,6 @@ function SeparatorRow(props: {
   const onMenu = props.onMenu;
   const tint = { "--sep": props.color ?? "var(--color-faint)" } as React.CSSProperties;
   return (
-    <>
-    {(props.gap ?? true) && (
-      <tr aria-hidden className="h-3">
-        <td colSpan={4} className="bg-bg p-0" />
-      </tr>
-    )}
     <tr data-drop-after={props.dropKey} className={props.lineClass}>
       <td colSpan={4} className="sticky top-9 z-[5] p-0">
         <div
@@ -1412,14 +1404,14 @@ function SeparatorRow(props: {
               onMenu(e.clientX, e.clientY);
             })
           }
-          className={`group/sep flex h-10 items-center border-y border-line bg-[color-mix(in_srgb,var(--sep)_9%,var(--color-raised))] pr-5 shadow-[inset_3px_0_0_var(--sep)] transition-[filter] hover:brightness-125 ${props.active ? "brightness-125" : ""}`}
+          className={`group/sep flex h-8 items-center border-b border-line bg-[color-mix(in_srgb,var(--sep)_9%,var(--color-raised))] pr-5 shadow-[inset_3px_0_0_var(--sep)] transition-[filter] hover:brightness-125 ${props.active ? "brightness-125" : ""}`}
         >
           <button
             onClick={props.onToggle}
             aria-expanded={props.open}
-            className="flex h-full min-w-0 flex-1 items-center gap-2.5 pl-4 text-left text-[13px] font-semibold text-fg"
+            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-4 text-left text-[13px] font-semibold text-fg"
           >
-            <ChevronRight size={16} className={`shrink-0 text-muted transition-transform ${props.open ? "rotate-90" : ""}`} />
+            <ChevronRight size={14} className={`shrink-0 text-muted transition-transform ${props.open ? "rotate-90" : ""}`} />
             <span className="truncate">{props.title}</span>
             <span className="rounded-md bg-white/6 px-1.5 font-mono text-[11px] font-normal text-muted tabular-nums">{props.count}</span>
             {props.hint && <span className="truncate text-[12px] font-normal text-faint">{props.hint}</span>}
@@ -1432,7 +1424,6 @@ function SeparatorRow(props: {
         </div>
       </td>
     </tr>
-    </>
   );
 }
 

@@ -10,17 +10,18 @@ import { slotRef } from "./Slot";
 export function Topbar() {
   const win = isTauri() ? getCurrentWindow() : null;
   return (
-    <header data-tauri-drag-region className="flex h-14 shrink-0 items-center gap-2 pl-3">
+    <header data-tauri-drag-region className="flex h-12 shrink-0 items-center gap-2 px-6">
       <div
         ref={slotRef("title")}
         data-tauri-drag-region
-        className="flex h-9 min-w-0 flex-1 items-center gap-3 rounded-lg border border-line bg-surface/80 px-3.5 backdrop-blur-md"
+        className="flex h-9 min-w-0 shrink items-center gap-3 rounded-lg border border-line bg-surface/80 px-3.5 backdrop-blur-md empty:hidden"
       />
+      <div data-tauri-drag-region className="h-full flex-1" />
       <div className="flex h-9 shrink-0 items-center gap-1 rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
         <Inbox />
         <Launch />
       </div>
-      <div className="flex h-8 items-stretch self-start">
+      <div className="flex h-9 items-center gap-0.5 rounded-lg border border-line bg-surface/80 px-1 backdrop-blur-md">
         <WinButton label="Свернуть" onClick={() => win?.minimize()}>
           <Minus size={16} strokeWidth={1.5} />
         </WinButton>
@@ -41,7 +42,7 @@ function WinButton(props: { label: string; danger?: boolean; onClick: () => void
       aria-label={props.label}
       title={props.label}
       onClick={props.onClick}
-      className={`flex w-11 items-center justify-center text-muted transition-colors ${
+      className={`flex size-7 items-center justify-center rounded-md text-muted transition-colors ${
         props.danger ? "hover:bg-[#c42b1c] hover:text-white" : "hover:bg-white/6 hover:text-fg"
       }`}
     >
