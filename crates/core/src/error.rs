@@ -29,6 +29,8 @@ pub enum Error {
     /// A FOMOD installer can't be installed as chosen.
     #[error("FOMOD: {0}")]
     Fomod(String),
+    #[error("{0}")]
+    Require(String),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 }

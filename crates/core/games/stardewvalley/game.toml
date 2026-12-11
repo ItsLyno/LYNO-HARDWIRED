@@ -28,3 +28,9 @@ runtime = []
 # SMAPI mods write their `config.json` next to themselves on the first run and when it changes.
 settings = ["**/config.json"]
 private_profile_files = []
+
+[[requires]]
+name = "SMAPI"
+github = "Pathoschild/SMAPI"
+asset = "SMAPI-*-installer.zip"
+installer = { run = "*/internal/windows/SMAPI.Installer.exe", args = ["--install", "--no-prompt", "--game-path", "{game}"] }

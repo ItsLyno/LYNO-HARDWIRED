@@ -78,6 +78,8 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 | `[archive]` `data_dirs`, `drop`, `moves`, `folder_with` | MO2's mod data checker: valid top folders, extensions to drop, loose files to move, a file that makes a folder a mod |
 | `[rules]` `runtime`, `settings`, `private_profile_files` | Globs: generated files never shipped, settings kept for the player, profile files not shipped |
 | `[modpack]` `name`, `manifest` | Optional: a modpack the launcher installs and updates for the game |
+| `[[requires]]` `name`, `github`, `asset` | Optional: what the game needs in a player's own MO2, from the latest GitHub release of `owner/repo`, the asset whose name matches `asset`; installed as a mod of that name (`requires::install`), version kept in `.lyno/requires.json` |
+| `[[requires]]` `installer` | `{ run, args }`: instead, run the release's installer (`run`, a path glob in the archive) with `args` (`{game}`: the game folder), as SMAPI goes into the game folder |
 | `cover.jpg` / `.png` / `.webp` | Optional, 3:4 |
 
 ## Constraints

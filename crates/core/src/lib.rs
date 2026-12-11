@@ -34,6 +34,7 @@ pub mod plan;
 pub mod prefetch;
 pub mod publish;
 pub mod release;
+pub mod requires;
 pub mod report;
 pub mod rules;
 mod settings_merge;

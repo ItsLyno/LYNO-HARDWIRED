@@ -33,6 +33,8 @@ pub struct Game {
     pub rules: Rules,
     #[serde(default)]
     pub modpack: Option<Modpack>,
+    #[serde(default)]
+    pub requires: Vec<crate::requires::Require>,
     /// The folder of `plugins/` the game came from; none for a built-in one.
     #[serde(skip)]
     pub plugin_dir: Option<PathBuf>,
