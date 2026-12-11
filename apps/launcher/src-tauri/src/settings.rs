@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use lyno_core::games::Game;
+
 pub const DEFAULT_REPO: &str = "ItsLyno/LYNO-HARDWIRED";
-pub const DEFAULT_MANIFEST_URL: &str =
-    "https://raw.githubusercontent.com/ItsLyno/LYNO-HARDWIRED/main/build/manifest.json";
 
 /// A portable MO2 instance the launcher knows.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -16,8 +16,8 @@ pub struct InstanceEntry {
     /// Id of the game the instance's MO2 manages; launchers before 1.3 knew only Cyberpunk.
     #[serde(default = "legacy_game")]
     pub game: String,
-    /// Installed and updated from `Settings::manifest_url`. Otherwise the
-    /// player's own MO2: the launcher never installs the build over it.
+    /// The game's modpack, installed and updated from `Settings::manifest_url`; one per game. Otherwise
+    /// the player's own MO2: the launcher never installs the build over it.
     #[serde(default)]
     pub build: bool,
 }
@@ -36,9 +36,9 @@ pub struct Settings {
     /// Each game's folder, by id; detected automatically when missing.
     #[serde(default)]
     pub game_dirs: BTreeMap<String, PathBuf>,
-    /// URL of the published `manifest.json`.
-    #[serde(default = "default_manifest_url")]
-    pub manifest_url: String,
+    /// The published `manifest.json` of a game's modpack, by game id, when not the one its `[modpack]` names.
+    #[serde(default)]
+    pub manifest_urls: BTreeMap<String, String>,
     /// Follow the beta channel: builds arrive here before they are released to everyone.
     #[serde(default)]
     pub beta: bool,
@@ -60,8 +60,6 @@ pub struct Settings {
     pub update_check_hours: u32,
 }
 
-pub const BUILD_NAME: &str = "LYNO//HARDWIRED";
-
 /// The only game of launchers before 1.3.
 const LEGACY_GAME: &str = "cyberpunk2077";
 
@@ -69,9 +67,12 @@ fn legacy_game() -> String {
     LEGACY_GAME.into()
 }
 
-/// Where the build is installed by default; launchers before 0.8 had it there too.
-pub fn build_dir(data_dir: &Path) -> PathBuf {
-    data_dir.join("instance")
+/// Where a game's modpack is installed by default; Cyberpunk's where launchers before 0.8 had it.
+pub fn build_dir(data_dir: &Path, game: &str) -> PathBuf {
+    match game {
+        LEGACY_GAME => data_dir.join("instance"),
+        _ => data_dir.join("games").join(game).join("modpack"),
+    }
 }
 
 /// Where an official portable MO2 for `game` is installed by default.
@@ -103,18 +104,14 @@ fn default_update_check_hours() -> u32 {
     6
 }
 
-fn default_manifest_url() -> String {
-    DEFAULT_MANIFEST_URL.into()
-}
-
 impl Settings {
     fn defaults(data_dir: &Path) -> Self {
         Self {
             active_game: legacy_game(),
-            instance_dir: build_dir(data_dir),
+            instance_dir: build_dir(data_dir, LEGACY_GAME),
             instances: Vec::new(),
             game_dirs: BTreeMap::new(),
-            manifest_url: default_manifest_url(),
+            manifest_urls: BTreeMap::new(),
             beta: false,
             author_mode: false,
             author_repo: default_repo(),
@@ -131,13 +128,19 @@ impl Settings {
         let value: serde_json::Value = serde_json::from_str(text).ok()?;
         // Launchers before 1.3 had one game folder, Cyberpunk's.
         let legacy_dir = value.get("gameDir").and_then(|d| d.as_str()).map(PathBuf::from);
+        let legacy_url = value.get("manifestUrl").and_then(|d| d.as_str()).map(str::to_owned);
         let mut s: Self = serde_json::from_value(value).ok()?;
         if let Some(dir) = legacy_dir {
             s.game_dirs.entry(LEGACY_GAME.into()).or_insert(dir);
         }
+        let cyberpunk = lyno_core::games::cyberpunk();
+        if let Some(url) = legacy_url.filter(|u| cyberpunk.modpack.as_ref().is_none_or(|m| m.manifest != *u)) {
+            s.manifest_urls.entry(LEGACY_GAME.into()).or_insert(url);
+        }
         // Launchers before 0.8 knew only the build's instance.
         if s.instances.is_empty() {
-            s.instances.push(InstanceEntry { name: BUILD_NAME.into(), dir: s.instance_dir.clone(), game: legacy_game(), build: true });
+            let name = cyberpunk.modpack.as_ref().map_or_else(|| cyberpunk.name.clone(), |m| m.name.clone());
+            s.instances.push(InstanceEntry { name, dir: s.instance_dir.clone(), game: legacy_game(), build: true });
         }
         Some(s)
     }
@@ -162,23 +165,36 @@ impl Settings {
         self.instance_dir = self.instances.iter().find(|i| i.game == game).map(|i| i.dir.clone()).unwrap_or_default();
     }
 
+    /// The release manifest of `game`'s modpack; none for a game without one.
+    pub fn manifest_url(&self, game: &Game) -> Option<String> {
+        self.manifest_urls.get(&game.id).cloned().or_else(|| game.modpack.as_ref().map(|m| m.manifest.clone()))
+    }
+
+    /// What the modpack of `game` is called, if it has one: by its `[modpack]`, or a URL set by hand.
+    pub fn modpack_name(&self, game: &Game) -> Option<String> {
+        self.manifest_url(game)?;
+        Some(game.modpack.as_ref().map_or_else(|| game.name.clone(), |m| m.name.clone()))
+    }
+
     /// Manifest of the channel the player follows: `manifest-beta.json` next to `manifest.json`.
     /// The author follows beta, where their releases land first.
-    pub fn channel_url(&self) -> String {
-        match self.manifest_url.strip_suffix("manifest.json") {
+    pub fn channel_url(&self, game: &Game) -> Option<String> {
+        let url = self.manifest_url(game)?;
+        Some(match url.strip_suffix("manifest.json") {
             Some(dir) if self.beta || self.author_mode => format!("{dir}manifest-beta.json"),
-            _ => self.manifest_url.clone(),
-        }
+            _ => url,
+        })
     }
 
     /// `channel_url`, then the release manifest: before the first beta there is no `manifest-beta.json`,
-    /// and the release build is what is published then.
-    pub fn channel_urls(&self) -> Vec<String> {
-        let mut urls = vec![self.channel_url()];
-        if urls[0] != self.manifest_url {
-            urls.push(self.manifest_url.clone());
+    /// and the release build is what is published then. Empty for a game without a modpack.
+    pub fn channel_urls(&self, game: &Game) -> Vec<String> {
+        let (Some(channel), Some(release)) = (self.channel_url(game), self.manifest_url(game)) else { return Vec::new() };
+        if channel == release {
+            vec![channel]
+        } else {
+            vec![channel, release]
         }
-        urls
     }
 
     /// The active instance is the build's.
@@ -186,10 +202,9 @@ impl Settings {
         self.active().is_some_and(|i| i.build)
     }
 
-    /// The game the build is for: its instance's, which the manifest it installed named. Before any is installed,
-    /// the channel's: LYNO//HARDWIRED is Cyberpunk's.
-    pub fn build_game(&self) -> &str {
-        self.instances.iter().find(|i| i.build).map_or(lyno_core::games::CYBERPUNK, |i| i.game.as_str())
+    /// The instance of `game`'s modpack.
+    pub fn build_instance(&self, game: &str) -> Option<&InstanceEntry> {
+        self.instances.iter().find(|i| i.build && i.game == game)
     }
 
     pub fn active(&self) -> Option<&InstanceEntry> {
@@ -208,25 +223,43 @@ impl Settings {
 mod tests {
     use super::*;
 
+    const LYNO: &str = "https://raw.githubusercontent.com/ItsLyno/LYNO-HARDWIRED/main/build/manifest.json";
+
+    fn cyberpunk() -> &'static Game {
+        lyno_core::games::cyberpunk()
+    }
+
     #[test]
     fn beta_reads_the_beta_manifest_next_to_the_release_one() {
         let mut s = Settings::defaults(Path::new("data"));
-        assert_eq!(s.channel_url(), DEFAULT_MANIFEST_URL);
+        let cp = cyberpunk();
+        assert_eq!(s.channel_url(cp).as_deref(), Some(LYNO));
         s.beta = true;
-        let beta = DEFAULT_MANIFEST_URL.replace("manifest.json", "manifest-beta.json");
-        assert_eq!(s.channel_url(), beta);
+        let beta = LYNO.replace("manifest.json", "manifest-beta.json");
+        assert_eq!(s.channel_url(cp), Some(beta.clone()));
         s.beta = false;
         s.author_mode = true;
-        assert_eq!(s.channel_url(), beta);
+        assert_eq!(s.channel_url(cp), Some(beta.clone()));
         s.beta = true;
-        s.manifest_url = "http://localhost/custom".into();
-        assert_eq!(s.channel_url(), "http://localhost/custom", "a custom URL has no channels");
-        assert_eq!(s.channel_urls(), ["http://localhost/custom"]);
-        s.manifest_url = DEFAULT_MANIFEST_URL.into();
-        assert_eq!(s.channel_urls(), [beta, DEFAULT_MANIFEST_URL.to_owned()], "beta falls back to the release manifest");
+        s.manifest_urls.insert("cyberpunk2077".into(), "http://localhost/custom".into());
+        assert_eq!(s.channel_url(cp).as_deref(), Some("http://localhost/custom"), "a custom URL has no channels");
+        assert_eq!(s.channel_urls(cp), ["http://localhost/custom"]);
+        s.manifest_urls.clear();
+        assert_eq!(s.channel_urls(cp), [beta, LYNO.to_owned()], "beta falls back to the release manifest");
         s.author_mode = false;
         s.beta = false;
-        assert_eq!(s.channel_urls(), [DEFAULT_MANIFEST_URL]);
+        assert_eq!(s.channel_urls(cp), [LYNO]);
+    }
+
+    #[test]
+    fn a_game_without_a_modpack_has_no_channel() {
+        let mut s = Settings::defaults(Path::new("data"));
+        let stardew = lyno_core::games::built_in_game("stardewvalley").unwrap();
+        assert!(s.channel_urls(stardew).is_empty());
+        s.manifest_urls.insert("stardewvalley".into(), "http://x/manifest.json".into());
+        assert_eq!(s.channel_urls(stardew), ["http://x/manifest.json"]);
+        assert_eq!(s.modpack_name(stardew).as_deref(), Some("Stardew Valley"));
+        assert_eq!(s.modpack_name(cyberpunk()).as_deref(), Some("LYNO//HARDWIRED"));
     }
 
     #[test]
@@ -240,11 +273,15 @@ mod tests {
     }
 
     #[test]
-    fn the_build_is_for_the_game_of_its_instance() {
+    fn each_game_has_its_own_modpack_instance() {
         let mut s = Settings::defaults(Path::new("data"));
-        assert_eq!(s.build_game(), "cyberpunk2077");
-        s.instances.push(InstanceEntry { name: BUILD_NAME.into(), dir: "C:/L/farm".into(), game: "stardewvalley".into(), build: true });
-        assert_eq!(s.build_game(), "stardewvalley");
+        let entry = |dir: &str, game: &str, build| InstanceEntry { name: dir.into(), dir: dir.into(), game: game.into(), build };
+        s.instances = vec![entry("cp", "cyberpunk2077", true), entry("own", "stardewvalley", false), entry("farm", "stardewvalley", true)];
+        assert_eq!(s.build_instance("stardewvalley").unwrap().dir, Path::new("farm"));
+        assert_eq!(s.build_instance("cyberpunk2077").unwrap().dir, Path::new("cp"));
+        assert!(s.build_instance("witcher3").is_none());
+        assert_eq!(build_dir(Path::new("d"), "cyberpunk2077"), Path::new("d/instance"));
+        assert_eq!(build_dir(Path::new("d"), "stardewvalley"), Path::new("d/games/stardewvalley/modpack"));
     }
 
     #[test]
@@ -253,6 +290,9 @@ mod tests {
             {"name":"Mine","dir":"D:/MO2"}],"gameDir":"D:/Games/Cyberpunk 2077","manifestUrl":"http://x/manifest.json"}"#;
         let s = Settings::parse(old).unwrap();
         assert_eq!(s.active_game, "cyberpunk2077");
+        assert_eq!(s.manifest_url(cyberpunk()).as_deref(), Some("http://x/manifest.json"));
+        let default_url = old.replace("http://x/manifest.json", LYNO);
+        assert!(Settings::parse(&default_url).unwrap().manifest_urls.is_empty(), "the default URL is the game's own");
         assert!(s.instances.iter().all(|i| i.game == "cyberpunk2077"));
         assert_eq!(s.game_dir(), Some(Path::new("D:/Games/Cyberpunk 2077")));
         let saved = serde_json::to_value(&s).unwrap();
@@ -264,6 +304,7 @@ mod tests {
     fn settings_from_before_instances_get_the_build_instance() {
         let s = Settings::parse(r#"{"instanceDir":"C:/L/instance"}"#).unwrap();
         assert_eq!(s.instances.len(), 1);
+        assert_eq!(s.instances[0].name, "LYNO//HARDWIRED");
         assert!(s.build() && s.instances[0].game == "cyberpunk2077");
     }
 

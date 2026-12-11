@@ -1030,7 +1030,7 @@ export const mock = {
   games: async (): Promise<Games> => {
     await delay(150);
     return {
-      games: GAMES.map((g) => ({ ...g, cover: null, instances: settings.instances.filter((i) => i.game === g.id).length, build: g.id === (settings.instances.find((i) => i.build)?.game ?? "cyberpunk2077") })),
+      games: GAMES.map((g) => ({ ...g, cover: null, instances: settings.instances.filter((i) => i.game === g.id).length, modpack: g.id === "cyberpunk2077" ? "LYNO//HARDWIRED" : null })),
       errors: [{ dir: "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\plugins\\bg3", message: "api = 2: этот лаунчер читает api = 1" }],
     };
   },

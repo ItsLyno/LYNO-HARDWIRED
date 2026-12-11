@@ -1518,7 +1518,7 @@ function NoInstance() {
         </p>
       </div>
       <div className="panel mt-6">
-        <InstanceSetup key={game.id} build={game.build} />
+        <InstanceSetup key={game.id} modpack={game.modpack} />
       </div>
     </div>
   );

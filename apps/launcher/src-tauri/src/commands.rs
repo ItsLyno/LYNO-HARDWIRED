@@ -105,7 +105,7 @@ pub fn save_settings(state: TauriState<'_, AppState>, mut settings: Settings) ->
         }
     }
     settings.save(&state.settings_path).map_err(err)?;
-    log::info!("settings saved: instance {:?}, game {:?}, manifest {}", settings.instance_dir, settings.game_dir(), settings.channel_url());
+    log::info!("settings saved: instance {:?}, game {:?}, manifest {:?}", settings.instance_dir, settings.game_dir(), settings.channel_url(state.game()));
     *state.settings.lock().unwrap() = settings;
     Ok(())
 }
@@ -381,7 +381,11 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
         *state.manifest.lock().unwrap() = None;
         return Ok(None);
     }
-    let urls = settings.channel_urls();
+    let game = state.game();
+    let urls = settings.channel_urls(game);
+    if urls.is_empty() {
+        return Err(format!("У {} нет сборки, которую ставит лаунчер", game.name));
+    }
     let remote = tauri::async_runtime::spawn_blocking(move || {
         let dl = Downloader::new();
         let (last, rest) = urls.split_last().expect("channel_urls is never empty");
@@ -399,7 +403,7 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
 
     let inst = Instance::new(&settings.instance_dir);
     if let Err(e) = &remote {
-        log::warn!("manifest {}: {e}", settings.channel_url());
+        log::warn!("manifest {:?}: {e}", settings.channel_url(game));
     }
     let (manifest, online) = match remote {
         Ok(m) => (m, true),
@@ -409,8 +413,8 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
             None => return Err(err(e)),
         },
     };
-    if manifest.game != settings.build_game() {
-        return Err(format!("Сборка в канале обновлений для другой игры ({}), а установлена для {}", manifest.game, settings.build_game()));
+    if manifest.game != game.id {
+        return Err(format!("Сборка в канале обновлений для другой игры ({}), а не для {}", manifest.game, game.name));
     }
     *state.manifest.lock().unwrap() = online.then(|| manifest.clone());
 
@@ -1510,9 +1514,10 @@ pub struct DefaultPaths {
 #[tauri::command]
 pub fn default_paths(app: AppHandle) -> CmdResult<DefaultPaths> {
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
+    let game = &app.state::<AppState>().game().id;
     Ok(DefaultPaths {
-        build_dir: settings::build_dir(&data_dir),
-        mo2_dir: settings::mo2_dir(&data_dir, &app.state::<AppState>().game().id),
+        build_dir: settings::build_dir(&data_dir, game),
+        mo2_dir: settings::mo2_dir(&data_dir, game),
     })
 }
 
@@ -1538,18 +1543,18 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
     let state = app.state::<AppState>();
     let data_dir = app.path().app_local_data_dir().map_err(err)?;
     let custom = dir.is_some();
-    let target = settings::resolve_install_dir(dir, settings::build_dir(&data_dir))?;
-    let (known, build_game) = {
-        let s = state.settings.lock().unwrap();
-        (s.instances.iter().find(|i| i.build).cloned(), s.build_game().to_owned())
-    };
+    let game = state.game();
+    let modpack = state.settings.lock().unwrap().modpack_name(game).ok_or_else(|| format!("У {} нет сборки, которую ставит лаунчер", game.name))?;
+    let target = settings::resolve_install_dir(dir, settings::build_dir(&data_dir, &game.id))?;
+    let known = state.settings.lock().unwrap().build_instance(&game.id).cloned();
+    let new = |dir| InstanceEntry { name: modpack.clone(), dir, game: game.id.clone(), build: true };
     let entry = match known {
         Some(e) if !custom || e.dir == target => e,
         Some(e) if !Instance::new(&e.dir).is_installed() => {
             // Not installed yet: allow changing the build folder before the first download.
             let mut s = state.settings.lock().unwrap();
-            s.instances.retain(|i| !i.build);
-            InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: build_game.clone(), build: true }
+            s.instances.retain(|i| !(i.build && i.game == game.id));
+            new(target)
         }
         Some(e) => {
             return Err(format!(
@@ -1557,7 +1562,7 @@ pub fn instance_add_build(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()>
                 e.dir.display()
             ));
         }
-        None => InstanceEntry { name: settings::BUILD_NAME.into(), dir: target, game: build_game.clone(), build: true },
+        None => new(target),
     };
     use_instance(&state, entry)
 }
@@ -1614,8 +1619,8 @@ pub struct GameInfo {
     /// Where it was found; none for a folder set by hand or no folder.
     store: Option<&'static str>,
     instances: usize,
-    /// The game the build is for.
-    build: bool,
+    /// The name of the game's modpack, the build the launcher installs for it.
+    modpack: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -1645,7 +1650,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     store: found.as_ref().map(|f| f.store),
                     dir: set.or(found.map(|f| f.path)),
                     instances: settings.instances.iter().filter(|i| i.game == g.id).count(),
-                    build: g.id == settings.build_game(),
+                    modpack: settings.modpack_name(g),
                 }
             })
             .collect::<Vec<_>>()
@@ -1938,7 +1943,7 @@ pub async fn export_report(app: AppHandle) -> CmdResult<PathBuf> {
             || "unknown".into(),
             |v| format!("patch {} (product {:?}, file {:?})", v.patch(), v.product, v.file)
         ),
-        url = settings.channel_url(),
+        url = settings.channel_url(game).unwrap_or_else(|| "none".into()),
         installed = installed.build_version.as_deref().unwrap_or("none"),
         latest = latest.map_or_else(|| "not fetched".into(), |(v, g)| format!("{v} (game {g})")),
         game_running = yes_no(game_running),

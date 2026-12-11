@@ -270,8 +270,8 @@ export interface GameInfo {
   /** Where it was found; null for a folder set by hand. */
   store: string | null;
   instances: number;
-  /** The game the build is for. */
-  build: boolean;
+  /** The name of the game's modpack, the build the launcher installs for it; null: none. */
+  modpack: string | null;
 }
 
 export interface PluginError {

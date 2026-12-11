@@ -4,9 +4,10 @@ import { api } from "../api";
 import { useApp } from "../store";
 import { Button } from "./Button";
 
-/** Where the game's MO2 comes from: the official one, the player's own, or the build's (it brings its own). */
-export function InstanceSetup({ build = true }: { build?: boolean }) {
-  const { switchInstance, startMo2Setup, progress } = useApp();
+/** Where the game's MO2 comes from: the official one, the player's own, or the game's modpack (it brings its own). */
+export function InstanceSetup({ modpack }: { modpack?: string | null }) {
+  const { switchInstance, startMo2Setup, progress, games, settings } = useApp();
+  const gameName = games?.games.find((g) => g.id === settings?.activeGame)?.name ?? "игру";
   const [dir, setDir] = useState("");
   const [mo2Dir, setMo2Dir] = useState("");
   const [buildDir, setBuildDir] = useState("");
@@ -29,7 +30,7 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
       <Option
         icon={<Download size={17} />}
         title="Скачать Mod Organizer 2"
-        hint="Последняя официальная версия с GitHub, портативная и сразу настроенная на Cyberpunk 2077. Моды ставятся с Nexus или из архивов."
+        hint={`Последняя официальная версия с GitHub, портативная и сразу настроенная на ${gameName}. Моды ставятся с Nexus или из архивов.`}
       >
         <div className="flex gap-2">
           <input
@@ -51,7 +52,7 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
       <Option
         icon={<FolderInput size={17} />}
         title="Подключить свой Mod Organizer 2"
-        hint="Папка портативного MO2 для Cyberpunk 2077, в которой лежит ModOrganizer.exe. Лаунчер работает с ним как есть."
+        hint={`Папка портативного MO2 для ${gameName}, в которой лежит ModOrganizer.exe. Лаунчер работает с ним как есть.`}
       >
         <div className="flex gap-2">
           <input
@@ -70,10 +71,10 @@ export function InstanceSetup({ build = true }: { build?: boolean }) {
           </Button>
         </div>
       </Option>
-      {build && (
+      {modpack && (
         <Option
           icon={<Layers size={17} />}
-          title="Сборка LYNO//HARDWIRED"
+          title={`Сборка ${modpack}`}
           hint="Готовая сборка модов со своим MO2 в отдельной папке. Ваш Mod Organizer 2 она не трогает."
         >
           <div className="flex gap-2">

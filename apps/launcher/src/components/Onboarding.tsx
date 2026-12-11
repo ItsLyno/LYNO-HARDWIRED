@@ -67,6 +67,9 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
   const [checksLoading, setChecksLoading] = useState(true);
 
   const [mode, setMode] = useState<Mode | null>(null);
+  useEffect(() => {
+    if (!game?.modpack) setMode((m) => (m === "build" ? null : m));
+  }, [game?.modpack]);
   const [buildDir, setBuildDir] = useState("");
   const [mo2Dir, setMo2Dir] = useState("");
   const [existingDir, setExistingDir] = useState("");
@@ -119,7 +122,7 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
       if (!alive) return;
       if (defPaths) {
         setPaths(defPaths);
-        const existingBuild = useApp.getState().settings?.instances.find((i) => i.build);
+        const existingBuild = useApp.getState().settings?.instances.find((i) => i.build && i.game === activeGame);
         setBuildDir(existingBuild?.dir ?? defPaths.buildDir);
         setMo2Dir(defPaths.mo2Dir);
       }
@@ -593,18 +596,20 @@ export function Onboarding({ canClose, onFinish, onClose }: OnboardingProps) {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-3 gap-3">
-                  <ModeCard
-                    active={mode === "build"}
-                    icon={<Layers size={17} />}
-                    title="Сборка LYNO//HARDWIRED"
-                    subtitle="Готовая сборка модов со своим MO2"
-                    badge="Рекомендуем"
-                    onClick={() => {
-                      setLocalError(null);
-                      setMode("build");
-                    }}
-                  />
+                <div className={`grid gap-3 ${game?.modpack ? "grid-cols-3" : "grid-cols-2"}`}>
+                  {game?.modpack && (
+                    <ModeCard
+                      active={mode === "build"}
+                      icon={<Layers size={17} />}
+                      title={`Сборка ${game.modpack}`}
+                      subtitle="Готовая сборка модов со своим MO2"
+                      badge="Рекомендуем"
+                      onClick={() => {
+                        setLocalError(null);
+                        setMode("build");
+                      }}
+                    />
+                  )}
                   <ModeCard
                     active={mode === "mo2"}
                     icon={<Download size={17} />}

@@ -349,7 +349,7 @@ function Profiles() {
         ))}
       </div>
       <div className="panel">
-        <InstanceSetup build={!!games?.games.find((g) => g.id === settings?.activeGame)?.build && !instances.some((i) => i.build)} />
+        <InstanceSetup modpack={instances.some((i) => i.build && i.game === game?.id) ? null : game?.modpack} />
       </div>
     </section>
   );
