@@ -15,6 +15,7 @@ exe = "Stardew Valley.exe"
 process = "StardewModdingAPI.exe"
 steam_dir = "Stardew Valley"
 gog = "1453375253"
+saves = "{appdata}/StardewValley/Saves"
 
 # `StardewValleyModDataChecker`: a mod is a folder holding a SMAPI `manifest.json`; it fixes nothing.
 [archive]

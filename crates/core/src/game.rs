@@ -21,6 +21,9 @@ pub struct Detect {
     gog: Option<String>,
     /// Start of the game's `DisplayName` in Epic's install manifests.
     epic_name: Option<String>,
+    /// Where the game saves, from a known folder: `{home}`, `{appdata}`, `{localappdata}` or `{documents}`,
+    /// then `/`-separated. Without MO2's profile-local saves the game writes there, shared with the unmodded game.
+    saves: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -43,6 +46,12 @@ impl Detect {
     /// The game's process, as the OS lists it: by default its exe's file name.
     pub fn process_name(&self) -> &str {
         self.process.as_deref().unwrap_or_else(|| self.exe.rsplit('/').next().unwrap_or(&self.exe))
+    }
+
+    /// The saves folder; `known` resolves a known folder by its name.
+    pub fn saves_dir(&self, known: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+        let (name, rest) = self.saves.as_deref()?.strip_prefix('{')?.split_once('}')?;
+        Some(rest.split('/').filter(|c| !c.is_empty()).fold(known(name)?, |p, c| p.join(c)))
     }
 
     pub fn is_game_dir(&self, dir: &Path) -> bool {
@@ -431,6 +440,18 @@ mod tests {
     fn process_is_the_exe_name_unless_another_runs_the_game() {
         assert_eq!(cyberpunk().process_name(), "Cyberpunk2077.exe");
         assert_eq!(crate::games::stardew().detect.process_name(), "StardewModdingAPI.exe");
+    }
+
+    #[test]
+    fn saves_folder_from_known_folders() {
+        let known = |name: &str| match name {
+            "home" => Some(PathBuf::from("C:/Users/V")),
+            "appdata" => Some(PathBuf::from("C:/Users/V/AppData/Roaming")),
+            _ => None,
+        };
+        assert_eq!(cyberpunk().saves_dir(known), Some(PathBuf::from("C:/Users/V/Saved Games/CD Projekt Red/Cyberpunk 2077")));
+        assert_eq!(crate::games::stardew().detect.saves_dir(known), Some(PathBuf::from("C:/Users/V/AppData/Roaming/StardewValley/Saves")));
+        assert_eq!(crate::games::stardew().detect.saves_dir(|_| None), None, "an unknown folder");
     }
 
     #[test]

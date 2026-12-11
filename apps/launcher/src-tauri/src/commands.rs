@@ -1312,9 +1312,18 @@ pub fn open_folder(app: AppHandle, folder: Folder) -> CmdResult<()> {
     let path = match folder {
         Folder::Instance => settings.instance_dir,
         Folder::Game => settings.game_dir().map(Path::to_owned).ok_or("Папка игры не указана")?,
-        // Without MO2's profile-local saves (the build keeps them off) the game
-        // writes to the usual place, shared with the unmodded game.
-        Folder::Saves => app.path().home_dir().map_err(err)?.join("Saved Games").join("CD Projekt Red").join("Cyberpunk 2077"),
+        Folder::Saves => {
+            let game = app.state::<AppState>().game();
+            let paths = app.path();
+            let known = |name: &str| match name {
+                "home" => paths.home_dir().ok(),
+                "appdata" => paths.data_dir().ok(),
+                "localappdata" => paths.local_data_dir().ok(),
+                "documents" => paths.document_dir().ok(),
+                _ => None,
+            };
+            game.detect.saves_dir(known).ok_or_else(|| format!("Папка сохранений {} неизвестна", game.name))?
+        }
         Folder::Logs => app.path().app_log_dir().map_err(err)?,
         Folder::Downloads => {
             let dir = Instance::new(&settings.instance_dir).downloads_dir();
