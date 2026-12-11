@@ -243,7 +243,7 @@ pub fn build(
         }));
     }
 
-    let game_exe = game_patch(&inst);
+    let game_exe = game_patch(opts.game, &inst);
     packer.cache.save()?;
     let Packer { assets, repacked, .. } = packer;
     remove_stray_files(&opts.out_dir, &assets)?;
@@ -319,7 +319,7 @@ pub fn preflight(root: &Path, game: &Game, profile: &str, game_version: &str, ou
         }
     }
     warnings.extend(overwrite_warning(&game.rules, &inst.overwrite_dir())?);
-    if let Some(exe) = game_patch(&inst) {
+    if let Some(exe) = game_patch(game, &inst) {
         if crate::game::compare_patch(&exe, game_version) != Some(std::cmp::Ordering::Equal) {
             warnings.push(format!(
                 "game version {game_version:?} given, but the game this instance runs is patch {exe}: players are checked against {exe}"
@@ -330,8 +330,8 @@ pub fn preflight(root: &Path, game: &Game, profile: &str, game_version: &str, ou
 }
 
 /// Patch of the game this instance runs, from its exe.
-fn game_patch(inst: &Instance) -> Option<String> {
-    inst.game_path().and_then(|d| crate::game::exe_version(&d)).map(|v| v.patch())
+fn game_patch(game: &Game, inst: &Instance) -> Option<String> {
+    inst.game_path().and_then(|d| game.detect.exe_version(&d)).map(|v| v.patch())
 }
 
 /// Build entries and the author's own ones. The author plays in a launcher

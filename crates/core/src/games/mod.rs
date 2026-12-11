@@ -7,6 +7,7 @@ use serde::Deserialize;
 pub use glob::Glob;
 
 use crate::archive::Checker;
+use crate::game::Detect;
 use crate::rules::Rules;
 
 #[derive(Debug, Deserialize)]
@@ -14,6 +15,7 @@ use crate::rules::Rules;
 pub struct Game {
     pub id: String,
     pub name: String,
+    pub detect: Detect,
     pub archive: Checker,
     pub rules: Rules,
 }
@@ -40,7 +42,7 @@ mod tests {
 
     #[test]
     fn unknown_fields_are_errors() {
-        let text = "id = \"x\"\nname = \"X\"\nexe = \"x.exe\"\n[archive]\ndata_dirs = []\n[rules]\nruntime = []\nsettings = []\nprivate_profile_files = []\n";
+        let text = "id = \"x\"\nname = \"X\"\nexe = \"x.exe\"\n[detect]\nexe = \"x.exe\"\n[archive]\ndata_dirs = []\n[rules]\nruntime = []\nsettings = []\nprivate_profile_files = []\n";
         assert!(Game::parse(text).unwrap_err().contains("exe"));
     }
 }

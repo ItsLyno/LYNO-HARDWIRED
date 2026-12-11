@@ -1,6 +1,12 @@
 id = "cyberpunk2077"
 name = "Cyberpunk 2077"
 
+[detect]
+exe = "bin/x64/Cyberpunk2077.exe"
+steam_dir = "Cyberpunk 2077"
+gog = "1423049311"
+epic_name = "Cyberpunk 2077"
+
 # MO2's `CyberpunkModDataChecker` (docs/reference/mo2-basic-games/game_cyberpunk2077.py).
 [archive]
 data_dirs = ["archive", "engine", "r6", "mods", "red4ext", "bin"]

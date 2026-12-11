@@ -1,13 +1,25 @@
-//! Locating the Cyberpunk 2077 installation (Steam, GOG, Epic) and telling its patch.
+//! Locating a game's installation (Steam, GOG, Epic) and telling its patch.
 
 use std::cmp::Ordering;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-pub const STEAM_APP_ID: &str = "1091500";
-pub const GOG_GAME_ID: &str = "1423049311";
-const EXE: &[&str] = &["bin", "x64", "Cyberpunk2077.exe"];
+use serde::Deserialize;
+
+/// Where a game is installed and how to recognize it: `[detect]` of its `game.toml`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Detect {
+    /// The game's exe, relative to its folder.
+    exe: String,
+    /// Its folder under `steamapps/common/`.
+    steam_dir: Option<String>,
+    /// GOG's game id: its install path is in the registry under it.
+    gog: Option<String>,
+    /// Start of the game's `DisplayName` in Epic's install manifests.
+    epic_name: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,12 +28,48 @@ pub struct GameInstall {
     pub store: &'static str,
 }
 
-pub fn exe_path(game_dir: &Path) -> PathBuf {
-    EXE.iter().fold(game_dir.to_path_buf(), |p, c| p.join(c))
-}
+impl Detect {
+    pub fn exe_path(&self, game_dir: &Path) -> PathBuf {
+        self.exe.split('/').fold(game_dir.to_path_buf(), |p, c| p.join(c))
+    }
 
-pub fn is_game_dir(dir: &Path) -> bool {
-    exe_path(dir).is_file()
+    pub fn is_game_dir(&self, dir: &Path) -> bool {
+        self.exe_path(dir).is_file()
+    }
+
+    /// Reads the version of the game's exe; `None` when it is missing or has no version resource.
+    /// Only the headers and the resource section are read, not the 100 MB around them.
+    pub fn exe_version(&self, game_dir: &Path) -> Option<ExeVersion> {
+        let mut file = File::open(self.exe_path(game_dir)).ok()?;
+        pe_version(&mut file)
+    }
+
+    /// All installs found on this machine, Steam first.
+    pub fn detect(&self) -> Vec<GameInstall> {
+        let mut found = Vec::new();
+        if let Some(steam_dir) = &self.steam_dir {
+            for steam in platform::steam_roots() {
+                let vdf = steam.join("steamapps").join("libraryfolders.vdf");
+                let libraries = std::fs::read_to_string(&vdf).map(|t| library_paths(&t)).unwrap_or_default();
+                for lib in std::iter::once(steam.clone()).chain(libraries) {
+                    self.push(&mut found, lib.join("steamapps").join("common").join(steam_dir), "Steam");
+                }
+            }
+        }
+        for dir in self.gog.iter().flat_map(|id| platform::gog_paths(id)) {
+            self.push(&mut found, dir, "GOG");
+        }
+        for dir in self.epic_name.iter().flat_map(|name| epic_paths(&platform::epic_manifest_dir(), name)) {
+            self.push(&mut found, dir, "Epic");
+        }
+        found
+    }
+
+    fn push(&self, found: &mut Vec<GameInstall>, path: PathBuf, store: &'static str) {
+        if self.is_game_dir(&path) && !found.iter().any(|g| g.path == path) {
+            found.push(GameInstall { path, store });
+        }
+    }
 }
 
 /// REDmod is a free DLC; without it REDmod mods can't be deployed.
@@ -48,13 +96,6 @@ impl ExeVersion {
             format!("{major}.{minor}{patch}")
         }
     }
-}
-
-/// Reads the version of the game's exe; `None` when it is missing or has no version resource.
-/// Only the headers and the resource section are read, not the 100 MB around them.
-pub fn exe_version(game_dir: &Path) -> Option<ExeVersion> {
-    let mut file = File::open(exe_path(game_dir)).ok()?;
-    pe_version(&mut file)
 }
 
 /// Orders two patch names ("2.3" < "2.31" < "2.4"; "2.12a" is "2.12"): digits after the dot
@@ -170,32 +211,6 @@ fn pe_version(f: &mut (impl Read + Seek)) -> Option<ExeVersion> {
     Some(ExeVersion { file: parts(word(8)?, word(12)?), product: parts(word(16)?, word(20)?) })
 }
 
-/// All installs found on this machine, Steam first.
-pub fn detect() -> Vec<GameInstall> {
-    let mut found = Vec::new();
-    for steam in platform::steam_roots() {
-        let vdf = steam.join("steamapps").join("libraryfolders.vdf");
-        let libraries = std::fs::read_to_string(&vdf).map(|t| library_paths(&t)).unwrap_or_default();
-        for lib in std::iter::once(steam.clone()).chain(libraries) {
-            let dir = lib.join("steamapps").join("common").join("Cyberpunk 2077");
-            push(&mut found, dir, "Steam");
-        }
-    }
-    for dir in platform::gog_paths() {
-        push(&mut found, dir, "GOG");
-    }
-    for dir in epic_paths(&platform::epic_manifest_dir()) {
-        push(&mut found, dir, "Epic");
-    }
-    found
-}
-
-fn push(found: &mut Vec<GameInstall>, path: PathBuf, store: &'static str) {
-    if is_game_dir(&path) && !found.iter().any(|g| g.path == path) {
-        found.push(GameInstall { path, store });
-    }
-}
-
 /// `"path"` values from Steam's `libraryfolders.vdf`.
 fn library_paths(vdf: &str) -> Vec<PathBuf> {
     vdf.lines()
@@ -209,14 +224,14 @@ fn library_paths(vdf: &str) -> Vec<PathBuf> {
 }
 
 /// Install locations from Epic's `*.item` manifests.
-fn epic_paths(dir: &Path) -> Vec<PathBuf> {
+fn epic_paths(dir: &Path, name: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
     entries
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().is_some_and(|x| x == "item"))
         .filter_map(|e| std::fs::read_to_string(e.path()).ok())
         .filter_map(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .filter(|v| v["DisplayName"].as_str().is_some_and(|n| n.starts_with("Cyberpunk 2077")))
+        .filter(|v| v["DisplayName"].as_str().is_some_and(|n| n.starts_with(name)))
         .filter_map(|v| v["InstallLocation"].as_str().map(PathBuf::from))
         .collect()
 }
@@ -242,8 +257,8 @@ mod platform {
         .collect()
     }
 
-    pub fn gog_paths() -> Vec<PathBuf> {
-        reg(HKEY_LOCAL_MACHINE, &format!(r"SOFTWARE\WOW6432Node\GOG.com\Games\{}", super::GOG_GAME_ID), "path")
+    pub fn gog_paths(id: &str) -> Vec<PathBuf> {
+        reg(HKEY_LOCAL_MACHINE, &format!(r"SOFTWARE\WOW6432Node\GOG.com\Games\{id}"), "path")
             .map(PathBuf::from)
             .into_iter()
             .collect()
@@ -262,7 +277,7 @@ mod platform {
     pub fn steam_roots() -> Vec<PathBuf> {
         Vec::new()
     }
-    pub fn gog_paths() -> Vec<PathBuf> {
+    pub fn gog_paths(_id: &str) -> Vec<PathBuf> {
         Vec::new()
     }
     pub fn epic_manifest_dir() -> PathBuf {
@@ -273,6 +288,10 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cyberpunk() -> &'static Detect {
+        &crate::games::cyberpunk().detect
+    }
 
     #[test]
     fn parses_libraryfolders() {
@@ -304,7 +323,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("B.item"), r#"{"DisplayName":"Fortnite","InstallLocation":"E:\\F"}"#).unwrap();
-        assert_eq!(epic_paths(dir.path()), [PathBuf::from(r"E:\Epic\Cyberpunk 2077")]);
+        assert_eq!(epic_paths(dir.path(), "Cyberpunk 2077"), [PathBuf::from(r"E:\Epic\Cyberpunk 2077")]);
     }
 
     /// A minimal PE32+ with one `.rsrc` section holding a version resource, laid out as the linker does.
@@ -346,13 +365,13 @@ mod tests {
     fn reads_exe_version() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("bin/x64")).unwrap();
-        std::fs::write(exe_path(dir.path()), exe_with_version([3, 0, 80, 1234], [2, 3, 1, 0])).unwrap();
-        let v = exe_version(dir.path()).unwrap();
+        std::fs::write(cyberpunk().exe_path(dir.path()), exe_with_version([3, 0, 80, 1234], [2, 3, 1, 0])).unwrap();
+        let v = cyberpunk().exe_version(dir.path()).unwrap();
         assert_eq!(v, ExeVersion { file: [3, 0, 80, 1234], product: [2, 3, 1, 0] });
         assert_eq!(v.patch(), "2.31");
 
-        std::fs::write(exe_path(dir.path()), b"MZ not really an exe").unwrap();
-        assert_eq!(exe_version(dir.path()), None);
+        std::fs::write(cyberpunk().exe_path(dir.path()), b"MZ not really an exe").unwrap();
+        assert_eq!(cyberpunk().exe_version(dir.path()), None);
     }
 
     #[test]
@@ -399,9 +418,9 @@ mod tests {
     #[test]
     fn recognizes_game_dir() {
         let dir = tempfile::tempdir().unwrap();
-        assert!(!is_game_dir(dir.path()));
+        assert!(!cyberpunk().is_game_dir(dir.path()));
         std::fs::create_dir_all(dir.path().join("bin/x64")).unwrap();
-        std::fs::write(exe_path(dir.path()), "").unwrap();
-        assert!(is_game_dir(dir.path()));
+        std::fs::write(cyberpunk().exe_path(dir.path()), "").unwrap();
+        assert!(cyberpunk().is_game_dir(dir.path()));
     }
 }

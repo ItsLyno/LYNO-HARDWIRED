@@ -120,7 +120,7 @@ impl Settings {
             None => Self::defaults(data_dir),
         };
         if s.game_dir.is_none() {
-            s.game_dir = lyno_core::game::detect().into_iter().next().map(|g| g.path);
+            s.game_dir = lyno_core::games::cyberpunk().detect.detect().into_iter().next().map(|g| g.path);
         }
         s
     }
