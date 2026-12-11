@@ -1169,6 +1169,7 @@ export const mock = {
     if (!fomodEval(selection).valid.every(Boolean)) throw new Error("Шаг «Основной вариант»: выберите варианты");
     void simulateFomodInstall(id);
   },
+  onCoversChanged: async (_handler: () => void) => () => {},
   onNexus: async (h: NexusHandlers) => {
     const mine = { ...h };
     nexusHandlers = mine;

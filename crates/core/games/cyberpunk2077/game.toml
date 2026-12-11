@@ -20,6 +20,7 @@ basic_games = "game_cyberpunk2077.py"
 exe = "bin/x64/Cyberpunk2077.exe"
 steam_dir = "Cyberpunk 2077"
 gog = "1423049311"
+steam_id = 1091500
 epic_name = "Cyberpunk 2077"
 saves = "{home}/Saved Games/CD Projekt Red/Cyberpunk 2077"
 

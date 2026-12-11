@@ -1689,6 +1689,8 @@ pub struct Games {
 pub async fn games(app: AppHandle) -> CmdResult<Games> {
     let settings = app.state::<AppState>().settings.lock().unwrap().clone();
     let catalog: Vec<&'static Game> = app.state::<AppState>().games.games.clone();
+    let covers = app.path().app_local_data_dir().map_err(err)?.join("covers");
+    fetch_covers(&app, &catalog, &covers);
     let mut games = tauri::async_runtime::spawn_blocking(move || {
         catalog
             .into_iter()
@@ -1699,7 +1701,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     id: g.id.clone(),
                     name: g.name.clone(),
                     exe: g.detect.exe().to_owned(),
-                    cover: g.cover_url(),
+                    cover: lyno_core::covers::cover_url(g, &covers),
                     accent: g.accent.clone(),
                     store: found.as_ref().map(|f| f.store),
                     dir: set.or(found.map(|f| f.path)),
@@ -1716,6 +1718,30 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
     .map_err(err)?;
     games.sort_by_key(|g| g.dir.is_none());
     Ok(Games { games, errors: app.state::<AppState>().games.errors.clone() })
+}
+
+fn fetch_covers(app: &AppHandle, catalog: &[&'static Game], covers: &Path) {
+    static FETCHING: AtomicBool = AtomicBool::new(false);
+    let missing = lyno_core::covers::missing(catalog.iter().copied(), covers);
+    if missing.is_empty() || FETCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let (app, covers) = (app.clone(), covers.to_owned());
+    std::thread::spawn(move || {
+        let dl = Downloader::new();
+        let mut fetched = false;
+        for game in missing {
+            let Some(id) = game.detect.steam_id() else { continue };
+            match lyno_core::covers::fetch(&dl, &lyno_core::covers::steam_url(id), &covers, game) {
+                Ok(()) => fetched = true,
+                Err(e) => log::warn!("cover of {}: {e}", game.id),
+            }
+        }
+        FETCHING.store(false, Ordering::SeqCst);
+        if fetched {
+            let _ = app.emit("covers-changed", ());
+        }
+    });
 }
 
 #[derive(Serialize)]

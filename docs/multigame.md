@@ -73,7 +73,7 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 | `[mo2]` `game_name`, `executable` | MO2's game plugin name (`gameName`) and the title of the executable to play with |
 | `[mo2]` `binary` | Optional: what `executable` starts, from the game folder, when not the game's exe (a loader) |
 | `[mo2]` `basic_games` | Optional: a `basic_games` `.py` next to `game.toml`, put into a downloaded MO2 |
-| `[detect]` `exe`, `process`, `steam_dir`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids |
+| `[detect]` `exe`, `process`, `steam_dir`, `steam_id`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids |
 | `[detect]` `saves` | Optional: the saves folder from `{home}`, `{appdata}`, `{localappdata}` or `{documents}` |
 | `[archive]` `data_dirs`, `drop`, `moves`, `folder_with` | MO2's mod data checker: valid top folders, extensions to drop, loose files to move, a file that makes a folder a mod |
 | `[rules]` `runtime`, `settings`, `private_profile_files` | Globs: generated files never shipped, settings kept for the player, profile files not shipped |
@@ -81,7 +81,7 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 | `[[requires]]` `name`, `github`, `asset` | Optional: what the game needs in a player's own MO2, from the latest GitHub release of `owner/repo`, the asset whose name matches `asset`; installed as a mod of that name (`requires::install`), version kept in `.lyno/requires.json` |
 | `[[requires]]` `game_file` | Optional: a file in the game folder that means the player installed it by hand (SMAPI: `StardewModdingAPI.exe`); then the launcher leaves it alone |
 | `[[requires]]` `installer` | `{ run, args }`: instead, run the release's installer (`run`, a path glob in the archive) with `args` (`{game}`: the game folder), as SMAPI goes into the game folder |
-| `cover.jpg` / `.png` / `.webp` | Optional, 3:4 |
+| `cover.jpg` / `.png` / `.webp` | Optional, 3:4; without one the launcher fetches Steam's library capsule by `steam_id` once into `covers/` of its data folder (`covers.rs`) |
 
 ## Constraints
 

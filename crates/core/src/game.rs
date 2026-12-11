@@ -19,6 +19,7 @@ pub struct Detect {
     steam_dir: Option<String>,
     /// GOG's game id: its install path is in the registry under it.
     gog: Option<String>,
+    steam_id: Option<u32>,
     /// Start of the game's `DisplayName` in Epic's install manifests.
     epic_name: Option<String>,
     /// Where the game saves, from a known folder: `{home}`, `{appdata}`, `{localappdata}` or `{documents}`,
@@ -34,6 +35,10 @@ pub struct GameInstall {
 }
 
 impl Detect {
+    pub fn steam_id(&self) -> Option<u32> {
+        self.steam_id
+    }
+
     /// The game's exe, relative to its folder, with `/`.
     pub fn exe(&self) -> &str {
         &self.exe

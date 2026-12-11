@@ -83,6 +83,7 @@ export default function App() {
     const unlisten = api.onUpdate(onUpdateEvent, (f) => onUpdateFinished(f.ok, f.error));
     const unlistenVerify = api.onVerifyProgress(onVerifyEvent);
     const unlistenAuthor = api.onAuthorEvent(onAuthorEvent);
+    const unlistenCovers = api.onCoversChanged(() => void useApp.getState().refreshGames());
     const unlistenNexus = api.onNexus({
       job: onNexusJob,
       check: (p) => useApp.setState({ nexusChecking: p }),
@@ -114,6 +115,7 @@ export default function App() {
       void unlistenVerify.then((f) => f());
       void unlistenAuthor.then((f) => f());
       void unlistenNexus.then((f) => f());
+      void unlistenCovers.then((f) => f());
       void unlistenDrop.then((f) => f());
     };
   }, []);

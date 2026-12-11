@@ -874,6 +874,7 @@ export const api = isTauri()
       nexusFomodEval: (id: number, selection: FomodSelection) => invoke<FomodState>("nexus_fomod_eval", { id, selection }),
       /** Queues the install of the choice; the job reports the outcome. */
       nexusFomodInstall: (id: number, selection: FomodSelection) => invoke<void>("nexus_fomod_install", { id, selection }),
+      onCoversChanged: (handler: () => void): Promise<UnlistenFn> => listen("covers-changed", handler),
       onNexus: (handlers: NexusHandlers): Promise<UnlistenFn> =>
         Promise.all([
           listen<NexusJob>("nexus-job", (e) => handlers.job(e.payload)),

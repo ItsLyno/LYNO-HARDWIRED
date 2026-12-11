@@ -82,6 +82,14 @@ impl Downloader {
             .map_err(|e| Error::Download(format!("{url}: {e}")))
     }
 
+    pub fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
+        let mut resp = self.agent.get(&*escape_uri(url)).call().map_err(|e| Error::Download(format!("{url}: {e}")))?;
+        if !resp.status().is_success() {
+            return Err(Error::Download(format!("{url}: HTTP {}", resp.status())));
+        }
+        resp.body_mut().read_to_vec().map_err(|e| Error::Download(format!("{url}: {e}")))
+    }
+
     /// Checks that `part` is downloadable and has the expected size without
     /// fetching it: a HEAD request follows the GitHub redirect to the storage
     /// host, which reports the asset's Content-Length.
