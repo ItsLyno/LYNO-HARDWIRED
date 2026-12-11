@@ -2,6 +2,7 @@ api = 1
 id = "stardewvalley"
 name = "Stardew Valley"
 nexus = "stardewvalley"
+accent = "#8fd14f"
 
 # MO2's own `basic_games/games/game_stardewvalley.py`: mods go to the game's `Mods/` (`GameDataPath`),
 # and they load only through SMAPI, which runs the game in its own process.

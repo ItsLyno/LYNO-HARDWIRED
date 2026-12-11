@@ -1640,6 +1640,8 @@ pub struct GameInfo {
     exe: String,
     /// `data:` URL; none: the UI draws the initials.
     cover: Option<String>,
+    /// `#rrggbb`; none: the launcher's own.
+    accent: Option<String>,
     /// The game's folder: the one set for it, else the first found.
     dir: Option<PathBuf>,
     /// Where it was found; none for a folder set by hand or no folder.
@@ -1677,6 +1679,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     name: g.name.clone(),
                     exe: g.detect.exe().to_owned(),
                     cover: g.cover_url(),
+                    accent: g.accent.clone(),
                     store: found.as_ref().map(|f| f.store),
                     dir: set.or(found.map(|f| f.path)),
                     instances: settings.instances.iter().filter(|i| i.game == g.id).count(),

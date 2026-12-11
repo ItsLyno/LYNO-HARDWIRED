@@ -2,6 +2,7 @@ api = 1
 id = "cyberpunk2077"
 name = "Cyberpunk 2077"
 nexus = "cyberpunk2077"
+accent = "#f3e600"
 
 # The Cyberpunk plugin MO2 2.5.2 ships is 2.3.1: it predates forced load libraries, so CET and
 # RED4ext would not load. 3.0.0, the copy here, runs on 2.5.2's `basic_games`; 3.0.1 needs a newer

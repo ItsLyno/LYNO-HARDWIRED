@@ -24,6 +24,9 @@ pub struct Game {
     pub name: String,
     /// The game's domain on Nexus Mods: what MO2 writes as `gameName` of a download.
     pub nexus: String,
+    /// `#rrggbb`, lowercase: the launcher's accent while the game is active; none: the launcher's own.
+    #[serde(default)]
+    pub accent: Option<String>,
     pub detect: Detect,
     pub mo2: GameSupport,
     pub archive: Checker,
@@ -54,13 +57,20 @@ const COVERS: &[(&str, &str)] = &[("cover.jpg", "image/jpeg"), ("cover.png", "im
 
 impl Game {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let game: Self = toml::from_str(text).map_err(|e| e.to_string())?;
+        let mut game: Self = toml::from_str(text).map_err(|e| e.to_string())?;
         if game.api != API {
             return Err(format!("api = {}: this launcher reads api = {API}", game.api));
         }
         let valid_id = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-';
         if game.id.is_empty() || !game.id.chars().all(valid_id) {
             return Err(format!("id {:?}: only a-z, 0-9, _ and -", game.id));
+        }
+        if let Some(color) = &mut game.accent {
+            let hex = color.strip_prefix('#').unwrap_or_default();
+            if hex.len() != 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                return Err(format!("accent {color:?}: a color as #rrggbb"));
+            }
+            color.make_ascii_lowercase();
         }
         Ok(game)
     }
@@ -272,6 +282,16 @@ private_profile_files = []
         remove_plugin(&plugins, &installed).unwrap();
         assert!(!installed.exists());
         assert!(remove_plugin(&plugins, dir.path()).is_err(), "only folders of plugins/");
+    }
+
+    #[test]
+    fn a_game_may_have_its_accent_color() {
+        assert_eq!(cyberpunk().accent.as_deref(), Some("#f3e600"));
+        assert_eq!(Game::parse(MINIMAL).unwrap().accent, None);
+        let with = |color: &str| Game::parse(&MINIMAL.replace("[detect]", &format!("accent = \"{color}\"\n[detect]")));
+        assert_eq!(with("#8FD14F").unwrap().accent.as_deref(), Some("#8fd14f"));
+        assert!(with("green").unwrap_err().contains("accent"));
+        assert!(with("#8fd14").unwrap_err().contains("accent"));
     }
 
     #[test]
