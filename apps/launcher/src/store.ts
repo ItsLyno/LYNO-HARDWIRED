@@ -23,6 +23,7 @@ import {
 } from "./api";
 
 export type Page = "mods" | "release" | "settings";
+export type SettingsTab = "profiles" | "game" | "background" | "updates" | "nexus" | "tools";
 
 export interface Progress {
   step: { index: number; total: number; label: string } | null;
@@ -45,6 +46,7 @@ const AUTHOR_LOG_LINES = 6;
 
 interface AppStore {
   page: Page;
+  settingsTab: SettingsTab;
   settings: Settings | null;
   status: Status | null;
   build: BuildInfo | null;
@@ -92,6 +94,7 @@ interface AppStore {
   /** `forget`: the same errors don't show again after later runs. */
   dismissRunReport: (forget: boolean) => void;
   setPage: (page: Page) => void;
+  openSettings: (tab: SettingsTab) => void;
   refreshStatus: () => Promise<void>;
   refreshBuild: () => Promise<void>;
   saveSettings: (s: Settings) => Promise<boolean>;
@@ -165,6 +168,7 @@ function saveSeenProblems(keys: string[]) {
 
 export const useApp = create<AppStore>((set, get) => ({
   page: "mods",
+  settingsTab: "profiles",
   settings: null,
   status: null,
   build: null,
@@ -204,6 +208,7 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ runReport: null });
   },
   setPage: (page) => set({ page }),
+  openSettings: (settingsTab) => set({ page: "settings", settingsTab }),
   refreshStatus: async () => {
     try {
       const before = get().status;
@@ -531,6 +536,33 @@ export function checkDue(hours: number, last: number | null): boolean {
 /** The active instance; none before the first setup. */
 export function activeInstance(settings: Settings | null): InstanceEntry | null {
   return settings?.instances.find((i) => i.dir === settings.instanceDir) ?? null;
+}
+
+export interface Profile {
+  key: string;
+  name: string;
+  kind: "build" | "own" | "coop";
+  dir: string;
+  active: boolean;
+  /** Coop is a second profile of the build's own folder, not a copy of it. */
+  select: () => Promise<void>;
+}
+
+export function profiles(settings: Settings | null, status: Status | null): Profile[] {
+  const coop = !!status?.coopActive;
+  return (settings?.instances ?? []).flatMap((i) => {
+    const here = i.dir === settings?.instanceDir;
+    const own: Profile = {
+      key: i.dir,
+      name: i.name,
+      kind: i.build ? "build" : "own",
+      dir: i.dir,
+      active: here && !(i.build && coop),
+      select: () => (here ? api.setCoop(false) : api.instanceSelect(i.dir)),
+    };
+    if (!(here && i.build && status?.coopAvailable)) return [own];
+    return [own, { key: `${i.dir}#coop`, name: `${i.name} Coop`, kind: "coop", dir: i.dir, active: coop, select: () => api.setCoop(true) }];
+  });
 }
 
 export interface InstallAsk {

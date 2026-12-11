@@ -1,15 +1,15 @@
-import { X } from "lucide-react";
 import { useEffect } from "react";
 import { api } from "./api";
 import { BackgroundLayer } from "./background";
 import { DragGhost } from "./components/DragGhost";
 import { FomodWizard } from "./components/FomodWizard";
 import { GameRunning } from "./components/GameRunning";
-import { Footer } from "./components/Footer";
 import { InstallDialog } from "./components/InstallDialog";
 import { Onboarding } from "./components/Onboarding";
 import { RootPicker } from "./components/RootPicker";
-import { Header } from "./components/Header";
+import { Sidebar } from "./components/Sidebar";
+import { Toaster } from "./components/Toaster";
+import { Topbar } from "./components/Topbar";
 import { Mods } from "./pages/Mods";
 import { Release } from "./pages/Release";
 import { Settings } from "./pages/Settings";
@@ -33,9 +33,6 @@ const pages: Record<Page, () => React.JSX.Element | null> = {
 export default function App() {
   const {
     page,
-    error,
-    clearError,
-    notice,
     fomodJob,
     setFomodJob,
     rootJob,
@@ -132,33 +129,22 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <BackgroundLayer />
-      <Header />
-      <main className="relative min-h-0 flex-1 overflow-y-auto px-8 pt-6 pb-8">
-        <PageView />
+    <Toaster>
+      <div className="flex h-full">
+        <BackgroundLayer />
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="relative min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-6">
+            <PageView />
+          </main>
+        </div>
         {fomodJob !== null && <FomodWizard key={fomodJob} jobId={fomodJob} onClose={() => setFomodJob(null)} />}
         {rootJob !== null && <RootPicker key={rootJob} jobId={rootJob} onClose={() => setRootJob(null)} />}
         <InstallDialog />
-        {(error || notice) && (
-          <div
-            role="alert"
-            className="fixed right-6 bottom-16 z-[60] flex max-w-md items-start gap-3 rounded-2xl bg-raised px-4 py-3 shadow-xl"
-          >
-            <div className={`flex-1 text-[13px] ${error ? "text-bad" : "text-warn"}`}>{error ?? notice}</div>
-            <button
-              onClick={() => (error ? clearError() : useApp.setState({ notice: null }))}
-              aria-label="Закрыть"
-              className="text-muted hover:text-fg"
-            >
-              <X size={15} />
-            </button>
-          </div>
-        )}
-      </main>
-      <Footer />
-      <GameRunning />
-      <DragGhost />
-    </div>
+        <GameRunning />
+        <DragGhost />
+      </div>
+    </Toaster>
   );
 }

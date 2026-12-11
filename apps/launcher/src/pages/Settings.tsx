@@ -8,14 +8,13 @@ import { NexusAccount } from "../components/NexusAccount";
 import { PageTitle } from "../components/PageTitle";
 import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
-import { activeInstance, isRepairOnly, useApp } from "../store";
+import { activeInstance, isRepairOnly, profiles, useApp, type SettingsTab } from "../store";
 
 export function Settings() {
-  const { settings, saveSettings, run, setPage, openOnboarding } = useApp();
+  const { settings, saveSettings, run, setPage, openOnboarding, settingsTab: tab } = useApp();
   const [draft, setDraft] = useState<SettingsT | null>(settings);
   const [saved, setSaved] = useState(false);
   const [detectNote, setDetectNote] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("profiles");
   const [report, setReport] = useState<{ busy: boolean; path: string | null }>({ busy: false, path: null });
 
   useEffect(() => {
@@ -67,21 +66,6 @@ export function Settings() {
     <div className="mx-auto max-w-5xl space-y-6">
       <PageTitle>Настройки</PageTitle>
       <div className="flex items-start gap-8">
-        <nav className="sticky top-4 w-48 shrink-0 space-y-1">
-          {TABS.map(([id, label, Icon]) => (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              aria-current={tab === id}
-              className={`flex h-9 w-full items-center gap-2.5 rounded-md px-4 text-left text-[13px] transition-colors ${
-                tab === id ? "bg-raised text-fg ring-1 ring-input" : "text-muted hover:bg-raised hover:text-fg"
-              }`}
-            >
-              <Icon size={15} />
-              {label}
-            </button>
-          ))}
-        </nav>
         <div className="min-w-0 flex-1 space-y-6">
       {tab === "profiles" && <Profiles />}
       {tab === "game" && (
@@ -234,9 +218,8 @@ export function Settings() {
   );
 }
 
-type Tab = "profiles" | "game" | "background" | "updates" | "nexus" | "tools";
 
-const TABS: [Tab, string, LucideIcon][] = [
+export const SETTINGS_TABS: [SettingsTab, string, LucideIcon][] = [
   ["profiles", "Профили", Layers],
   ["game", "Игра", Gamepad2],
   ["background", "Фон", Image],
@@ -312,7 +295,7 @@ function BackgroundSettings() {
 function Profiles() {
   const { settings, status, switchInstance, progress } = useApp();
   const instances = settings?.instances ?? [];
-  const coop = !!status?.coopActive;
+  const tags = { build: "сборка", own: "свой MO2", coop: "кооператив" };
   return (
     <section className="space-y-3">
       <div>
@@ -322,67 +305,39 @@ function Profiles() {
         </p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {instances.flatMap((i) => {
-          const here = i.dir === settings?.instanceDir;
-          const active = here && !(i.build && coop);
-          const card = (
-            <button
-              key={i.dir}
-              disabled={active || !!progress}
-              onClick={() => switchInstance(async () => (here ? api.setCoop(false) : api.instanceSelect(i.dir)))}
-              className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
-                active ? "ring-1 ring-neon" : "hover:bg-raised/60 disabled:opacity-60"
-              }`}
-            >
-              <span className="flex w-full items-center gap-2">
-                <span className="truncate text-sm font-medium">{i.name}</span>
-                <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{i.build ? "сборка" : "свой MO2"}</span>
-                <span className="flex-1" />
-                {active ? (
-                  <span className="flex items-center gap-1 text-[12px] text-neon">
-                    <Check size={13} />
-                    Активный
-                  </span>
-                ) : (
-                  <span className="text-[12px] text-muted">Переключиться</span>
-                )}
-              </span>
-              <span className="block w-full truncate font-mono text-[12px] text-faint" title={i.dir}>
-                {i.dir}
-              </span>
-            </button>
-          );
-          // Coop is a second profile of the build's own folder, not a copy of it.
-          const coopCard =
-            here && i.build && status?.coopAvailable ? (
-              <button
-                key={`${i.dir}#coop`}
-                disabled={coop || !!progress}
-                onClick={() => switchInstance(() => api.setCoop(true))}
-                className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
-                  coop ? "ring-1 ring-neon" : "hover:bg-raised/60 disabled:opacity-60"
-                }`}
-              >
-                <span className="flex w-full items-center gap-2">
-                  <span className="truncate text-sm font-medium">{i.name} Coop</span>
-                  <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">кооператив</span>
-                  <span className="flex-1" />
-                  {coop ? (
-                    <span className="flex items-center gap-1 text-[12px] text-neon">
-                      <Check size={13} />
-                      Активный
-                    </span>
-                  ) : (
-                    <span className="text-[12px] text-muted">Переключиться</span>
-                  )}
+        {profiles(settings, status).map((p) => (
+          <button
+            key={p.key}
+            disabled={p.active || !!progress}
+            onClick={() => switchInstance(p.select)}
+            className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
+              p.active ? "ring-1 ring-neon" : "hover:bg-raised/60 disabled:opacity-60"
+            }`}
+          >
+            <span className="flex w-full items-center gap-2">
+              <span className="truncate text-sm font-medium">{p.name}</span>
+              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{tags[p.kind]}</span>
+              <span className="flex-1" />
+              {p.active ? (
+                <span className="flex items-center gap-1 text-[12px] text-neon">
+                  <Check size={13} />
+                  Активный
                 </span>
-                <span className="block w-full text-[12px] text-faint">
-                  Только моды автора, как у всех игроков. Свои моды в этом профиле выключены, список не меняется.
-                </span>
-              </button>
-            ) : null;
-          return coopCard ? [card, coopCard] : [card];
-        })}
+              ) : (
+                <span className="text-[12px] text-muted">Переключиться</span>
+              )}
+            </span>
+            {p.kind === "coop" ? (
+              <span className="block w-full text-[12px] text-faint">
+                Только моды автора, как у всех игроков. Свои моды в этом профиле выключены, список не меняется.
+              </span>
+            ) : (
+              <span className="block w-full truncate font-mono text-[12px] text-faint" title={p.dir}>
+                {p.dir}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
       <div className="panel">
         <InstanceSetup build={!instances.some((i) => i.build)} />

@@ -1,4 +1,4 @@
-import { Check, ChevronUp, Download, FolderOpen, Loader2, Package, Plus, Rocket, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Download, FolderOpen, Loader2, Package, Plus, Rocket, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type BuildInfo, type DownloadItem, type NexusJob, type RateLimit } from "../api";
 import { downloadLabel, formatBytes, plural } from "../format";
@@ -7,22 +7,9 @@ import { Changelog } from "./Changelog";
 import { pressToDrag } from "./DragGhost";
 import { activeInstance, isJobActive, isRepairOnly, useApp } from "../store";
 
-// A floating rounded badge: the footer itself has no bar, the pills hover over the page.
-const PILL = "flex h-8 items-center rounded-lg border border-line bg-surface shadow-lg shadow-black/30 backdrop-blur";
+const ROW = "flex h-8 w-full items-center rounded-md px-2 text-[13px]";
 
-// The bottom bar, like MO2's status line: downloads on the left, the Nexus allowance on the right.
-export function Footer() {
-  return (
-    <footer className="relative flex h-12 shrink-0 items-center gap-3 px-4 text-xs">
-      <Downloads />
-      <Updates />
-      <div className="flex-1" />
-      <Limits />
-    </footer>
-  );
-}
-
-function Downloads() {
+export function Downloads() {
   const { nexusJobs, downloads, refreshDownloads, run } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -56,7 +43,7 @@ function Downloads() {
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className={`${PILL} gap-2 px-3 transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
+        className={`${ROW} gap-2 transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
       >
         {active.length > asking ? <Loader2 size={13} className="animate-spin text-neon" /> : <Download size={13} />}
         Загрузки
@@ -70,10 +57,10 @@ function Downloads() {
             {failed.length}
           </span>
         )}
-        <ChevronUp size={12} className={`transition-transform ${open ? "" : "rotate-180"}`} />
+        <ChevronRight size={13} className="ml-auto text-faint" />
       </button>
       {open && (
-        <div className="panel absolute bottom-11 left-0 z-40 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface shadow-2xl">
+        <div className="panel absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface shadow-2xl">
           {active.length > 0 && (
             <ul className="divide-y divide-line/60 border-b border-line">
               {active.map((j) => (
@@ -283,7 +270,7 @@ function DownloadRow({ item, onDragStart }: { item: DownloadItem; onDragStart: (
 
 /** A new build or launcher: one badge each. Playing doesn't wait for either. The build's opens what it brings
  *  (gigabytes: worth a look first), the launcher's installs at once. */
-function Updates() {
+export function Updates() {
   const { status, build, progress, settings, launcherUpdate, run } = useApp();
   const [installing, setInstalling] = useState(false);
   const busy = !!progress || !!status?.updating;
@@ -299,7 +286,7 @@ function Updates() {
         setInstalling(false);
       }
     });
-  const pill = `${PILL} gap-2 px-3 text-fg transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:text-faint`;
+  const pill = `${ROW} gap-2 text-fg transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:text-faint`;
   return (
     <>
       {b && <BuildUpdate b={b} busy={busy} />}
@@ -345,15 +332,15 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
       <button
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className={`${PILL} gap-2 px-3 transition-colors ${open ? "bg-raised text-fg" : "text-fg hover:bg-raised"}`}
+        className={`${ROW} gap-2 transition-colors ${open ? "bg-raised text-fg" : "text-fg hover:bg-raised"}`}
       >
         <Package size={13} className="text-accent" />
         {label}
         <span className="font-mono text-muted tabular-nums">{formatBytes(Math.max(0, b.downloadSize - b.downloaded))}</span>
-        <ChevronUp size={12} className={`transition-transform ${open ? "" : "rotate-180"}`} />
+        <ChevronRight size={13} className="ml-auto text-faint" />
       </button>
       {open && (
-        <div className="panel absolute bottom-11 left-0 z-40 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface text-[13px] shadow-2xl">
+        <div className="panel absolute bottom-0 left-full z-40 ml-3 flex max-h-[60vh] w-[420px] flex-col overflow-hidden bg-surface text-[13px] shadow-2xl">
           <div className="flex items-center gap-3 border-b border-line px-4 py-3">
             <div className="min-w-0 flex-1">
               <div className="font-medium">{label}</div>
@@ -385,17 +372,17 @@ function BuildUpdate({ b, busy }: { b: BuildInfo; busy: boolean }) {
   );
 }
 
-function Limits() {
-  const { nexusLimits: l, nexus, setPage } = useApp();
+export function Limits() {
+  const { nexusLimits: l, nexus, openSettings } = useApp();
   if (!nexus?.account) {
     return (
-      <button onClick={() => setPage("settings")} className={`${PILL} px-3 text-faint hover:text-fg`}>
+      <button onClick={() => openSettings("nexus")} className={`${ROW} text-faint hover:bg-raised hover:text-fg`}>
         Nexus: не выполнен вход
       </button>
     );
   }
   return (
-    <div className="flex items-center gap-2" title={limitsHint(l)}>
+    <div className="flex flex-col" title={limitsHint(l)}>
       <Meter label="в час" left={l?.hourly ?? null} total={l?.hourlyLimit ?? null} />
       <Meter label="в сутки" left={l?.daily ?? null} total={l?.dailyLimit ?? null} />
     </div>
@@ -407,9 +394,9 @@ function Meter({ label, left, total }: { label: string; left: number | null; tot
   const share = left !== null && total ? left / total : null;
   const tone = share === null ? "text-muted" : share < 0.1 ? "text-bad" : share < 0.3 ? "text-warn" : "text-fg";
   return (
-    <span className={`${PILL} gap-1.5 px-3 text-muted`}>
+    <span className={`${ROW} gap-1.5 text-muted`}>
       Nexus · {label}
-      <span className={`font-mono tabular-nums ${tone}`}>{left === null ? "—" : left.toLocaleString("ru-RU")}</span>
+      <span className={`ml-auto font-mono tabular-nums ${tone}`}>{left === null ? "—" : left.toLocaleString("ru-RU")}</span>
     </span>
   );
 }

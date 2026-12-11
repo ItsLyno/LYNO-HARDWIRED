@@ -6,7 +6,7 @@ import { Button } from "./Button";
 
 /** The launcher's one job, reachable from every page: start the game (or get it ready), MO2 and its tools. */
 export function Launch() {
-  const { status, build, progress, settings, run, setPage, startUpdate } = useApp();
+  const { status, build, progress, settings, run, setPage, openSettings, startUpdate } = useApp();
   const [launching, setLaunching] = useState(false);
   const action = primaryAction(status, build, !!progress, settings);
   const toolsOff = !status?.mo2Installed || !!progress;
@@ -24,7 +24,7 @@ export function Launch() {
         setPage("mods");
         return startUpdate();
       case "game":
-        return setPage("settings");
+        return openSettings("game");
     }
   };
 

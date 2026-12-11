@@ -11,6 +11,7 @@ import { ModlistHistory } from "../components/ModlistHistory";
 import { pressToDrag } from "../components/DragGhost";
 import { Notices } from "../components/Notices";
 import { PageTitle } from "../components/PageTitle";
+import { Slot } from "../components/Slot";
 import { formatBytes, plural } from "../format";
 import { activeInstance, useApp } from "../store";
 import { Dialog, DialogClose } from "../components/Dialog";
@@ -437,20 +438,17 @@ export function Mods() {
       )}
 
       <div className="mt-4 flex min-h-0 flex-1 gap-4">
-        <aside className="panel flex w-80 shrink-0 flex-col overflow-hidden">
-          <div className="label flex h-9 shrink-0 items-center justify-between border-b border-line pr-2 pl-4">
-            <span className="font-medium">Категории</span>
-            {nav.length > 0 && (
-              <button
-                onClick={() => setAllCollapsed(allFolded ? [] : nav.map((n) => n.key))}
-                className="rounded-full px-2 py-0.5 text-[12px] text-muted transition-colors hover:bg-raised hover:text-fg"
-              >
-                {allFolded ? "Развернуть все" : "Свернуть все"}
-              </button>
-            )}
-          </div>
+        <Slot name="categories">
+          {nav.length > 0 && (
+            <button
+              onClick={() => setAllCollapsed(allFolded ? [] : nav.map((n) => n.key))}
+              className="mt-0.5 ml-6 rounded-md px-2 py-0.5 text-[11px] text-faint transition-colors hover:bg-raised hover:text-fg"
+            >
+              {allFolded ? "Развернуть все" : "Свернуть все"}
+            </button>
+          )}
           <CategoryNav nav={nav} active={active} folded={(key) => collapsed.has(key) && !q} searching={!!q} onJump={jump} />
-        </aside>
+        </Slot>
 
         <div
           ref={listRef}
@@ -667,8 +665,8 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
       key={n.key}
       onClick={() => props.onJump(n.key)}
       title={n.title}
-      className={`flex h-8 w-full items-center gap-2.5 pr-4 text-left text-[13px] transition-colors hover:bg-raised/60 hover:text-fg ${nested ? "pl-9" : "pl-4"} ${
-        props.active === n.key ? "bg-raised text-fg" : "text-fg/80"
+      className={`flex h-7 w-full items-center gap-2.5 rounded-md pr-2 text-left text-[13px] transition-colors hover:bg-raised hover:text-fg ${nested ? "pl-10" : "pl-6"} ${
+        props.active === n.key ? "bg-raised text-fg" : "text-muted"
       } ${props.folded(n.key) ? "opacity-70" : ""}`}
     >
       <span className="h-3.5 w-1 shrink-0 rounded-full" style={{ background: n.color ?? "var(--color-line)" }} />
@@ -677,7 +675,7 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
     </button>
   );
   return (
-    <nav className="min-h-0 flex-1 overflow-y-auto py-1.5">
+    <nav className="py-0.5">
       {navSections(props.nav).map((e) => {
         if (!("section" in e)) return item(e.item, e.label, false);
         // A search shows where its matches are: every section with one is open.
@@ -688,8 +686,8 @@ function CategoryNav(props: { nav: NavItem[]; active: string | null | undefined;
             <button
               onClick={() => toggle(e.section)}
               aria-expanded={shown}
-              className={`flex h-8 w-full items-center gap-2 pr-4 pl-3 text-left text-[13px] font-semibold transition-colors hover:bg-raised/60 hover:text-fg ${
-                here && !shown ? "bg-raised text-fg" : "text-fg/90"
+              className={`flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-5 text-left text-[13px] font-medium transition-colors hover:bg-raised hover:text-fg ${
+                here && !shown ? "bg-raised text-fg" : "text-muted"
               }`}
             >
               <ChevronRight size={14} className={`shrink-0 opacity-60 transition-transform ${shown ? "rotate-90" : ""}`} />
@@ -786,7 +784,7 @@ function ModMenu(props: {
   onDialog: (d: DialogRequest) => void;
   onClose: () => void;
 }) {
-  const { run, settings, userMods, build, refreshBuild, refreshUserMods, setPage, verify } = useApp();
+  const { run, settings, userMods, build, refreshBuild, refreshUserMods, openSettings, verify } = useApp();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: props.menu.x, top: props.menu.y });
   const t = props.menu.target;
@@ -827,7 +825,7 @@ function ModMenu(props: {
     { label: "Цвет", icon: Palette, disabled: props.locked, title: lock, onClick: dialog("color") },
     { label: "Удалить", icon: Trash2, danger: true, disabled: props.locked, title: lock, onClick: dialog("delete") },
   ] : t.kind === "overwrite" ? [
-    ...(!author && activeInstance(settings)?.build ? [{ label: "Настройки и переопределения", icon: Wrench, disabled: props.locked, title: lock, onClick: () => { setPage("settings"); void verify(); } }] : []),
+    ...(!author && activeInstance(settings)?.build ? [{ label: "Настройки и переопределения", icon: Wrench, disabled: props.locked, title: lock, onClick: () => { openSettings("tools"); void verify(); } }] : []),
     { label: "Логи игры", icon: ScrollText, onClick: dialog("logs") },
     { label: "Конфликты", icon: Layers, onClick: dialog("conflicts") },
     { label: "Открыть в проводнике", icon: FolderOpen, onClick: () => run(() => api.openFolder("overwrite")) },

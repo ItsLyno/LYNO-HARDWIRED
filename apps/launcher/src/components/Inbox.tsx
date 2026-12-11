@@ -55,7 +55,7 @@ export function Inbox() {
           onClick={() => setOpen(!open)}
           aria-label={count > 0 ? `Уведомления: ${count}` : "Уведомления"}
           aria-expanded={open}
-          className={`relative flex size-9 items-center justify-center rounded-control transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
+          className={`relative flex size-8 items-center justify-center rounded-control transition-colors ${open ? "bg-raised text-fg" : "text-muted hover:bg-raised hover:text-fg"}`}
         >
           <Bell size={16} />
           {count > 0 && (
