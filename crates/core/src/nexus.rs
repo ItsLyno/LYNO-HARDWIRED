@@ -473,7 +473,7 @@ impl NexusApi {
     pub fn description(&self, game: &str, mod_id: u64) -> Result<String> {
         const QUERY: &str = "query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { modId description } } }";
         let v = self.graphql(QUERY, serde_json::json!({ "ids": [{ "gameDomain": game, "modId": mod_id }] }))?;
-        Ok(plain_text(v["data"]["legacyModsByDomain"]["nodes"][0]["description"].as_str().unwrap_or_default()))
+        Ok(description_text(v["data"]["legacyModsByDomain"]["nodes"][0]["description"].as_str().unwrap_or_default()))
     }
 }
 
@@ -550,32 +550,12 @@ fn catalog_facets(v: &serde_json::Value) -> CatalogFacets {
     CatalogFacets { categories: list("categoryName"), tags: list("tag") }
 }
 
-fn plain_text(bbcode: &str) -> String {
-    let mut s = bbcode.replace("\r\n", "\n").replace("\n<br />", "\n").replace("<br />", "\n").replace("<br>", "\n");
-    for tag in ["img", "youtube"] {
-        s = without_blocks(&s, tag);
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut rest = s.as_str();
-    while let Some(i) = rest.find('[') {
-        out.push_str(&rest[..i]);
-        rest = &rest[i..];
-        let inner = rest[1..].find(']').map(|e| &rest[1..e + 1]).filter(|t| !t.contains(['[', '\n']));
-        match inner {
-            Some("*") => out.push('\n'),
-            Some(t) if is_tag_name(t.trim_start_matches('/').split('=').next().unwrap_or_default()) => {}
-            _ => {
-                out.push('[');
-                rest = &rest[1..];
-                continue;
-            }
-        }
-        rest = &rest[inner.map_or(0, str::len) + 2..];
-    }
-    out.push_str(rest);
+/// Nexus stores descriptions as BBCode with HTML line breaks and entities; the launcher renders the BBCode itself.
+fn description_text(bbcode: &str) -> String {
+    let s = bbcode.replace("\r\n", "\n").replace("\n<br />", "\n").replace("<br />", "\n").replace("<br>", "\n");
     let mut text = String::new();
     let mut blank = 0;
-    for line in unescape(&out).lines().map(str::trim_end) {
+    for line in unescape(&s).lines().map(str::trim_end) {
         blank = if line.is_empty() { blank + 1 } else { 0 };
         if blank < 2 {
             text.push_str(line);
@@ -583,24 +563,6 @@ fn plain_text(bbcode: &str) -> String {
         }
     }
     text.trim().to_owned()
-}
-
-fn is_tag_name(name: &str) -> bool {
-    name.len() <= 10 && name.starts_with(|c: char| c.is_ascii_alphabetic()) && name.chars().all(|c| c.is_ascii_alphanumeric())
-}
-
-fn without_blocks(s: &str, tag: &str) -> String {
-    let lower = s.to_ascii_lowercase();
-    let (open, close) = (format!("[{tag}"), format!("[/{tag}]"));
-    let mut out = String::with_capacity(s.len());
-    let mut at = 0;
-    while let Some(start) = lower[at..].find(&open).map(|i| at + i) {
-        let Some(end) = lower[start..].find(&close).map(|i| start + i + close.len()) else { break };
-        out.push_str(&s[at..start]);
-        at = end;
-    }
-    out.push_str(&s[at..]);
-    out
 }
 
 /// One entry of a mod page's requirements.
@@ -806,9 +768,8 @@ mod tests {
     }
 
     #[test]
-    fn description_reads_as_plain_text() {
-        let bbcode = "[size=3]A .ini file, [b]non intrusive[/b] &amp; safe.\n<br />\n<br />[color=#ff0000][u]SUPPORT:\n<br />[/u][/color]\
-            v1.0 is for [url=https://example.com]game 2.0[/url]\n<br />[img]https://x/y.png[/img][youtube]abc[/youtube]\n<br />\n<br />\n<br />\n<br />[list][*]one[*]two[/list] [not a tag";
-        assert_eq!(plain_text(bbcode), "A .ini file, non intrusive & safe.\n\nSUPPORT:\nv1.0 is for game 2.0\n\none\ntwo [not a tag");
+    fn description_keeps_bbcode_with_plain_line_breaks() {
+        let bbcode = "[b]non intrusive[/b] &amp; safe.\r\n<br />\n<br />[list][*]one<br>[*]two[/list]\n<br />\n<br />\n<br />\n<br />[url=https://x/?a=1&amp;b=2]link[/url]  ";
+        assert_eq!(description_text(bbcode), "[b]non intrusive[/b] & safe.\n\n[list][*]one\n[*]two[/list]\n\n[url=https://x/?a=1&b=2]link[/url]");
     }
 }

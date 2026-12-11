@@ -1028,7 +1028,8 @@ export const mock = {
       uploaded_timestamp: now() - fileId * 3600,
     });
     return {
-      description: "Описание мода с Nexus.\n\nТребования:\nCyber Engine Tweaks\nArchiveXL",
+      description:
+        "[center][size=5]Описание мода с Nexus[/size]\n[i]BBCode, как на сайте[/i][/center]\n\n[b]Что делает:[/b]\n[list]\n[*]Переделывает освещение ночного города\n[*]Не трогает сохранения\n[/list]\n[heading]Требования[/heading]\n[list=1][*][url=https://www.nexusmods.com/cyberpunk2077/mods/107]Cyber Engine Tweaks[/url][*]ArchiveXL[/list]\n[line]\n[spoiler]Список изменений: 1.2 — исправлены тени[/spoiler]\n[quote]Лучший мод на свет. — игрок[/quote]",
       files: nexus.account?.premium ? [file(2, "Main File", "MAIN", 12_400_000), file(3, "Optional Patch", "OPTIONAL", 820_000)] : null,
     };
   },

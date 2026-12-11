@@ -12,6 +12,7 @@ import {
   type Facet,
 } from "../api";
 import { SegmentedGroup, SegmentedItem } from "../components/SegmentedControl";
+import { BBCode } from "../components/BBCode";
 import { BetaBadge } from "../components/BetaBadge";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
@@ -92,7 +93,7 @@ export function Catalog() {
   }, [filters.adult]);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-[1800px] space-y-5">
       <PageTitle sub={page ? `${page.total} ${plural(page.total, "мод", "мода", "модов")}` : undefined}>
         <span className="flex items-center gap-2">
           Каталог Nexus
@@ -143,9 +144,9 @@ export function Catalog() {
 
       {page && page.mods.length === 0 && !loading && <p className="text-[13px] text-muted">Ничего не нашлось.</p>}
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-4">
         {page?.mods.map((m) => <ModTile key={m.modId} mod={m} onOpen={() => setOpen(m)} />)}
-        {loading && Array.from({ length: page ? 4 : 8 }, (_, i) => <TileSkeleton key={`s${i}`} />)}
+        {loading && Array.from({ length: page ? 4 : 12 }, (_, i) => <TileSkeleton key={`s${i}`} />)}
       </div>
 
       {page && !loading && page.mods.length < page.total && (
@@ -302,10 +303,10 @@ function ModTile({ mod, onOpen }: { mod: CatalogMod; onOpen: () => void }) {
   return (
     <button onClick={onOpen} className="panel flex flex-col overflow-hidden text-left transition-colors hover:border-accent/40">
       <Thumbnail src={mod.thumbnail} className="aspect-video w-full" />
-      <div className="flex flex-1 flex-col gap-1 px-3.5 py-3">
-        <div className="line-clamp-1 text-[13px] font-medium">{mod.name}</div>
-        <div className="truncate text-[11px] text-faint">{mod.author}</div>
-        <div className="line-clamp-2 text-[12px] text-muted">{mod.summary}</div>
+      <div className="flex flex-1 flex-col gap-1.5 px-4 py-3.5">
+        <div className="line-clamp-2 text-[14px] leading-snug font-medium">{mod.name}</div>
+        <div className="truncate text-[12px] text-faint">{mod.author}</div>
+        <div className="line-clamp-3 text-[13px] leading-relaxed text-muted">{mod.summary}</div>
         <Stats mod={mod} />
       </div>
     </button>
@@ -342,7 +343,7 @@ function TileSkeleton() {
   return (
     <div className="panel overflow-hidden">
       <Skeleton className="aspect-video w-full rounded-none" />
-      <div className="space-y-2 px-3.5 py-3">
+      <div className="space-y-2 px-4 py-3.5">
         <Skeleton shape="pill" className="h-3 w-3/4" />
         <Skeleton shape="pill" className="h-2.5 w-1/3" />
         <Skeleton shape="pill" className="h-2.5 w-full" />
@@ -362,7 +363,7 @@ function ModCard({ game, mod, onClose }: { game: string; mod: CatalogMod; onClos
   }, [mod.modId]);
 
   return (
-    <Dialog onClose={onClose} label={mod.name} className="max-h-[85vh] max-w-3xl">
+    <Dialog onClose={onClose} label={mod.name} className="max-h-[90vh] max-w-5xl">
       <div className="flex items-start gap-4 border-b border-line px-5 py-4">
         <div className="min-w-0 flex-1">
           <div className="truncate text-base font-medium">{mod.name}</div>
@@ -383,14 +384,12 @@ function ModCard({ game, mod, onClose }: { game: string; mod: CatalogMod; onClos
         )}
         <DialogClose onClick={onClose} />
       </div>
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
-        {mod.picture && <img src={mod.picture} alt="" className="max-h-80 w-full rounded-lg bg-raised object-cover" />}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+        {mod.picture && <img src={mod.picture} alt="" className="max-h-[28rem] w-full rounded-lg bg-raised object-cover" />}
         {error && <p className="text-[13px] text-bad">{error}</p>}
         {!details && !error && <Skeleton shape="pill" className="h-3 w-2/3" />}
         {details?.files && <Files game={game} modId={mod.modId} files={details.files} />}
-        {details && (
-          <div className="text-[13px] whitespace-pre-wrap text-muted">{details.description || mod.summary}</div>
-        )}
+        {details && <BBCode text={details.description || mod.summary} onLink={(url) => void run(() => api.openUrl(url))} />}
       </div>
     </Dialog>
   );
