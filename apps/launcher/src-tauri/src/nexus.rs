@@ -22,6 +22,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use lyno_core::archive::Root;
 use lyno_core::download::Downloader;
 use lyno_core::fomod::{Evaluated, Outline, Selection};
+use lyno_core::games::{Catalog, Game};
 use lyno_core::meta::ModMeta;
 use lyno_core::mo2::Instance;
 use lyno_core::mod_install::{self, BuildMod, Context, Download, DownloadItem, Fomod, Outcome, Progress, Target};
@@ -569,7 +570,16 @@ pub fn receive(app: &AppHandle, url: &str) {
     let _ = app.emit("nexus-link", ());
     match NxmLink::parse(url) {
         Ok(link) => {
-            enqueue(app, link);
+            let state = app.state::<AppState>();
+            match other_game(&state.games, state.game(), &link.game) {
+                None => {
+                    enqueue(app, link);
+                }
+                Some(error) => {
+                    let id = push_job(app, |id| Job::new(id, Source::Nexus, None, JobState::Failed { error }));
+                    log::warn!("nxm job {id} for {} rejected: {} is shown", link.game, state.game().id);
+                }
+            }
         }
         Err(e) => {
             log::warn!("{e}");
@@ -582,6 +592,17 @@ pub fn receive(app: &AppHandle, url: &str) {
             log::warn!("nxm job {id} rejected");
         }
     }
+}
+
+/// A link for another game than the one shown would install into the wrong MO2.
+fn other_game(games: &Catalog, active: &Game, domain: &str) -> Option<String> {
+    if domain.eq_ignore_ascii_case(&active.nexus) {
+        return None;
+    }
+    Some(match games.games.iter().find(|g| g.nexus.eq_ignore_ascii_case(domain)) {
+        Some(g) => format!("Это мод для {}, а в лаунчере открыта {}: переключитесь на {} и скачайте его ещё раз", g.name, active.name, g.name),
+        None => format!("Это мод для игры «{domain}», которой лаунчер не знает"),
+    })
 }
 
 /// Where a job is after a run.
@@ -1066,4 +1087,17 @@ pub fn nexus_fomod_install(app: AppHandle, id: u64, selection: Selection) -> Cmd
     }
     requeue(&app, id, Work::Fomod(selection));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_go_only_to_the_game_shown() {
+        let games = Catalog::load(std::path::Path::new("/nonexistent/plugins"));
+        let cyberpunk = games.get("cyberpunk2077").unwrap();
+        assert_eq!(other_game(&games, cyberpunk, "Cyberpunk2077"), None);
+        assert!(other_game(&games, cyberpunk, "skyrimspecialedition").unwrap().contains("«skyrimspecialedition»"));
+    }
 }
