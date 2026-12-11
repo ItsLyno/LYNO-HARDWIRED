@@ -58,8 +58,16 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    Per game too: the author's repository (`Settings::author_repo`: the one the modpack's manifest is in, or
    `author_repos`), the saves folder (`[detect] saves`), covers (built-ins: Steam's library capsules). Log diagnostics
    (`diagnose`) run for Cyberpunk only; file conflicts for every game, archive ones are Cyberpunk's by nature.
+8. **The Witcher 3.** Built in, the example of a game whose mods have parts in several game folders (`mods/`, `dlc/`,
+   menus in `bin/config/`). Extended the format for it: `[detect] exe` and `gog` take a list (Classic/4.04 `bin/x64`,
+   Remastered only `bin/x64_dx12`; one GOG id per edition), `[archive] folder_moves` (bare `modX/` → `mods/`). Ships its
+   own `game_witcher3.py`: MO2's maps only `Mods/`. Check: `mod_install` test of a three-part mod, e2e build → install
+   → update (compiled scripts not shipped, the player's filelist kept); manual run through MO2 on each version.
+   *Done but the manual run.*
 
 ## Writing a game plugin
+
+Step by step, with checks: [Adding a game](adding-a-game.md).
 
 A folder with `game.toml` (and the files it names), added in Settings → Игры or copied into `plugins/` of the
 launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-in games are the examples:
@@ -73,9 +81,10 @@ launcher's data folder (`%LOCALAPPDATA%\dev.lyno.hardwired\plugins`). The built-
 | `[mo2]` `game_name`, `executable` | MO2's game plugin name (`gameName`) and the title of the executable to play with |
 | `[mo2]` `binary` | Optional: what `executable` starts, from the game folder, when not the game's exe (a loader) |
 | `[mo2]` `basic_games` | Optional: a `basic_games` `.py` next to `game.toml`, put into a downloaded MO2 |
-| `[detect]` `exe`, `process`, `steam_dir`, `steam_id`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids |
+| `[detect]` `exe`, `process`, `steam_dir`, `steam_id`, `gog`, `epic_name` | Finding the game: its exe from the game folder, the running process when another exe runs it, store ids. `exe` and `gog` take a list when installs differ (Witcher 3: `bin/x64` or only `bin/x64_dx12`; an id per GOG edition); the first exe is the usual one |
 | `[detect]` `saves` | Optional: the saves folder from `{home}`, `{appdata}`, `{localappdata}` or `{documents}` |
 | `[archive]` `data_dirs`, `drop`, `moves`, `folder_with` | MO2's mod data checker: valid top folders, extensions to drop, loose files to move, a file that makes a folder a mod |
+| `[archive]` `folder_moves` | `[{ name, holding, to }]`: top folders the checker moves into a data folder, by name (a glob) when they hold `holding` at their top (Witcher 3: `modX/content/` → `mods/modX/`); a data folder never moves |
 | `[rules]` `runtime`, `settings`, `private_profile_files` | Globs: generated files never shipped, settings kept for the player, profile files not shipped |
 | `[modpack]` `name`, `manifest` | Optional: a modpack the launcher installs and updates for the game |
 | `[[requires]]` `name`, `github`, `asset` | Optional: what the game needs in a player's own MO2, from the latest GitHub release of `owner/repo`, the asset whose name matches `asset`; installed as a mod of that name (`requires::install`), version kept in `.lyno/requires.json` |
