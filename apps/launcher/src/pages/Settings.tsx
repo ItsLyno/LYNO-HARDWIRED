@@ -111,7 +111,13 @@ export function Settings() {
               <Button onClick={disableAuthorMode}>Выключить режим автора</Button>
             </Field>
             <Field label="Репозиторий сборки" hint="Куда публикуются выпуски: владелец/репозиторий на GitHub.">
-              <Input value={draft.authorRepo} onChange={(v) => update({ authorRepo: v })} />
+              <Input
+                value={draft.authorRepos[draft.activeGame] ?? game?.repo ?? ""}
+                onChange={(v) => {
+                  const { [draft.activeGame]: _, ...rest } = draft.authorRepos;
+                  update({ authorRepos: v.trim() ? { ...rest, [draft.activeGame]: v.trim() } : rest });
+                }}
+              />
             </Field>
             <Field
               label="Папка для упаковки"
@@ -217,7 +223,7 @@ export function Settings() {
           </Button>
         </Field>
       </div>
-      {!settings?.authorMode && <AuthorUnlock repo={settings?.authorRepo ?? ""} onEnabled={authorEnabled} />}
+      {!settings?.authorMode && <AuthorUnlock repo={game?.repo ?? ""} onEnabled={authorEnabled} />}
         </>
       )}
         </div>

@@ -6,7 +6,7 @@ import { Button } from "./Button";
 
 /** GitHub token and Nexus key for author mode, kept in Windows Credential Manager. */
 export function Credentials({ onChange }: { onChange?: (s: SecretsStatus) => void }) {
-  const { settings, run } = useApp();
+  const { settings, games, run } = useApp();
   const [status, setStatus] = useState<SecretsStatus | null>(null);
 
   const refresh = () =>
@@ -26,7 +26,7 @@ export function Credentials({ onChange }: { onChange?: (s: SecretsStatus) => voi
         secret="githubToken"
         saved={status.github}
         label="Токен GitHub"
-        hint={`Нужен для публикации. Fine-grained token на github.com → Settings → Developer settings, доступ только к ${settings?.authorRepo ?? "репозиторию сборки"}, права Contents: Read and write. Лаунчер проверит его перед сохранением.`}
+        hint={`Нужен для публикации. Fine-grained token на github.com → Settings → Developer settings, доступ только к ${games?.games.find((g) => g.id === settings?.activeGame)?.repo ?? "репозиторию сборки"}, права Contents: Read and write. Лаунчер проверит его перед сохранением.`}
         onSaved={refresh}
       />
       <SecretRow

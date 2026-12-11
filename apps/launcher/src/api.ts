@@ -27,7 +27,8 @@ export interface Settings {
   /** The author releases from this instance: updates and repairs are off. */
   authorMode: boolean;
   /** GitHub repository the author publishes to, owner/name. */
-  authorRepo: string;
+  /** By game id, when not the repository its manifest is in (`GameInfo.repo`). */
+  authorRepos: Record<string, string>;
   /** Where builds are packed; null: release-out in the launcher's data folder. */
   authorOutDir: string | null;
   /** Automatic update checks while the launcher runs; 0: off. */
@@ -272,6 +273,8 @@ export interface GameInfo {
   instances: number;
   /** Loaded from this folder of `plugins/`; null: built in. */
   plugin: string | null;
+  /** The GitHub repository its modpack is published to. */
+  repo: string | null;
   /** The name of the game's modpack, the build the launcher installs for it; null: none. */
   modpack: string | null;
 }

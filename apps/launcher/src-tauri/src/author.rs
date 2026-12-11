@@ -21,7 +21,7 @@ use lyno_core::release::{self, github_download_root, release_tag, Channel, Event
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State as TauriState};
 
-use crate::commands::{err, installed_manifest, installed_manifest_path, running_processes, CmdResult};
+use crate::commands::{build_repo, err, installed_manifest, installed_manifest_path, running_processes, CmdResult};
 use crate::secrets::{self, Secret};
 use crate::settings::Settings;
 use crate::AppState;
@@ -182,7 +182,7 @@ pub async fn author_versions(app: AppHandle) -> CmdResult<Versions> {
     let inst = Instance::new(&settings.instance_dir);
     let reverted_from = reverted_from(&inst);
     let Some(token) = secrets::get(Secret::GithubToken) else { return Ok(Versions { reverted_from, builds: vec![] }) };
-    let repo = settings.author_repo.clone();
+    let repo = build_repo(&app.state::<AppState>())?;
     let builds = tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, &token).author_builds())
         .await
         .map_err(err)?
@@ -209,7 +209,7 @@ pub async fn author_revert(app: AppHandle, commit: String, beta: bool, edited: V
         return Err("Закройте игру и Mod Organizer 2 перед откатом".into());
     }
     let token = secrets::get(Secret::GithubToken).ok_or("Добавьте токен GitHub")?;
-    let repo = settings.author_repo.clone();
+    let repo = build_repo(&app.state::<AppState>())?;
     let channel = if beta { Channel::Beta } else { Channel::Release };
     let text = tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, &token).manifest_at(&commit, channel))
         .await
@@ -298,7 +298,7 @@ pub async fn author_set_secret(app: AppHandle, secret: Secret, value: Option<Str
         return secrets::delete(secret);
     };
     if let Secret::GithubToken = secret {
-        let repo = app.state::<AppState>().settings.lock().unwrap().author_repo.clone();
+        let repo = build_repo(&app.state::<AppState>())?;
         let token = value.clone();
         tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, &token).check_access())
             .await
@@ -318,7 +318,7 @@ pub async fn author_enable(app: AppHandle, token: Option<String>) -> CmdResult<(
     let state = app.state::<AppState>();
     let token = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     let check = token.clone().or_else(|| secrets::get(Secret::GithubToken)).ok_or("Вставьте токен GitHub")?;
-    let repo = state.settings.lock().unwrap().author_repo.clone();
+    let repo = build_repo(&state)?;
     tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, &check).check_access())
         .await
         .map_err(err)?
@@ -423,7 +423,7 @@ pub fn author_build(app: AppHandle, version: String, game_version: String, notes
         build_version: version.clone(),
         game_version: game_version.clone(),
         mo2_version: published.mo2_version.clone(),
-        base_url: format!("{}/{}", github_download_root(&settings.author_repo), release_tag(&version)),
+        base_url: format!("{}/{}", github_download_root(&build_repo(&state)?), release_tag(&version)),
         out_dir: out.clone(),
         // Packages are reused from the build these folders hold.
         previous: Some(installed),
@@ -500,6 +500,7 @@ pub fn author_publish(app: AppHandle) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let settings = ready(&state)?;
     let token = secrets::get(Secret::GithubToken).ok_or("Добавьте токен GitHub")?;
+    let repo = build_repo(&state)?;
     let out = out_dir(&app, &settings)?;
     if !out.join("manifest.json").is_file() {
         return Err("Сначала соберите выпуск".into());
@@ -508,7 +509,7 @@ pub fn author_publish(app: AppHandle) -> CmdResult<()> {
     *state.author_job.lock().unwrap() = Some(cancel.clone());
 
     std::thread::spawn(move || {
-        let result = run_publish(&app, &settings, &token, &out, &cancel);
+        let result = run_publish(&app, &repo, &token, &out, &cancel);
         let state = app.state::<AppState>();
         *state.author_job.lock().unwrap() = None;
         let (ok, error) = match result {
@@ -549,8 +550,9 @@ pub async fn author_channels(state: TauriState<'_, AppState>) -> CmdResult<Chann
         return Err("Доступно только в режиме автора".into());
     }
     let token = secrets::get(Secret::GithubToken).ok_or("Добавьте токен GitHub")?;
+    let repo = build_repo(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let mut host = GitHub::new(&settings.author_repo, &token);
+        let mut host = GitHub::new(&repo, &token);
         let mut version = |channel| -> lyno_core::Result<Option<String>> {
             Ok(host.published_manifest(channel)?.and_then(|t| Manifest::from_json(&t).ok()).map(|m| m.build_version))
         };
@@ -565,12 +567,13 @@ pub async fn author_channels(state: TauriState<'_, AppState>) -> CmdResult<Chann
 #[tauri::command]
 pub fn author_promote(app: AppHandle) -> CmdResult<()> {
     let state = app.state::<AppState>();
-    let settings = ready(&state)?;
+    ready(&state)?;
     let token = secrets::get(Secret::GithubToken).ok_or("Добавьте токен GitHub")?;
+    let repo = build_repo(&state)?;
     *state.author_job.lock().unwrap() = Some(Arc::new(AtomicBool::new(false)));
 
     std::thread::spawn(move || {
-        let mut host = GitHub::new(&settings.author_repo, &token);
+        let mut host = GitHub::new(&repo, &token);
         let log_line = |e: Event| match e {
             Event::Current(v) => emit(&app, AuthorEvent::Log { line: format!("Сейчас в релизе версия {}", v.as_deref().unwrap_or("—")) }),
             Event::Checking { done, total } => emit(&app, AuthorEvent::Step { index: done, total, label: "Проверка частей по HTTP".into() }),
@@ -588,9 +591,9 @@ pub fn author_promote(app: AppHandle) -> CmdResult<()> {
     Ok(())
 }
 
-fn run_publish(app: &AppHandle, settings: &Settings, token: &str, out: &std::path::Path, cancel: &AtomicBool) -> lyno_core::Result<Manifest> {
-    let mut host = GitHub::new(&settings.author_repo, token);
-    let root = github_download_root(&settings.author_repo);
+fn run_publish(app: &AppHandle, repo: &str, token: &str, out: &std::path::Path, cancel: &AtomicBool) -> lyno_core::Result<Manifest> {
+    let mut host = GitHub::new(repo, token);
+    let root = github_download_root(repo);
     let opts = PublishOptions { out, download_root: &root };
     // Byte and check progress arrive from worker threads, many times a second.
     let last = Mutex::new(Instant::now() - Duration::from_secs(1));

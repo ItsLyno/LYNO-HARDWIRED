@@ -570,7 +570,8 @@ pub async fn build_versions(app: AppHandle) -> CmdResult<Vec<PublishedBuild>> {
     let state = app.state::<AppState>();
     let settings = state.settings.lock().unwrap().clone();
     let installed = installed_manifest(&Instance::new(&settings.instance_dir)).map(|m| m.build_version);
-    let builds = tauri::async_runtime::spawn_blocking(move || GitHub::new(&settings.author_repo, "").published_builds())
+    let repo = build_repo(&state)?;
+    let builds = tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, "").published_builds())
         .await
         .map_err(err)?
         .map_err(|e| format!("Не удалось прочитать историю выпусков: {e}"))?;
@@ -595,7 +596,7 @@ pub async fn switch_build(app: AppHandle, commit: String) -> CmdResult<()> {
     if app.state::<AppState>().verify.lock().unwrap().is_some() {
         return Err("Дождитесь окончания проверки файлов".into());
     }
-    let repo = settings.author_repo.clone();
+    let repo = build_repo(&app.state::<AppState>())?;
     let text = tauri::async_runtime::spawn_blocking(move || GitHub::new(&repo, "").manifest_at(&commit, lyno_core::release::Channel::Release))
         .await
         .map_err(err)?
@@ -1598,6 +1599,11 @@ fn use_instance(state: &AppState, entry: InstanceEntry) -> CmdResult<()> {
     })
 }
 
+/// The GitHub repository of the shown game's modpack: where its versions are published.
+pub(crate) fn build_repo(state: &AppState) -> CmdResult<String> {
+    state.settings.lock().unwrap().author_repo(state.game()).ok_or_else(|| "Не известен репозиторий сборки на GitHub: укажите его в настройках".into())
+}
+
 fn known_game(state: &AppState, id: &str) -> CmdResult<&'static Game> {
     state.games.get(id).ok_or_else(|| format!("Игра «{id}» не поддерживается: её плагин не загружен"))
 }
@@ -1641,6 +1647,8 @@ pub struct GameInfo {
     instances: usize,
     /// Loaded from this folder of `plugins/`; none: built in.
     plugin: Option<PathBuf>,
+    /// The GitHub repository its modpack is published to.
+    repo: Option<String>,
     /// The name of the game's modpack, the build the launcher installs for it.
     modpack: Option<String>,
 }
@@ -1673,6 +1681,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     dir: set.or(found.map(|f| f.path)),
                     instances: settings.instances.iter().filter(|i| i.game == g.id).count(),
                     modpack: settings.modpack_name(g),
+                    repo: settings.author_repo(g),
                     plugin: g.plugin_dir.clone(),
                 }
             })

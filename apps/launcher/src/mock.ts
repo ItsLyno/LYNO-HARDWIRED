@@ -138,7 +138,7 @@ let settings: Settings = {
   gameDirs: { cyberpunk2077: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077" },
   manifestUrl: "https://raw.githubusercontent.com/ItsLyno/LYNO-HARDWIRED/main/build/manifest.json",
   authorMode: false,
-  authorRepo: "ItsLyno/LYNO-HARDWIRED",
+  authorRepos: {},
   authorOutDir: null,
   updateCheckHours: 6,
   beta: false,
@@ -1041,6 +1041,7 @@ export const mock = {
         cover: null,
         instances: settings.instances.filter((i) => i.game === g.id).length,
         modpack: g.id === "cyberpunk2077" ? "LYNO//HARDWIRED" : null,
+        repo: g.id === "cyberpunk2077" ? (settings.authorRepos[g.id] ?? "ItsLyno/LYNO-HARDWIRED") : (settings.authorRepos[g.id] ?? null),
       })),
       errors: mockPlugins.includes(BG3) ? [{ dir: BG3, message: "api = 2: этот лаунчер читает api = 1" }] : [],
     };

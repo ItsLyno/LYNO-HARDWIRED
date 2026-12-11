@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 
 use lyno_core::games::Game;
 
-pub const DEFAULT_REPO: &str = "ItsLyno/LYNO-HARDWIRED";
 
 /// A portable MO2 instance the launcher knows.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,9 +46,9 @@ pub struct Settings {
     /// and repairs, which would undo them, are off.
     #[serde(default)]
     pub author_mode: bool,
-    /// GitHub repository the author publishes to.
-    #[serde(default = "default_repo")]
-    pub author_repo: String,
+    /// GitHub repository the author publishes a game's modpack to, by game id, when not the one its manifest is in.
+    #[serde(default)]
+    pub author_repos: BTreeMap<String, String>,
     /// Where builds are packed; `None`: `release-out` in the launcher's data
     /// folder, next to the default instance rather than inside it.
     #[serde(default)]
@@ -96,10 +95,6 @@ pub fn resolve_install_dir(custom: Option<PathBuf>, fallback: PathBuf) -> Result
     Ok(path)
 }
 
-fn default_repo() -> String {
-    DEFAULT_REPO.into()
-}
-
 fn default_update_check_hours() -> u32 {
     6
 }
@@ -114,7 +109,7 @@ impl Settings {
             manifest_urls: BTreeMap::new(),
             beta: false,
             author_mode: false,
-            author_repo: default_repo(),
+            author_repos: BTreeMap::new(),
             author_out_dir: None,
             update_check_hours: default_update_check_hours(),
         }
@@ -129,6 +124,7 @@ impl Settings {
         // Launchers before 1.3 had one game folder, Cyberpunk's.
         let legacy_dir = value.get("gameDir").and_then(|d| d.as_str()).map(PathBuf::from);
         let legacy_url = value.get("manifestUrl").and_then(|d| d.as_str()).map(str::to_owned);
+        let legacy_repo = value.get("authorRepo").and_then(|d| d.as_str()).map(str::to_owned);
         let mut s: Self = serde_json::from_value(value).ok()?;
         if let Some(dir) = legacy_dir {
             s.game_dirs.entry(LEGACY_GAME.into()).or_insert(dir);
@@ -136,6 +132,9 @@ impl Settings {
         let cyberpunk = lyno_core::games::cyberpunk();
         if let Some(url) = legacy_url.filter(|u| cyberpunk.modpack.as_ref().is_none_or(|m| m.manifest != *u)) {
             s.manifest_urls.entry(LEGACY_GAME.into()).or_insert(url);
+        }
+        if let Some(repo) = legacy_repo.filter(|r| s.author_repo(cyberpunk).as_ref() != Some(r)) {
+            s.author_repos.entry(LEGACY_GAME.into()).or_insert(repo);
         }
         // Launchers before 0.8 knew only the build's instance.
         if s.instances.is_empty() {
@@ -168,6 +167,16 @@ impl Settings {
     /// The release manifest of `game`'s modpack; none for a game without one.
     pub fn manifest_url(&self, game: &Game) -> Option<String> {
         self.manifest_urls.get(&game.id).cloned().or_else(|| game.modpack.as_ref().map(|m| m.manifest.clone()))
+    }
+
+    /// The `owner/repo` the author publishes `game`'s modpack to: set by hand, else the one its manifest is in.
+    pub fn author_repo(&self, game: &Game) -> Option<String> {
+        if let Some(repo) = self.author_repos.get(&game.id) {
+            return Some(repo.clone());
+        }
+        let url = self.manifest_url(game)?;
+        let mut parts = url.strip_prefix("https://raw.githubusercontent.com/")?.split('/');
+        Some(format!("{}/{}", parts.next()?, parts.next()?))
     }
 
     /// What the modpack of `game` is called, if it has one: by its `[modpack]`, or a URL set by hand.
@@ -249,6 +258,22 @@ mod tests {
         s.author_mode = false;
         s.beta = false;
         assert_eq!(s.channel_urls(cp), [LYNO]);
+    }
+
+    #[test]
+    fn the_author_publishes_to_the_repository_of_the_games_manifest() {
+        let mut s = Settings::defaults(Path::new("data"));
+        let stardew = lyno_core::games::built_in_game("stardewvalley").unwrap();
+        assert_eq!(s.author_repo(cyberpunk()).as_deref(), Some("ItsLyno/LYNO-HARDWIRED"));
+        assert_eq!(s.author_repo(stardew), None);
+        s.manifest_urls.insert("stardewvalley".into(), "https://raw.githubusercontent.com/Me/Farm/main/build/manifest.json".into());
+        assert_eq!(s.author_repo(stardew).as_deref(), Some("Me/Farm"));
+        s.author_repos.insert("stardewvalley".into(), "Me/Other".into());
+        assert_eq!(s.author_repo(stardew).as_deref(), Some("Me/Other"));
+        let old = r#"{"instanceDir":"C:/L/instance","authorRepo":"Me/Fork"}"#;
+        assert_eq!(Settings::parse(old).unwrap().author_repo(cyberpunk()).as_deref(), Some("Me/Fork"));
+        let default = r#"{"instanceDir":"C:/L/instance","authorRepo":"ItsLyno/LYNO-HARDWIRED"}"#;
+        assert!(Settings::parse(default).unwrap().author_repos.is_empty());
     }
 
     #[test]
