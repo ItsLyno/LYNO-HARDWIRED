@@ -280,6 +280,14 @@ export interface GameInfo {
   repo: string | null;
   /** The name of the game's modpack, the build the launcher installs for it; null: none. */
   modpack: string | null;
+  requires: string[];
+}
+
+export interface RequireInfo {
+  name: string;
+  github: string;
+  installed: string | null;
+  latest: string | null;
 }
 
 export interface PluginError {
@@ -850,6 +858,8 @@ export const api = isTauri()
       instanceAddBuild: (dir?: string | null) => invoke<void>("instance_add_build", { dir: dir || null }),
       /** Downloads the official MO2 into a new instance (at `dir` or the default path); reports like an update. */
       startMo2Setup: (dir?: string | null) => invoke<void>("start_mo2_setup", { dir: dir || null }),
+      requires: () => invoke<RequireInfo[]>("requires"),
+      startRequiresInstall: () => invoke<void>("start_requires_install"),
       /** Archives dropped on the window from Explorer, with the drop point in CSS pixels. */
       onFileDrop: (handlers: FileDropHandlers): Promise<UnlistenFn> =>
         getCurrentWebview().onDragDropEvent((e) => {

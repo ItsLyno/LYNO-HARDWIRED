@@ -24,6 +24,7 @@ import type {
   HistoryRow,
   Conflicts,
   RunReport,
+  RequireInfo,
   Secret,
   Settings,
   Status,
@@ -614,6 +615,8 @@ const GAMES: { id: string; name: string; exe: string; accent: string | null; dir
   { id: "witcher3", name: "The Witcher 3", exe: "bin/x64/witcher3.exe", accent: "#c8102e", dir: null, store: null, plugin: WITCHER },
 ];
 
+let mockSmapi: string | null = null;
+
 const ownProfiles: Record<string, { list: string[]; selected: string }> = {};
 
 function ownOf(dir: string) {
@@ -1043,6 +1046,7 @@ export const mock = {
         cover: null,
         instances: settings.instances.filter((i) => i.game === g.id).length,
         modpack: g.id === "cyberpunk2077" ? "LYNO//HARDWIRED" : null,
+        requires: g.id === "stardewvalley" ? ["SMAPI"] : [],
         repo: g.id === "cyberpunk2077" ? (settings.authorRepos[g.id] ?? "ItsLyno/LYNO-HARDWIRED") : (settings.authorRepos[g.id] ?? null),
       })),
       errors: mockPlugins.includes(BG3) ? [{ dir: BG3, message: "api = 2: этот лаунчер читает api = 1" }] : [],
@@ -1137,6 +1141,20 @@ export const mock = {
     progress?.({ kind: "bytes", done: 36 * MB, total: 36 * MB });
     await delay(400);
     useInstance({ name, dir: target, game: settings.activeGame, build: false });
+    if (settings.activeGame === "stardewvalley") mockSmapi = "4.5.2";
+    finished?.({ ok: true, error: null });
+  },
+  requires: async (): Promise<RequireInfo[]> => {
+    await delay(200);
+    const own = settings.instances.find((i) => i.dir === settings.instanceDir && !i.build);
+    if (!own || settings.activeGame !== "stardewvalley") return [];
+    return [{ name: "SMAPI", github: "Pathoschild/SMAPI", installed: mockSmapi, latest: "4.5.2" }];
+  },
+  startRequiresInstall: async () => {
+    progress?.({ kind: "step", index: 1, total: 1, label: "Установка SMAPI" });
+    progress?.({ kind: "bytes", done: 20 * MB, total: 40 * MB });
+    await delay(600);
+    mockSmapi = "4.5.2";
     finished?.({ ok: true, error: null });
   },
   // No Explorer in a browser.

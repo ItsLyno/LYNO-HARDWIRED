@@ -7,7 +7,9 @@ import { Button } from "./Button";
 /** Where the game's MO2 comes from: the official one, the player's own, or the game's modpack (it brings its own). */
 export function InstanceSetup({ modpack }: { modpack?: string | null }) {
   const { switchInstance, startMo2Setup, progress, games, settings } = useApp();
-  const gameName = games?.games.find((g) => g.id === settings?.activeGame)?.name ?? "игру";
+  const game = games?.games.find((g) => g.id === settings?.activeGame);
+  const gameName = game?.name ?? "игру";
+  const required = game?.requires.length ? ` Вместе с ним поставится ${game.requires.join(", ")} — последняя версия с GitHub.` : "";
   const [dir, setDir] = useState("");
   const [mo2Dir, setMo2Dir] = useState("");
   const [buildDir, setBuildDir] = useState("");
@@ -30,7 +32,7 @@ export function InstanceSetup({ modpack }: { modpack?: string | null }) {
       <Option
         icon={<Download size={17} />}
         title="Скачать Mod Organizer 2"
-        hint={`Последняя официальная версия с GitHub, портативная и сразу настроенная на ${gameName}. Моды ставятся с Nexus или из архивов.`}
+        hint={`Последняя официальная версия с GitHub, портативная и сразу настроенная на ${gameName}.${required} Моды ставятся с Nexus или из архивов.`}
       >
         <div className="flex gap-2">
           <input

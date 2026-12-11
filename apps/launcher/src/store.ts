@@ -9,6 +9,7 @@ import {
   type DownloadItem,
   type Games,
   type InstanceProfiles,
+  type RequireInfo,
   type InstanceEntry,
   type LauncherUpdate,
   type NexusJob,
@@ -112,6 +113,9 @@ interface AppStore {
   startUpdate: () => Promise<void>;
   /** Official MO2 into a new instance; progress shows as an update's. */
   startMo2Setup: (dir?: string | null) => Promise<void>;
+  requires: RequireInfo[] | null;
+  refreshRequires: () => Promise<void>;
+  startRequiresInstall: () => Promise<void>;
   /** Full-screen onboarding wizard opened explicitly from Settings. */
   onboardingOpen: boolean;
   /** The tour of launcher 2 was finished or closed here; players coming from older launchers have not seen it. */
@@ -298,6 +302,22 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ progress: null, error: String(e) });
     }
   },
+  requires: null,
+  refreshRequires: async () => {
+    try {
+      set({ requires: await api.requires() });
+    } catch (e) {
+      set({ requires: [], error: String(e) });
+    }
+  },
+  startRequiresInstall: async () => {
+    set({ progress: noProgress });
+    try {
+      await api.startRequiresInstall();
+    } catch (e) {
+      set({ progress: null, error: String(e) });
+    }
+  },
   startMo2Setup: async (dir) => {
     set({ progress: noProgress });
     try {
@@ -395,6 +415,7 @@ export const useApp = create<AppStore>((set, get) => ({
     if (ok || error) void get().refreshBuild();
     void get().refreshStatus();
     void get().refreshUserMods();
+    void get().refreshRequires();
   },
   run: async (action) => {
     try {
@@ -473,7 +494,7 @@ export const useApp = create<AppStore>((set, get) => ({
   checkUpdates: async () => {
     if (get().updatesChecking) return;
     set({ updatesChecking: true });
-    await Promise.all([activeInstance(get().settings)?.build ? get().refreshBuild() : null, get().checkLauncherUpdate()]);
+    await Promise.all([activeInstance(get().settings)?.build ? get().refreshBuild() : null, get().checkLauncherUpdate(), get().refreshRequires()]);
     const at = Date.now();
     set({ updatesChecking: false, lastCheck: at });
     try {
@@ -563,7 +584,7 @@ export const useApp = create<AppStore>((set, get) => ({
       set({ error: String(e) });
       return false;
     }
-    set({ build: null, buildError: null, verifyReport: null, nexusUpdates: null });
+    set({ build: null, buildError: null, verifyReport: null, nexusUpdates: null, requires: null });
     await get().refreshStatus();
     void get().refreshBuild();
     void get().refreshNexus();

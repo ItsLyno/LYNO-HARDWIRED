@@ -2,6 +2,7 @@ mod author;
 mod commands;
 mod lock_window;
 mod nexus;
+mod requires;
 mod secrets;
 mod settings;
 
@@ -220,6 +221,8 @@ pub fn run() {
             commands::instance_remove,
             commands::instance_add_build,
             commands::start_mo2_setup,
+            requires::requires,
+            requires::start_requires_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tessera");

@@ -531,9 +531,9 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Finished {
-    ok: bool,
-    error: Option<String>,
+pub(crate) struct Finished {
+    pub(crate) ok: bool,
+    pub(crate) error: Option<String>,
 }
 
 /// Installs or updates the build in the background. Progress arrives as
@@ -1673,6 +1673,7 @@ pub struct GameInfo {
     repo: Option<String>,
     /// The name of the game's modpack, the build the launcher installs for it.
     modpack: Option<String>,
+    requires: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -1706,6 +1707,7 @@ pub async fn games(app: AppHandle) -> CmdResult<Games> {
                     modpack: settings.modpack_name(g),
                     repo: settings.author_repo(g),
                     plugin: g.plugin_dir.clone(),
+                    requires: g.requires.iter().map(|r| r.name.clone()).collect(),
                 }
             })
             .collect::<Vec<_>>()
@@ -1911,17 +1913,7 @@ pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
     if state.settings.lock().unwrap().instances.iter().any(|i| i.dir == dir) {
         return Err("В этой папке уже подключён Mod Organizer 2: выберите его в настройках".into());
     }
-    if crate::nexus::busy(&state) {
-        return Err("Дождитесь окончания проверки или выпуска".into());
-    }
-    let cancel = Arc::new(AtomicBool::new(false));
-    {
-        let mut slot = state.update.lock().unwrap();
-        if slot.is_some() {
-            return Err("Установка уже идёт".into());
-        }
-        *slot = Some(cancel.clone());
-    }
+    let cancel = claim_update(&state)?;
     let game = state.game();
     let game_dir = state.settings.lock().unwrap().game_dir().map(Path::to_owned).filter(|d| game.detect.is_game_dir(d));
     let name = if dir == default_dir {
@@ -1932,11 +1924,15 @@ pub fn start_mo2_setup(app: AppHandle, dir: Option<PathBuf>) -> CmdResult<()> {
 
     std::thread::spawn(move || {
         let result = setup_mo2(&app, game, &data_dir, &dir, game_dir.as_deref(), &cancel);
+        let required = match &result {
+            Ok(()) => crate::requires::install_all(&app, game, &Instance::new(&dir), &data_dir, game_dir.as_deref(), &cancel, MO2_STEPS),
+            Err(_) => Ok(()),
+        };
         let state = app.state::<AppState>();
         *state.update.lock().unwrap() = None;
         let finished = match result {
             Ok(()) => match use_instance(&state, InstanceEntry { name, dir, game: game.id.clone(), build: false }) {
-                Ok(()) => Finished { ok: true, error: None },
+                Ok(()) => crate::requires::finished(required, "Mod Organizer 2 установлен. "),
                 Err(e) => Finished { ok: false, error: Some(e) },
             },
             Err(lyno_core::Error::Cancelled) => Finished { ok: false, error: None },
@@ -1954,24 +1950,47 @@ fn setup_mo2(app: &AppHandle, game: &Game, data_dir: &Path, dir: &Path, game_dir
     let emit = |e: install::Event| {
         let _ = app.emit("update-progress", e);
     };
-    emit(install::Event::Step { index: 1, total: 2, label: "Скачивание Mod Organizer 2".into() });
+    let total = MO2_STEPS + game.requires.len();
+    emit(install::Event::Step { index: 1, total, label: "Скачивание Mod Organizer 2".into() });
     let downloader = Downloader::new();
     let release = mo2::latest_release(&downloader)?;
     log::info!("MO2 {} from {}", release.version, release.url);
     let archive = data_dir.join(format!("Mod.Organizer-{}.7z", release.version));
-    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
-    downloader.fetch_file(&release.url, release.size, &archive, &|| cancel.load(Ordering::Relaxed), &mut |p| match p {
-        PartEvent::Bytes(done) if last_emit.elapsed().as_millis() >= 100 => {
-            last_emit = std::time::Instant::now();
-            emit(install::Event::Bytes { done, total: release.size });
-        }
-        PartEvent::Bytes(_) => {}
-        PartEvent::Retry { attempt, delay, error } => emit(install::Event::Retry { attempt, delay_secs: delay.as_secs(), error }),
-    })?;
-    emit(install::Event::Step { index: 2, total: 2, label: "Распаковка Mod Organizer 2".into() });
+    fetch_with_progress(app, &downloader, &release.url, release.size, &archive, cancel)?;
+    emit(install::Event::Step { index: 2, total, label: "Распаковка Mod Organizer 2".into() });
     mo2::create_portable(&Instance::new(dir), game, &archive, game_dir)?;
     let _ = std::fs::remove_file(&archive);
     Ok(())
+}
+
+const MO2_STEPS: usize = 2;
+
+pub(crate) fn claim_update(state: &AppState) -> CmdResult<Arc<AtomicBool>> {
+    if crate::nexus::busy(state) {
+        return Err("Дождитесь окончания проверки или выпуска".into());
+    }
+    let cancel = Arc::new(AtomicBool::new(false));
+    let mut slot = state.update.lock().unwrap();
+    if slot.is_some() {
+        return Err("Установка уже идёт".into());
+    }
+    *slot = Some(cancel.clone());
+    Ok(cancel)
+}
+
+pub(crate) fn fetch_with_progress(app: &AppHandle, downloader: &Downloader, url: &str, size: u64, to: &Path, cancel: &AtomicBool) -> lyno_core::Result<()> {
+    let emit = |e: install::Event| {
+        let _ = app.emit("update-progress", e);
+    };
+    let mut last_emit = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    downloader.fetch_file(url, size, to, &|| cancel.load(Ordering::Relaxed), &mut |p| match p {
+        PartEvent::Bytes(done) if last_emit.elapsed().as_millis() >= 100 => {
+            last_emit = std::time::Instant::now();
+            emit(install::Event::Bytes { done, total: size });
+        }
+        PartEvent::Bytes(_) => {}
+        PartEvent::Retry { attempt, delay, error } => emit(install::Event::Retry { attempt, delay_secs: delay.as_secs(), error }),
+    })
 }
 
 fn game_started(game: &Game) -> Option<u64> {

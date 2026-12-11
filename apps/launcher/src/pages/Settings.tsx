@@ -1,4 +1,4 @@
-import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, Puzzle, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, gameDir, setGameDir, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
@@ -12,6 +12,7 @@ import { activeInstance, isRepairOnly, useApp, type SettingsTab } from "../store
 import { GamePlugins } from "../components/GamePlugins";
 import { Mo2Instances } from "../components/Mo2Instances";
 import { Slider } from "../components/Slider";
+import { requireAction } from "../requires";
 
 export function Settings() {
   const { settings, games, saveSettings, run, setPage, openOnboarding, settingsTab: tab, closeSettings } = useApp();
@@ -326,13 +327,16 @@ function BackgroundSettings() {
 
 /** Versions of everything the launcher updates, and how often it looks for new ones by itself. */
 function Updates() {
-  const { settings, status, build, progress, launcherUpdate, updatesChecking, lastCheck, saveSettings, checkUpdates, startUpdate, setPage, run } =
+  const { settings, status, build, progress, launcherUpdate, updatesChecking, lastCheck, saveSettings, checkUpdates, startUpdate, setPage, run, requires, refreshRequires, startRequiresInstall } =
     useApp();
   const [version, setVersion] = useState<string | null>(null);
   const [installing, setInstalling] = useState(false);
   useEffect(() => {
     api.launcherVersion().then(setVersion, () => {});
   }, []);
+  useEffect(() => {
+    if (!requires) void refreshRequires();
+  }, [requires, refreshRequires]);
   if (!settings) return null;
   const isBuild = !!activeInstance(settings)?.build;
   const busy = !!progress || !!status?.updating;
@@ -411,6 +415,35 @@ function Updates() {
             )
           }
         />
+        {requires?.map((r) => {
+          const action = requireAction(r);
+          return (
+            <VersionRow
+              key={r.name}
+              icon={<Puzzle size={17} />}
+              title={r.name}
+              hint={`Обязательный · ${r.github}`}
+              current={r.installed}
+              next={action === "update" ? (r.latest ?? undefined) : undefined}
+              state={
+                action === "install"
+                  ? { tone: "accent", text: "Не установлен" }
+                  : action === "update"
+                    ? { tone: "accent", text: "Есть обновление" }
+                    : r.latest
+                      ? { tone: "ok", text: "Последняя версия" }
+                      : { tone: "muted", text: "Нет связи с GitHub" }
+              }
+              action={
+                action && (
+                  <Button disabled={busy} onClick={() => void startRequiresInstall()}>
+                    {action === "install" ? "Установить" : "Обновить"}
+                  </Button>
+                )
+              }
+            />
+          );
+        })}
         {isBuild && (
           <VersionRow icon={<Layers size={17} />} title="Сборка модов" hint={build ? `Для патча игры ${build.gameVersion}${status?.gamePatch ? ` · у вас ${status.gamePatch}` : ""}` : "LYNO//HARDWIRED"} {...buildRow} />
         )}
