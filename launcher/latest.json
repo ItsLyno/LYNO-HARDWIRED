@@ -1,11 +1,11 @@
 {
-  "version": "2.0.0",
-  "notes": "Лаунчер для любой игры: выбор игры с обложками, Stardew Valley из коробки, другие игры подключаются плагинами (Настройки → Игра). Профили Mod Organizer 2 в боковой панели: создать, скопировать, переименовать, удалить. Сборки модов теперь бывают для любой игры. У каждой игры своя папка сохранений. Понятная ошибка, если загрузчик модов (SMAPI) не установлен в папку игры.",
-  "pub_date": "2026-12-11T13:51:09Z",
+  "version": "2.0.1",
+  "notes": "Лаунчер теперь называется Tessera и умеет работать с несколькими играми: добавлены Stardew Valley и The Witcher 3. У каждой игры свой цвет оформления, обложка и страница настроек с её Mod Organizer 2 и профилями. Обязательные моды игры, например SMAPI, лаунчер ставит и обновляет сам. Новый онбординг и заставка.",
+  "pub_date": "2026-12-11T16:28:56Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/launcher-v2.0.0/LYNO-HARDWIRED_2.0.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkF5aWF3Z3VaQVBGSHVManNMQzNOcEhORWdvL1IzVXpTSlJDWVN3RWs1a3lJTDEvWWdSTzFXZXhoWW41ZytYTnVsN3JZZzRyTjF4eHNkTEFxTTVhMXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2OTk3MDY4CWZpbGU6TFlOTyBIQVJEV0lSRURfMi4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuMC4wCmNhVFNrUnQrbnRsdlhwVnRXTUU0NjhUcnVvSSs1RXpVUkZXNW9Ma1I5S2tnSU5JSWNIZHZZd1JQZndYZW9Bc1FFd25zb2N2OWhUUEJjR2pUTUZ2WEJnPT0K"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkJ0aFdWZHBoVWFvdy9BZVZ5K3BPOEZieWQ5aitWMW9NQTgvbUY5WnBpbk11WGEvOVc5NllxQ2ZSby9neXVPdUZsRzdueTlNNHE5aHZrNVZoUUhxOHd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDA2NTM2CWZpbGU6VGVzc2VyYV8yLjAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4wLjEKYzJDNTVYNVJPc3c3VmpMZi9IV1pjOGpGR1M5UU5iUWZUNXE0dWgxSGZMcUdEajVoci9RNHlsUTViN2NkT3doTVplZzFxQWlNcEhGQnpKZm9uS0lNRFE9PQo=",
+      "url": "https://github.com/ItsLyno/LYNO-HARDWIRED/releases/download/launcher-v2.0.1/Tessera_2.0.1_x64-setup.exe"
     }
   }
 }
