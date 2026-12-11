@@ -41,7 +41,7 @@ Game (plugin)       cyberpunk2077, witcher3, ...
    types): commands use the active game; `games` / `game_select`; an nxm link for another game is refused.
 4. **UI.** Game picker (a select with covers: sidebar card, settings, onboarding), sidebar sections per instance
    with their MO2 profiles, profile create/copy/rename/delete, "no MO2 yet" in place of the mod list.
-   "Profile" in the UI means an MO2 profile; instances are "Mod Organizer 2" in the settings.
+   "Profile" in the UI means an MO2 profile. Settings have a page for the active game: its folder, its MO2 instances (switch, forget: `instance_remove` keeps the files) with their profiles.
    Check: `pnpm build`, mock with two games, manual run on Windows. *Done but the manual run.*
 5. **Stardew Valley.** Built in. Check: install of a SMAPI pack (`mod_install` test); manual run through MO2 + SMAPI.
    *Done but the manual run.* Still Cyberpunk-only and not gated by game: log diagnostics and archive conflicts

@@ -1526,6 +1526,25 @@ pub fn instance_add(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResult<
     use_instance(&state, InstanceEntry { name, dir, game: game.id.clone(), build: false })
 }
 
+#[tauri::command]
+pub fn instance_remove(state: TauriState<'_, AppState>, dir: PathBuf) -> CmdResult<()> {
+    {
+        let mut settings = state.settings.lock().unwrap();
+        if !settings.instances.iter().any(|i| i.dir == dir) {
+            return Err("Эта папка MO2 не добавлена в лаунчер".into());
+        }
+        if settings.instance_dir != dir {
+            settings.forget_instance(&dir);
+            settings.save(&state.settings_path).map_err(err)?;
+            log::info!("instance {} forgotten", dir.display());
+            return Ok(());
+        }
+    }
+    switch(&state, state.game(), |settings| settings.forget_instance(&dir))?;
+    log::info!("instance {} forgotten", dir.display());
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DefaultPaths {

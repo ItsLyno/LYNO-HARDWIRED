@@ -70,7 +70,7 @@ function MainNav() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {!settings && <ProfilesSkeleton />}
         {settings && profileTree.length === 0 && (
-          <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("profiles")}><Plus size={14} /></IconButton>}>
+          <Label action={<IconButton label="Установить Mod Organizer 2" onClick={() => openSettings("game")}><Plus size={14} /></IconButton>}>
             Профили
           </Label>
         )}
@@ -116,7 +116,7 @@ function MainNav() {
         <Updates />
         <Downloads />
         <Limits />
-        <button onClick={() => openSettings("profiles")} className={`${ROW} ${rowTone(false)}`}>
+        <button onClick={() => openSettings("game")} className={`${ROW} ${rowTone(false)}`}>
           <SettingsIcon size={16} className="text-faint" />
           Настройки
         </button>

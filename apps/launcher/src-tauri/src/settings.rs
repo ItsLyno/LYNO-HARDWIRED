@@ -174,6 +174,13 @@ impl Settings {
         self.instance_dir = self.instances.iter().find(|i| i.game == game).map(|i| i.dir.clone()).unwrap_or_default();
     }
 
+    pub fn forget_instance(&mut self, dir: &Path) {
+        self.instances.retain(|i| i.dir != dir);
+        if self.instance_dir == dir {
+            self.select_game(&self.active_game.clone());
+        }
+    }
+
     fn add_game(&mut self, game: &str) {
         if !self.games.iter().any(|g| g == game) {
             self.games.push(game.to_owned());
@@ -377,6 +384,19 @@ mod tests {
         assert_eq!(s.after_removing("stardewvalley").as_deref(), Ok("cyberpunk2077"));
         s.games.retain(|g| g == "stardewvalley");
         assert!(s.after_removing("stardewvalley").is_err(), "the only game");
+    }
+
+    #[test]
+    fn forgetting_the_active_instance_moves_to_the_next_of_its_game() {
+        let mut s = Settings::defaults(Path::new("data"));
+        let entry = |dir: &str, game: &str| InstanceEntry { name: dir.into(), dir: dir.into(), game: game.into(), build: false };
+        s.instances = vec![entry("a", "stardewvalley"), entry("cp", "cyberpunk2077"), entry("b", "stardewvalley")];
+        s.select_game("stardewvalley");
+        s.forget_instance(Path::new("b"));
+        assert_eq!(s.instance_dir, Path::new("a"), "another instance stays active");
+        s.forget_instance(Path::new("a"));
+        assert_eq!(s.instance_dir, Path::new(""), "none of the game's left");
+        assert_eq!(s.instances.len(), 1);
     }
 
     #[test]

@@ -25,7 +25,7 @@ import {
 } from "./api";
 
 export type Page = "mods" | "release";
-export type SettingsTab = "profiles" | "games" | "background" | "updates" | "nexus" | "tools";
+export type SettingsTab = "game" | "games" | "background" | "updates" | "nexus" | "tools";
 
 export interface Progress {
   step: { index: number; total: number; label: string } | null;
@@ -199,7 +199,7 @@ function saveSeenProblems(keys: string[]) {
 
 export const useApp = create<AppStore>((set, get) => ({
   page: "mods",
-  settingsTab: "profiles",
+  settingsTab: "game",
   settingsOpen: false,
   settings: null,
   status: null,

@@ -845,6 +845,7 @@ export const api = isTauri()
       setCoop: (active: boolean) => invoke<void>("set_coop", { active }),
       /** The player's portable MO2 for the active game. */
       instanceAdd: (dir: string) => invoke<void>("instance_add", { dir }),
+      instanceRemove: (dir: string) => invoke<void>("instance_remove", { dir }),
       /** Switches to the build's instance (at `dir` or the default path); installing it is `startUpdate`. */
       instanceAddBuild: (dir?: string | null) => invoke<void>("instance_add_build", { dir: dir || null }),
       /** Downloads the official MO2 into a new instance (at `dir` or the default path); reports like an update. */

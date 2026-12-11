@@ -217,6 +217,7 @@ pub fn run() {
             commands::disk_free,
             commands::instance_select,
             commands::instance_add,
+            commands::instance_remove,
             commands::instance_add_build,
             commands::start_mo2_setup,
         ])

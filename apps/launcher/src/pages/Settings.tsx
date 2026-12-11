@@ -1,4 +1,4 @@
-import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Loader2, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
+import { AppWindow, Check, Download, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api, gameDir, setGameDir, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
 import { Button } from "../components/Button";
@@ -10,6 +10,7 @@ import { useBackground, type Background } from "../background";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, useApp, type SettingsTab } from "../store";
 import { GamePlugins } from "../components/GamePlugins";
+import { Mo2Instances } from "../components/Mo2Instances";
 import { Slider } from "../components/Slider";
 
 export function Settings() {
@@ -65,7 +66,8 @@ export function Settings() {
       }
     });
 
-  const [, title] = SETTINGS_TABS.find(([id]) => id === tab)!;
+  const [, label] = SETTINGS_TABS.find(([id]) => id === tab)!;
+  const title = tab === "game" ? (game?.name ?? label) : label;
   return (
     <Dialog onClose={closeSettings} label="Настройки" className="h-[min(780px,100%)] max-w-5xl flex-row">
       <SettingsNav />
@@ -75,10 +77,8 @@ export function Settings() {
           <DialogClose onClick={closeSettings} />
         </div>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-5">
-      {tab === "profiles" && <Profiles />}
-      {tab === "games" && (
+      {tab === "game" && (
         <>
-      <GamePlugins />
       <div className="panel divide-y divide-line/60">
         <Field label={`Папка ${game?.name ?? "игры"}`} hint={game ? `Папка, в которой лежит ${game.exe.replaceAll("/", "\\")}.` : ""}>
           <div className="flex gap-2">
@@ -142,8 +142,21 @@ export function Settings() {
           </span>
         )}
       </div>
+      <section className="space-y-3 pt-2">
+        <div>
+          <h2 className="text-base font-semibold">Mod Organizer 2</h2>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Каждая установка — отдельная папка MO2 со своими модами и профилями. Профили можно менять, пока Mod Organizer 2 закрыт.
+          </p>
+        </div>
+        <Mo2Instances />
+        <div className="panel">
+          <InstanceSetup modpack={settings?.instances.some((i) => i.build && i.game === game?.id) ? null : game?.modpack} />
+        </div>
+      </section>
         </>
       )}
+      {tab === "games" && <GamePlugins />}
       {tab === "background" && (
         <>
       <BackgroundSettings />
@@ -229,7 +242,8 @@ export function Settings() {
 }
 
 function SettingsNav() {
-  const tab = useApp((s) => s.settingsTab);
+  const { settingsTab: tab, games, settings } = useApp();
+  const gameName = games?.games.find((g) => g.id === settings?.activeGame)?.name;
   return (
     <nav className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-line p-2">
       <div className="flex h-9 items-center px-2 text-[13px] font-semibold">Настройки</div>
@@ -243,7 +257,7 @@ function SettingsNav() {
           }`}
         >
           <Icon size={16} className={tab === id ? "text-fg" : "text-faint"} />
-          {label}
+          <span className="truncate">{id === "game" ? (gameName ?? label) : label}</span>
         </button>
       ))}
     </nav>
@@ -252,15 +266,14 @@ function SettingsNav() {
 
 
 export const SETTINGS_TABS: [SettingsTab, string, LucideIcon][] = [
-  ["profiles", "Mod Organizer 2", Layers],
-  ["games", "Игры", Gamepad2],
+  ["game", "Игра", Gamepad2],
+  ["games", "Игры", Library],
   ["background", "Фон", Image],
   ["updates", "Обновления", RotateCw],
   ["nexus", "Nexus Mods", Globe],
   ["tools", "Папки и диагностика", Wrench],
 ];
 
-/** One card per MO2 instance: the active one is marked, the others switch with a click. */
 // Applied at once and kept on this machine: a look has nothing to review before saving.
 function BackgroundSettings() {
   const bg = useBackground();
@@ -308,54 +321,6 @@ function BackgroundSettings() {
         </Field>
       )}
     </div>
-  );
-}
-
-function Profiles() {
-  const { settings, profileTree, games, switchInstance, progress } = useApp();
-  const instances = settings?.instances ?? [];
-  const game = games?.games.find((g) => g.id === settings?.activeGame);
-  return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-base font-semibold">Mod Organizer 2{game ? ` для ${game.name}` : ""}</h2>
-        <p className="mt-0.5 text-[13px] text-muted">
-          Каждая установка — отдельная папка MO2 со своими модами и профилями. Профили переключаются в боковой панели.
-        </p>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        {profileTree.map((i) => ({ key: i.dir, name: i.name, dir: i.dir, active: i.active, kind: i.build ? ("build" as const) : ("own" as const) })).map((p) => (
-          <button
-            key={p.key}
-            disabled={p.active || !!progress}
-            onClick={() => switchInstance(() => api.instanceSelect(p.dir))}
-            className={`panel flex flex-col items-start gap-1 px-5 py-4 text-left transition-colors ${
-              p.active ? "ring-1 ring-accent" : "hover:bg-raised/60 disabled:opacity-60"
-            }`}
-          >
-            <span className="flex w-full items-center gap-2">
-              <span className="truncate text-sm font-medium">{p.name}</span>
-              <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-muted">{p.kind === "build" ? "сборка" : "свой MO2"}</span>
-              <span className="flex-1" />
-              {p.active ? (
-                <span className="flex items-center gap-1 text-[12px] text-accent">
-                  <Check size={13} />
-                  Активный
-                </span>
-              ) : (
-                <span className="text-[12px] text-muted">Переключиться</span>
-              )}
-            </span>
-            <span className="block w-full truncate font-mono text-[12px] text-faint" title={p.dir}>
-              {p.dir}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="panel">
-        <InstanceSetup modpack={instances.some((i) => i.build && i.game === game?.id) ? null : game?.modpack} />
-      </div>
-    </section>
   );
 }
 

@@ -1115,6 +1115,17 @@ export const mock = {
     status = { ...status, coopActive: active };
   },
   instanceAdd: async (dir: string) => useInstance({ name: dir.split("\\").pop() ?? dir, dir, game: settings.activeGame, build: false }),
+  instanceRemove: async (dir: string) => {
+    const instances = settings.instances.filter((i) => i.dir !== dir);
+    settings = { ...settings, instances };
+    if (settings.instanceDir !== dir) return;
+    const next = instances.find((i) => i.game === settings.activeGame);
+    if (next) useInstance(next);
+    else {
+      settings = { ...settings, instanceDir: "" };
+      status = { ...status, mo2Installed: false, installedVersion: null };
+    }
+  },
   instanceAddBuild: async (dir?: string | null) => useInstance({ name: "LYNO//HARDWIRED", dir: dir?.trim() || BUILD_DIR, game: "cyberpunk2077", build: true }),
   startMo2Setup: async (dir?: string | null) => {
     const target = dir?.trim() || "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\mo2";

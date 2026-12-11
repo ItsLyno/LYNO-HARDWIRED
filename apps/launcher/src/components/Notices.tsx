@@ -20,7 +20,7 @@ export function Notices() {
           icon={FolderSearch}
           title="Игра не найдена"
           action={
-            <Button size="sm" onClick={() => openSettings("games")}>
+            <Button size="sm" onClick={() => openSettings("game")}>
               Указать в настройках
             </Button>
           }
