@@ -484,13 +484,8 @@ mod tests {
         &crate::games::stardew().archive
     }
 
-    fn parts() -> Checker {
-        toml::from_str(
-            r#"data_dirs = ["mods", "dlc", "bin"]
-drop = [".txt"]
-folder_moves = [{ name = "mod*", holding = "content", to = "mods" }, { name = "dlc*", holding = "content", to = "dlc" }]"#,
-        )
-        .unwrap()
+    fn parts() -> &'static Checker {
+        &crate::games::witcher3().archive
     }
 
     #[test]

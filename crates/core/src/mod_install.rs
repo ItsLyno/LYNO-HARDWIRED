@@ -1131,6 +1131,30 @@ mod tests {
     }
 
     #[test]
+    fn a_witcher3_mod_installs_its_parts_into_their_game_folders() {
+        let (dir, inst) = instance("");
+        std::fs::remove_file(crate::install::state_path(&inst)).unwrap();
+        let archive = dir.path().join("dl.zip");
+        zip_with(
+            &archive,
+            &[
+                ("modFriendlyHUD/content/scripts/game/hud.ws", b"ws"),
+                ("dlcFriendlyHUD/content/blob0.bundle", b"bundle"),
+                ("bin/config/r4game/user_config_matrix/pc/modFriendlyHUD.xml", b"<xml/>"),
+                ("readme.txt", b"read me"),
+            ],
+        );
+        let dl = Download { game: "witcher3".into(), ..download(1, "1.0") };
+        let out = install(&inst, games::witcher3(), "LYNO", &archive, &dl, &Target::New { personal: true, after: None, name: None }).unwrap();
+        assert_eq!(out, Outcome::Installed { folder: "Cool_ Mod".into() });
+        let mod_dir = inst.mods_dir().join("Cool_ Mod");
+        for file in ["mods/modFriendlyHUD/content/scripts/game/hud.ws", "dlc/dlcFriendlyHUD/content/blob0.bundle", "bin/config/r4game/user_config_matrix/pc/modFriendlyHUD.xml"] {
+            assert!(mod_dir.join(file).is_file(), "{file}");
+        }
+        assert!(!mod_dir.join("readme.txt").exists() && !mod_dir.join("modFriendlyHUD").exists());
+    }
+
+    #[test]
     fn installs_new_personal_mod_and_updates_it_in_place() {
         let (dir, inst) = instance("+Build Mod\r\n");
         let archive = dir.path().join("dl.zip");

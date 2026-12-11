@@ -118,6 +118,11 @@ const BUILT_IN: &[BuiltIn] = &[
         basic_games: None,
         cover: include_bytes!("../../games/stardewvalley/cover.jpg"),
     },
+    BuiltIn {
+        toml: include_str!("../../games/witcher3/game.toml"),
+        basic_games: Some(include_bytes!("../../games/witcher3/game_witcher3.py")),
+        cover: include_bytes!("../../games/witcher3/cover.jpg"),
+    },
 ];
 
 pub fn built_in() -> &'static [Game] {
@@ -144,6 +149,11 @@ pub const CYBERPUNK: &str = "cyberpunk2077";
 
 pub fn cyberpunk() -> &'static Game {
     built_in_game(CYBERPUNK).expect("Cyberpunk is built in")
+}
+
+#[cfg(test)]
+pub(crate) fn witcher3() -> &'static Game {
+    built_in_game("witcher3").unwrap()
 }
 
 #[cfg(test)]
@@ -220,14 +230,14 @@ mod tests {
     use super::*;
 
     const MINIMAL: &str = r#"api = 1
-id = "witcher3"
-name = "The Witcher 3"
-nexus = "witcher3"
+id = "witcher2"
+name = "The Witcher 2"
+nexus = "witcher2"
 [detect]
-exe = "bin/x64/witcher3.exe"
+exe = "bin/x64/witcher2.exe"
 [mo2]
-game_name = "The Witcher 3"
-executable = "The Witcher 3"
+game_name = "The Witcher 2"
+executable = "The Witcher 2"
 [archive]
 data_dirs = ["mods", "dlc", "bin"]
 [rules]
@@ -250,6 +260,11 @@ private_profile_files = []
         assert!(cyberpunk().basic_games_plugin.is_some());
         assert_eq!(stardew().mo2.executable, "SMAPI");
         assert!(stardew().basic_games_plugin.is_none());
+        assert_eq!(witcher3().mo2.executable, "The Witcher 3: Wild Hunt");
+        let plugin = std::str::from_utf8(witcher3().basic_games_plugin.unwrap()).unwrap();
+        assert!(plugin.contains(&format!("GameName = \"{}\"", witcher3().mo2.game_name)), "MO2 knows the game by this name");
+        assert!(plugin.contains("GameDataPath = \"%GAME_PATH%\""), "mods/, dlc/ and bin/ are all mod data");
+        assert!(witcher3().cover.is_some());
     }
 
     #[test]
@@ -266,17 +281,17 @@ private_profile_files = []
     fn plugins_install_from_a_folder_and_remove() {
         let dir = tempfile::tempdir().unwrap();
         let plugins = dir.path().join("plugins");
-        plugin(dir.path(), "Witcher Plugin v2", &[("game.toml", MINIMAL), ("cover.png", "png")]);
-        let source = dir.path().join("Witcher Plugin v2");
+        plugin(dir.path(), "Witcher Plugin v1", &[("game.toml", MINIMAL), ("cover.png", "png")]);
+        let source = dir.path().join("Witcher Plugin v1");
         let installed = install_plugin(&plugins, &source).unwrap();
-        assert_eq!(installed, plugins.join("witcher3"));
+        assert_eq!(installed, plugins.join("witcher2"));
         assert!(installed.join("cover.png").is_file());
         let c = Catalog::load(&plugins);
-        assert_eq!(c.get("witcher3").unwrap().plugin_dir.as_deref(), Some(installed.as_path()));
+        assert_eq!(c.get("witcher2").unwrap().plugin_dir.as_deref(), Some(installed.as_path()));
         assert_eq!(cyberpunk().plugin_dir, None);
 
-        assert!(install_plugin(&plugins, &source).unwrap_err().contains("witcher3"), "taken by the installed one");
-        plugin(dir.path(), "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher3\"", "id = \"stardewvalley\""))]);
+        assert!(install_plugin(&plugins, &source).unwrap_err().contains("witcher2"), "taken by the installed one");
+        plugin(dir.path(), "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher2\"", "id = \"stardewvalley\""))]);
         assert!(install_plugin(&plugins, &dir.path().join("twin")).is_err(), "a built-in id");
         plugin(dir.path(), "broken", &[("game.toml", "api = 1")]);
         assert!(install_plugin(&plugins, &dir.path().join("broken")).is_err());
@@ -305,26 +320,26 @@ private_profile_files = []
     #[test]
     fn other_api_versions_and_bad_ids_are_errors() {
         assert!(Game::parse(&MINIMAL.replace("api = 1", "api = 2")).unwrap_err().contains("api = 2"));
-        assert!(Game::parse(&MINIMAL.replace("id = \"witcher3\"", "id = \"../x\"")).unwrap_err().contains("id"));
+        assert!(Game::parse(&MINIMAL.replace("id = \"witcher2\"", "id = \"../x\"")).unwrap_err().contains("id"));
     }
 
     #[test]
     fn catalog_has_built_ins_and_good_plugins_and_reports_bad_ones() {
         let dir = tempfile::tempdir().unwrap();
         let plugins = dir.path().join("plugins");
-        let with_plugin = MINIMAL.replace("executable = \"The Witcher 3\"", "executable = \"The Witcher 3\"\nbasic_games = \"game_witcher3.py\"");
-        plugin(&plugins, "witcher3", &[("game.toml", &with_plugin), ("game_witcher3.py", "plugin"), ("cover.png", "png")]);
+        let with_plugin = MINIMAL.replace("executable = \"The Witcher 2\"", "executable = \"The Witcher 2\"\nbasic_games = \"game_witcher2.py\"");
+        plugin(&plugins, "witcher2", &[("game.toml", &with_plugin), ("game_witcher2.py", "plugin"), ("cover.png", "png")]);
         plugin(&plugins, "broken", &[("game.toml", "api = 1\nid = ")]);
         plugin(&plugins, "empty", &[]);
-        plugin(&plugins, "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher3\"", "id = \"cyberpunk2077\""))]);
-        plugin(&plugins, "no-py", &[("game.toml", &with_plugin.replace("witcher3", "w3"))]);
+        plugin(&plugins, "twin", &[("game.toml", &MINIMAL.replace("id = \"witcher2\"", "id = \"cyberpunk2077\""))]);
+        plugin(&plugins, "no-py", &[("game.toml", &with_plugin.replace("witcher2", "w3"))]);
         std::fs::write(plugins.join("stray.toml"), MINIMAL).unwrap();
 
         let c = Catalog::load(&plugins);
         let ids: Vec<&str> = c.games.iter().map(|g| g.id.as_str()).collect();
-        assert_eq!(ids, ["cyberpunk2077", "stardewvalley", "witcher3"]);
-        assert_eq!(c.get("witcher3").unwrap().basic_games_plugin, Some(&b"plugin"[..]));
-        assert_eq!(c.get("witcher3").unwrap().cover_url().as_deref(), Some("data:image/png;base64,cG5n"));
+        assert_eq!(ids, ["cyberpunk2077", "stardewvalley", "witcher3", "witcher2"]);
+        assert_eq!(c.get("witcher2").unwrap().basic_games_plugin, Some(&b"plugin"[..]));
+        assert_eq!(c.get("witcher2").unwrap().cover_url().as_deref(), Some("data:image/png;base64,cG5n"));
         assert!(cyberpunk().cover_url().unwrap().starts_with("data:image/jpeg;base64,/9j/"), "a JPEG");
         assert!(stardew().cover.is_some());
         let failed: Vec<&str> = c.errors.iter().map(|e| e.dir.file_name().unwrap().to_str().unwrap()).collect();

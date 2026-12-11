@@ -117,6 +117,42 @@ mod tests {
     }
 
     #[test]
+    fn witcher3_files() {
+        let w = &crate::games::witcher3().rules;
+        for p in ["content/content0/x64.final.redscripts", "bin/x64_dx12/ReShade.log"] {
+            assert!(w.is_generated(p), "{p}");
+        }
+        for p in [
+            "mods/mod0000_MergedFiles/content/scripts/game/player/r4Player.ws",
+            "mods/modFoo/content/blob0.bundle",
+            "content/content0/scripts/game/r4Game.ws",
+            "bin/config/r4game/user_config_matrix/pc/dx12filelist.txt",
+        ] {
+            assert!(!w.is_generated(p), "{p}");
+        }
+        for p in [
+            "bin/config/r4game/user_config_matrix/pc/dx11filelist.txt",
+            "bin/config/r4game/user_config_matrix/pc/DX12FileList.txt",
+            "bin/config/base/rendering.ini",
+            "bin/x64_dx12/ReShade.ini",
+        ] {
+            assert!(w.is_settings(p), "{p}");
+        }
+        for p in [
+            "bin/config/r4game/user_config_matrix/pc/modFriendlyHUD.xml",
+            "mods/modFoo/content/blob0.bundle",
+            "mods/modFoo/content/en.w3strings",
+            "dlc/dlcFoo/content/metadata.store",
+        ] {
+            assert!(!w.is_settings(p), "{p}");
+        }
+        for p in ["user.settings", "DX12User.settings", "input.settings", "modlist.txt"] {
+            assert!(w.is_private_profile_file(p), "{p}");
+        }
+        assert!(!w.is_private_profile_file("settings.ini"));
+    }
+
+    #[test]
     fn meta_ini_is_not_hashed() {
         assert!(!is_hashed("meta.ini"));
         assert!(is_hashed("archive/pc/mod/meta.ini"));

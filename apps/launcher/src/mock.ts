@@ -606,13 +606,14 @@ function useInstance(entry: InstanceEntry) {
 
 const PLUGINS = "C:\\Users\\V\\AppData\\Local\\dev.lyno.hardwired\\plugins";
 const BG3 = `${PLUGINS}\\bg3`;
-const WITCHER = `${PLUGINS}\\witcher3`;
-let mockPlugins = [WITCHER, BG3];
+const WITCHER2 = `${PLUGINS}\\witcher2`;
+let mockPlugins = [WITCHER2, BG3];
 
 const GAMES: { id: string; name: string; exe: string; accent: string | null; dir: string | null; store: string | null; plugin: string | null }[] = [
   { id: "cyberpunk2077", name: "Cyberpunk 2077", exe: "bin/x64/Cyberpunk2077.exe", accent: "#f3e600", dir: "D:\\SteamLibrary\\steamapps\\common\\Cyberpunk 2077", store: "Steam", plugin: null },
   { id: "stardewvalley", name: "Stardew Valley", exe: "Stardew Valley.exe", accent: "#8fd14f", dir: "C:\\GOG Games\\Stardew Valley", store: "GOG", plugin: null },
-  { id: "witcher3", name: "The Witcher 3", exe: "bin/x64/witcher3.exe", accent: "#c8102e", dir: null, store: null, plugin: WITCHER },
+  { id: "witcher3", name: "The Witcher 3", exe: "bin/x64/witcher3.exe", accent: "#e0453a", dir: null, store: null, plugin: null },
+  { id: "witcher2", name: "The Witcher 2", exe: "bin/witcher2.exe", accent: null, dir: null, store: null, plugin: WITCHER2 },
 ];
 
 let mockSmapi: string | null = null;

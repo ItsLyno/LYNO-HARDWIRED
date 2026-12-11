@@ -1,0 +1,67 @@
+api = 1
+id = "witcher3"
+name = "The Witcher 3"
+nexus = "witcher3"
+accent = "#e0453a"
+
+# A mod of The Witcher 3 comes in up to three parts, each in its own game folder:
+#
+# - `mods/modX/content/`: bundles, `.w3strings`, `scripts/` (`.ws`). The game loads every folder of `mods/` whose
+#   name starts with `mod`, in name order unless `Documents/The Witcher 3/mods.settings` says otherwise (it can also
+#   switch a mod off: a player's old `mods.settings` applies to a modpack too). The first one wins a conflict, which
+#   is why Script Merger's output is `mod0000_MergedFiles`. That folder is the author's, made for the modpack's set:
+#   it ships, and a player who adds script mods runs Script Merger again (from MO2, or it sees no mods).
+# - `dlc/dlcX/content/`: new items and quests, no load order.
+# - `bin/config/r4game/user_config_matrix/pc/modX.xml`: a mod's in-game settings menu, listed in `dx11filelist.txt`
+#   and `dx12filelist.txt` there. Its values live in `Documents/The Witcher 3/user.settings`, not in the modpack.
+#   Keybinds a mod asks for go into `input.settings` there too.
+#
+# MO2's own plugin maps only `mods/` (`GameDataPath = "Mods"`), so `dlc/` and the menus can't be installed through it,
+# and MO2 2.5.2's copy refuses a Remastered (5.0) install that has only `bin/x64_dx12/`. `game_witcher3.py` is MO2's
+# current one (MIT, see LICENSE-basic_games) with the game folder as mod data, a data checker for the three parts, a
+# DX12 executable when both exes are there, and `dx12user.settings` among the profile-local settings.
+#
+# Versions: Classic 1.32 and Next-Gen 4.04 (Steam/GOG betas) and Remastered 5.0+ (September 2026). Script mods are
+# built for one of them; a modpack names its version in `game_version`.
+
+[mo2]
+game_name = "The Witcher 3: Wild Hunt"
+executable = "The Witcher 3: Wild Hunt"
+basic_games = "game_witcher3.py"
+
+[detect]
+exe = ["bin/x64/witcher3.exe", "bin/x64_dx12/witcher3.exe"]
+steam_dir = "The Witcher 3"
+steam_id = 292030
+gog = ["1207664663", "1495134320", "1640424747", "1207664643"]
+saves = "{documents}/The Witcher 3/gamesaves"
+
+# `Witcher3ModDataChecker` of `game_witcher3.py`. Nexus archives hold the parts either in their game folders or as
+# bare `modX/` and `dlcX/` folders.
+[archive]
+data_dirs = ["mods", "dlc", "bin"]
+drop = [".txt", ".md", ".pdf", ".url", ".jpg", ".jpeg", ".png", ".gif", ".webp"]
+folder_moves = [
+    { name = "mod*", holding = "content", to = "mods" },
+    { name = "dlc*", holding = "content", to = "dlc" },
+]
+
+[rules]
+# The game compiles every script of the game and of `mods/` on start when they changed, into
+# `content/content0/x64.final.redscripts` (DX11 and DX12 alike); through MO2 it lands in `overwrite/`. ReShade and
+# dll mods next to the exe write logs.
+runtime = [
+    "content/content0/*.final.redscripts",
+    "**/*.log",
+]
+
+# A player adds menu mods of their own to the filelists, and tunes `bin/config/base/*.ini` (and ReShade, dll mods'
+# ini) by hand. A menu's `.xml` is content: the values it shows are in `user.settings`.
+settings = [
+    "bin/config/r4game/user_config_matrix/pc/*filelist.txt",
+    "**/*.ini",
+]
+
+# MO2's profile-local game settings: graphics (`user.settings`, `dx12user.settings`) and keybinds (`input.settings`),
+# the player's own.
+private_profile_files = ["user.settings", "dx12user.settings", "input.settings"]

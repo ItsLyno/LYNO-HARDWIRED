@@ -1777,3 +1777,58 @@ fn stardew_modpack_builds_installs_and_updates() {
     let err = err.to_string();
     assert!(err.contains("cyberpunk2077"), "{err}");
 }
+
+#[test]
+fn witcher3_modpack_ships_no_compiled_scripts_and_keeps_the_players_filelists() {
+    let tmp = tempfile::tempdir().unwrap();
+    let author = tmp.path().join("author");
+    let release = tmp.path().join("release");
+    let filelist = "bin/config/r4game/user_config_matrix/pc/dx12filelist.txt";
+    write(&author, "ModOrganizer.exe", b"MZ fake");
+    write(&author, "portable.txt", b"");
+    write(&author, "ModOrganizer.ini", b"[General]\r\ngameName=The Witcher 3: Wild Hunt\r\n");
+    write(&author, "profiles/Path/modlist.txt", b"+Merged Files\r\n+Friendly HUD\r\n");
+    write(&author, "profiles/Path/user.settings", b"author's graphics");
+    write(&author, "mods/Friendly HUD/mods/modFriendlyHUD/content/scripts/game/hud.ws", &noise(20_000, 1));
+    write(&author, "mods/Friendly HUD/bin/config/r4game/user_config_matrix/pc/modFriendlyHUD.xml", b"<menu/>");
+    write(&author, &format!("mods/Friendly HUD/{filelist}"), b"modFriendlyHUD.xml;");
+    write(&author, "mods/Merged Files/mods/mod0000_MergedFiles/content/scripts/game/hud.ws", b"merged");
+    write(&author, "mods/Merged Files/content/content0/x64.final.redscripts", b"compiled by the author's game");
+    let (base_url, _) = serve(release.clone());
+    let out = tmp.path().join("out");
+    let witcher = games::built_in_game("witcher3").unwrap();
+    let opts = |version: &str, previous| BuildOptions {
+        game: witcher,
+        name: "Path".into(),
+        profile: "Path".into(),
+        game_version: "4.04".into(),
+        ..options(version, &base_url, &out, previous)
+    };
+    let mut no_info = |_: &ModMeta| ModInfo::default();
+    let built = build(&author, &opts("1.0.0", None), &mut no_info, &mut |_| {}).unwrap();
+    upload(&built, &release);
+    let m1 = built.manifest;
+    assert_eq!(m1.game, "witcher3");
+
+    let user = Instance::new(tmp.path().join("player"));
+    let apply = |manifest: &Manifest| {
+        let state = State::load(&state_path(&user)).unwrap();
+        let p = plan(manifest, &state, &ModList::load(&user.modlist_path("Path")).unwrap_or_default());
+        Installer { inst: &user, game: witcher, manifest, downloader: &Downloader::new(), cancel: &AtomicBool::new(false) }.apply(&p, &mut |_| {})
+    };
+    apply(&m1).unwrap();
+    let merged = user.root().join("mods/Merged Files");
+    assert_eq!(std::fs::read(merged.join("mods/mod0000_MergedFiles/content/scripts/game/hud.ws")).unwrap(), b"merged");
+    assert!(!merged.join("content/content0/x64.final.redscripts").exists(), "the game compiles its own");
+    assert!(!user.root().join("profiles/Path/user.settings").exists(), "graphics are the player's");
+    let players_filelist = user.root().join("mods/Friendly HUD").join(filelist);
+    std::fs::write(&players_filelist, "modFriendlyHUD.xml;\nmodMine.xml;").unwrap();
+
+    write(&author, "mods/Friendly HUD/mods/modFriendlyHUD/content/scripts/game/hud.ws", &noise(20_000, 2));
+    let built = build(&author, &opts("1.1.0", Some(m1)), &mut no_info, &mut |_| {}).unwrap();
+    upload(&built, &release);
+    apply(&built.manifest).unwrap();
+    let hud = user.root().join("mods/Friendly HUD/mods/modFriendlyHUD/content/scripts/game/hud.ws");
+    assert_eq!(std::fs::read(hud).unwrap(), noise(20_000, 2));
+    assert_eq!(std::fs::read_to_string(&players_filelist).unwrap(), "modFriendlyHUD.xml;\nmodMine.xml;");
+}

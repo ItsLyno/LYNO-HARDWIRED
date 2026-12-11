@@ -471,6 +471,7 @@ mod tests {
     fn process_is_the_exe_name_unless_another_runs_the_game() {
         assert_eq!(cyberpunk().process_name(), "Cyberpunk2077.exe");
         assert_eq!(crate::games::stardew().detect.process_name(), "StardewModdingAPI.exe");
+        assert_eq!(crate::games::witcher3().detect.process_name(), "witcher3.exe");
     }
 
     #[test]
@@ -483,6 +484,8 @@ mod tests {
         assert_eq!(cyberpunk().saves_dir(known), Some(PathBuf::from("C:/Users/V/Saved Games/CD Projekt Red/Cyberpunk 2077")));
         assert_eq!(crate::games::stardew().detect.saves_dir(known), Some(PathBuf::from("C:/Users/V/AppData/Roaming/StardewValley/Saves")));
         assert_eq!(crate::games::stardew().detect.saves_dir(|_| None), None, "an unknown folder");
+        let documents = |name: &str| (name == "documents").then(|| PathBuf::from("C:/Users/G/Documents"));
+        assert_eq!(crate::games::witcher3().detect.saves_dir(documents), Some(PathBuf::from("C:/Users/G/Documents/The Witcher 3/gamesaves")));
     }
 
     #[test]
@@ -498,6 +501,18 @@ mod tests {
         assert_eq!(d.exe(), "bin/x64/witcher3.exe");
         assert_eq!(d.process_name(), "witcher3.exe");
         assert!(toml::from_str::<Detect>("exe = []").unwrap_err().to_string().contains("exe"));
+    }
+
+    #[test]
+    fn witcher3_is_found_by_either_exe() {
+        let w = &crate::games::witcher3().detect;
+        for exe in ["bin/x64/witcher3.exe", "bin/x64_dx12/witcher3.exe"] {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::create_dir_all(dir.path().join(exe).parent().unwrap()).unwrap();
+            std::fs::write(dir.path().join(exe), "").unwrap();
+            assert!(w.is_game_dir(dir.path()), "{exe}");
+        }
+        assert!(w.gog.len() > 1, "GOTY and the base game");
     }
 
     #[test]

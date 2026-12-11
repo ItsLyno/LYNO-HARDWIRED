@@ -41,15 +41,15 @@ mod tests {
     use std::io::{Read, Write};
 
     const WITCHER: &str = r#"api = 1
-id = "witcher3"
-name = "The Witcher 3"
-nexus = "witcher3"
+id = "witcher2"
+name = "The Witcher 2"
+nexus = "witcher2"
 [detect]
-exe = "bin/x64/witcher3.exe"
-steam_id = 292030
+exe = "bin/x64/witcher2.exe"
+steam_id = 20920
 [mo2]
-game_name = "The Witcher 3"
-executable = "The Witcher 3"
+game_name = "The Witcher 2"
+executable = "The Witcher 2"
 [archive]
 data_dirs = ["mods"]
 [rules]
@@ -59,9 +59,9 @@ private_profile_files = []
 "#;
 
     fn witcher(plugins: &Path) -> &'static Game {
-        std::fs::create_dir_all(plugins.join("witcher3")).unwrap();
-        std::fs::write(plugins.join("witcher3/game.toml"), WITCHER).unwrap();
-        Catalog::load(plugins).get("witcher3").unwrap()
+        std::fs::create_dir_all(plugins.join("witcher2")).unwrap();
+        std::fs::write(plugins.join("witcher2/game.toml"), WITCHER).unwrap();
+        Catalog::load(plugins).get("witcher2").unwrap()
     }
 
     fn serve_once(body: &'static [u8]) -> String {
@@ -81,10 +81,10 @@ private_profile_files = []
         let dir = tempfile::tempdir().unwrap();
         let covers = dir.path().join("covers");
         let game = witcher(&dir.path().join("plugins"));
-        assert_eq!(game.detect.steam_id(), Some(292030));
-        assert_eq!(steam_url(292030), "https://shared.steamstatic.com/store_item_assets/steam/apps/292030/library_600x900.jpg");
+        assert_eq!(game.detect.steam_id(), Some(20920));
+        assert_eq!(steam_url(20920), "https://shared.steamstatic.com/store_item_assets/steam/apps/20920/library_600x900.jpg");
         assert_eq!(cover_url(game, &covers), None);
-        assert_eq!(missing([game, games::cyberpunk()], &covers).iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["witcher3"]);
+        assert_eq!(missing([game, games::cyberpunk()], &covers).iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["witcher2"]);
 
         fetch(&Downloader::new(), &serve_once(b"jpeg"), &covers, game).unwrap();
         assert_eq!(cover_url(game, &covers).as_deref(), Some("data:image/jpeg;base64,anBlZw=="));
@@ -97,8 +97,8 @@ private_profile_files = []
         let dir = tempfile::tempdir().unwrap();
         let plugins = dir.path().join("plugins");
         std::fs::create_dir_all(plugins.join("w")).unwrap();
-        std::fs::write(plugins.join("w/game.toml"), WITCHER.replace("steam_id = 292030\n", "")).unwrap();
-        let game = Catalog::load(&plugins).get("witcher3").unwrap();
+        std::fs::write(plugins.join("w/game.toml"), WITCHER.replace("steam_id = 20920\n", "")).unwrap();
+        let game = Catalog::load(&plugins).get("witcher2").unwrap();
         assert!(missing([game], &dir.path().join("covers")).is_empty());
     }
 }
