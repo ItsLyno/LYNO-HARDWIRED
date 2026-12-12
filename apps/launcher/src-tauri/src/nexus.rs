@@ -117,6 +117,7 @@ pub struct NexusState {
     /// Archives of parked jobs, by job id.
     parked: Mutex<HashMap<u64, Arc<Parked>>>,
     web_queue: Mutex<WebDownloadQueue>,
+    translations: Mutex<HashMap<(String, String), String>>,
 }
 
 /// An archive waiting for the player or for MO2 to close.
@@ -1053,6 +1054,25 @@ pub struct CatalogDetails {
     description: String,
     files: Vec<FileInfo>,
     requirements: Vec<CatalogRequirement>,
+}
+
+#[tauri::command]
+pub async fn translate_text(app: AppHandle, text: String, target_lang: String) -> CmdResult<String> {
+    let key = (target_lang.clone(), text.clone());
+    if let Some(cached) = app.state::<AppState>().nexus.translations.lock().unwrap().get(&key).cloned() {
+        return Ok(cached);
+    }
+    let translated = tauri::async_runtime::spawn_blocking(move || lyno_core::translate::translate_bbcode(&text, &target_lang))
+        .await
+        .map_err(err)?
+        .map_err(err)?;
+    let state = app.state::<AppState>();
+    let mut cache = state.nexus.translations.lock().unwrap();
+    if cache.len() >= 100 {
+        cache.clear();
+    }
+    cache.insert(key, translated.clone());
+    Ok(translated)
 }
 
 #[tauri::command]

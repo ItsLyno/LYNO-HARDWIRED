@@ -193,6 +193,7 @@ pub fn run() {
             nexus::nexus_catalog,
             nexus::nexus_catalog_facets,
             nexus::nexus_catalog_mod,
+            nexus::translate_text,
             nexus::nexus_resolve_downloads,
             nexus::nexus_open_download,
             nexus::nexus_web_queue,

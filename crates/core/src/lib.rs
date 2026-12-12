@@ -41,6 +41,7 @@ pub mod rules;
 mod settings_merge;
 pub mod state;
 pub mod tracking;
+pub mod translate;
 pub mod tree;
 pub mod verify;
 
