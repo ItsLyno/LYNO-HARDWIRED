@@ -21,6 +21,15 @@ pub struct InstanceEntry {
     pub build: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AutoInstallMode {
+    #[default]
+    Off,
+    NewOnly,
+    ReplaceUpdates,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -59,6 +68,8 @@ pub struct Settings {
     /// Nexus mods while it runs; 0: only when asked.
     #[serde(default = "default_update_check_hours")]
     pub update_check_hours: u32,
+    #[serde(default)]
+    pub auto_install: BTreeMap<String, AutoInstallMode>,
 }
 
 /// The only game of launchers before 1.3.
@@ -115,6 +126,7 @@ impl Settings {
             author_repos: BTreeMap::new(),
             author_out_dir: None,
             update_check_hours: default_update_check_hours(),
+            auto_install: BTreeMap::new(),
         }
     }
 
@@ -156,6 +168,10 @@ impl Settings {
     /// The active game's folder.
     pub fn game_dir(&self) -> Option<&Path> {
         self.game_dirs.get(&self.active_game).map(PathBuf::as_path)
+    }
+
+    pub fn auto_install(&self) -> AutoInstallMode {
+        self.auto_install.get(&self.active_game).copied().unwrap_or_default()
     }
 
     /// Fills in the active game's folder when there is none and the game is installed.
@@ -410,5 +426,22 @@ mod tests {
         assert_eq!(s.game_dir(), Some(Path::new("W:/Witcher 3")));
         s.select_game("bg3");
         assert!(s.active().is_none() && s.game_dir().is_none());
+    }
+
+    #[test]
+    fn auto_install_defaults_off_and_is_stored_per_game() {
+        let mut s = Settings::defaults(Path::new("data"));
+        assert_eq!(s.auto_install(), AutoInstallMode::Off);
+        s.auto_install.insert("cyberpunk2077".into(), AutoInstallMode::ReplaceUpdates);
+        s.auto_install.insert("stardewvalley".into(), AutoInstallMode::NewOnly);
+        assert_eq!(s.auto_install(), AutoInstallMode::ReplaceUpdates);
+        s.select_game("stardewvalley");
+        assert_eq!(s.auto_install(), AutoInstallMode::NewOnly);
+        s.select_game("witcher3");
+        assert_eq!(s.auto_install(), AutoInstallMode::Off);
+        let saved = serde_json::to_string(&s).unwrap();
+        let loaded = Settings::parse(&saved).unwrap();
+        assert_eq!(loaded.auto_install.get("cyberpunk2077"), Some(&AutoInstallMode::ReplaceUpdates));
+        assert_eq!(loaded.auto_install.get("stardewvalley"), Some(&AutoInstallMode::NewOnly));
     }
 }

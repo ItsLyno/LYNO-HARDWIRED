@@ -26,15 +26,16 @@ use lyno_core::games::{Catalog, Game};
 use lyno_core::meta::ModMeta;
 use lyno_core::mo2::Instance;
 use lyno_core::mod_install::{self, BuildMod, Context, Download, DownloadItem, Fomod, Outcome, Progress, Target};
-use lyno_core::nexus::{CatalogFacets, CatalogPage, CatalogQuery, FileInfo, NexusApi, RateLimit, User};
+use lyno_core::nexus::{CatalogFacets, CatalogMod, CatalogPage, CatalogQuery, FileInfo, NexusApi, RateLimit, Requirement, User};
 use lyno_core::nexus_sso;
 use lyno_core::nxm::{self, HandlerStatus, NxmLink};
 use lyno_core::tracking::{self, Cache, Need, Status, Tracked};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State as TauriState};
 
-use crate::commands::{err, installed_manifest, profile, running_processes, snapshot, CmdResult};
+use crate::commands::{err, in_coop, installed_manifest, profile, running_processes, snapshot, CmdResult};
 use crate::secrets::{self, Secret};
+use crate::settings::AutoInstallMode;
 use crate::AppState;
 
 /// Slug of the launcher's application registered with Nexus, for SSO. Set at
@@ -44,6 +45,62 @@ const SSO_APP: Option<&str> = option_env!("LYNO_NEXUS_APP");
 
 /// How often parked installs look whether MO2 and the game are closed.
 const MO2_POLL: Duration = Duration::from_secs(2);
+
+const NEXUS_WINDOW_LABEL: &str = "nexus-download";
+
+#[derive(Default)]
+struct WebDownloadQueue {
+    items: Vec<WebDownloadItem>,
+    total: usize,
+    done: usize,
+}
+
+impl WebDownloadQueue {
+    fn enqueue(&mut self, incoming: Vec<WebDownloadItem>) -> Option<WebDownloadItem> {
+        let was_empty = self.items.is_empty();
+        if was_empty {
+            self.total = 0;
+            self.done = 0;
+        }
+        for item in incoming {
+            let exists = self.items.iter().any(|x| x.mod_id == item.mod_id && x.file_id == item.file_id && x.game.eq_ignore_ascii_case(&item.game));
+            if !exists {
+                self.items.push(item);
+                self.total += 1;
+            }
+        }
+        if was_empty { self.items.first().cloned() } else { None }
+    }
+
+    fn advance(&mut self, mod_id: u64, file_id: u64) -> Option<WebDownloadItem> {
+        if let Some(pos) = self.items.iter().position(|x| x.mod_id == mod_id && x.file_id == file_id) {
+            self.items.remove(pos);
+            self.done += 1;
+        } else if !self.items.is_empty() {
+            self.items.remove(0);
+            self.done += 1;
+        }
+        if self.items.is_empty() {
+            self.total = 0;
+            self.done = 0;
+        }
+        self.items.first().cloned()
+    }
+
+    fn clear(&mut self) {
+        self.items.clear();
+        self.total = 0;
+        self.done = 0;
+    }
+
+    fn title(&self) -> String {
+        match self.items.first() {
+            Some(current) if self.total > 1 => format!("Nexus Mods ({} из {}) — {}", self.done + 1, self.total, current.title),
+            Some(current) => format!("Nexus Mods — {}", current.title),
+            None => "Nexus Mods".into(),
+        }
+    }
+}
 
 #[derive(Default)]
 pub struct NexusState {
@@ -59,6 +116,7 @@ pub struct NexusState {
     rate_limit: Mutex<Option<RateLimit>>,
     /// Archives of parked jobs, by job id.
     parked: Mutex<HashMap<u64, Arc<Parked>>>,
+    web_queue: Mutex<WebDownloadQueue>,
 }
 
 /// An archive waiting for the player or for MO2 to close.
@@ -695,6 +753,19 @@ fn job_error(e: &lyno_core::Error) -> String {
     }
 }
 
+fn auto_install_target(mode: AutoInstallMode, coop: bool, target: Target) -> Option<Target> {
+    if coop {
+        return None;
+    }
+    match (mode, target) {
+        (AutoInstallMode::Off, _) => None,
+        (AutoInstallMode::NewOnly, t @ Target::New { .. }) => Some(t),
+        (AutoInstallMode::NewOnly, _) => None,
+        (AutoInstallMode::ReplaceUpdates, t @ (Target::New { .. } | Target::Replace(_))) => Some(t),
+        (AutoInstallMode::ReplaceUpdates, Target::Own { .. }) => None,
+    }
+}
+
 pub(crate) fn busy(state: &AppState) -> bool {
     state.update.lock().unwrap().is_some() || state.verify.lock().unwrap().is_some() || state.author_job.lock().unwrap().is_some()
 }
@@ -730,7 +801,8 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             let key = secrets::get(Secret::NexusKey).ok_or_else(|| lyno_core::Error::Nexus { status: 401, message: String::new() })?;
             let api = NexusApi::new(&key);
             let installed = installed_manifest(&inst);
-            let ctx = Context { inst: &inst, game: app.state::<AppState>().game(), profile: &profile, author: settings.author_mode, manifest: installed.as_ref(), now: now() };
+            let game = app.state::<AppState>().game();
+            let ctx = Context { inst: &inst, game, profile: &profile, author: settings.author_mode, manifest: installed.as_ref(), now: now() };
             let mut last_emit = std::time::Instant::now() - Duration::from_secs(1);
             let result = mod_install::fetch(&api, &Downloader::new(), &ctx, &link, &cancelled, &mut |p| match p {
                 Progress::Resolved { mod_name, file_title, version, size, replaces } => update_job(app, id, |j| {
@@ -753,7 +825,33 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             });
             record_limit(app, api.rate_limit());
             match result? {
-                Ok((_, outcome)) => return Ok(Ok(Next::Done(outcome))),
+                Ok((download, outcome)) => {
+                    let mode = settings.auto_install();
+                    if mode != AutoInstallMode::Off {
+                        let archive = inst.downloads_dir().join(mod_install::folder_name(&download.file_name));
+                        let target = match mod_install::target_for(&inst, game, &profile, &download, settings.author_mode, installed.as_ref(), None)? {
+                            Ok(t) => auto_install_target(mode, in_coop(&inst), t),
+                            Err(build_mod) => return Ok(Err(build_mod)),
+                        };
+                        if let Some(target) = target {
+                            if let Target::Replace(folder) = &target {
+                                update_job(app, id, |j| j.replaces = Some(folder.clone()));
+                            }
+                            let (game_now, mo2_now) = running_processes(&app.state::<AppState>());
+                            if game_now || mo2_now {
+                                let parked = Parked { archive, download, target, fomod: None };
+                                app.state::<AppState>().nexus.parked.lock().unwrap().insert(id, Arc::new(parked));
+                                update_job(app, id, |j| j.work = Some(Work::Resume));
+                                return Ok(Ok(Next::Parked(JobState::WaitingMo2)));
+                            }
+                            update_job(app, id, |j| j.state = JobState::Installing);
+                            snapshot(&inst, &profile, &install_label(&download), true);
+                            let outcome = mod_install::install(&inst, game, &profile, &archive, &download, &target)?;
+                            return Ok(Ok(park(app, id, &inst, download, outcome)));
+                        }
+                    }
+                    return Ok(Ok(Next::Done(outcome)));
+                }
                 Err(build_mod) => return Ok(Err(build_mod)),
             }
         }
@@ -895,29 +993,211 @@ pub async fn nexus_catalog_facets(app: AppHandle, adult: bool) -> CmdResult<Cata
     facets.map_err(|e| nexus_error(&e))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RequirementState {
+    Installed { folder: String },
+    Disabled { folder: String },
+    Missing,
+    External,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogRequirement {
+    pub mod_id: Option<u64>,
+    pub name: String,
+    pub url: String,
+    pub notes: String,
+    pub state: RequirementState,
+}
+
+fn catalog_requirements(game: &str, mod_id: u64, reqs: &[Requirement], tracked: &[Tracked]) -> Vec<CatalogRequirement> {
+    reqs.iter()
+        .filter(|r| r.mod_id != Some(mod_id))
+        .map(|r| {
+            let state = match r.mod_id {
+                None => RequirementState::External,
+                Some(id) => {
+                    let mut matches = tracked.iter().filter(|t| t.mod_id == id && t.game.eq_ignore_ascii_case(game));
+                    if let Some(on) = matches.clone().find(|t| t.enabled) {
+                        RequirementState::Installed { folder: on.folder.clone() }
+                    } else if let Some(off) = matches.next() {
+                        RequirementState::Disabled { folder: off.folder.clone() }
+                    } else {
+                        RequirementState::Missing
+                    }
+                }
+            };
+            CatalogRequirement {
+                mod_id: r.mod_id,
+                name: r.name.clone(),
+                url: r.url.clone(),
+                notes: r.notes.clone(),
+                state,
+            }
+        })
+        .collect()
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogDetails {
+    mod_info: Option<CatalogMod>,
     description: String,
-    files: Option<Vec<FileInfo>>,
+    files: Vec<FileInfo>,
+    requirements: Vec<CatalogRequirement>,
 }
 
 #[tauri::command]
 pub async fn nexus_catalog_mod(app: AppHandle, mod_id: u64) -> CmdResult<CatalogDetails> {
     let state = app.state::<AppState>();
-    let game = state.game().nexus.clone();
-    let premium = state.nexus.account.lock().unwrap().as_ref().is_some_and(|a| a.premium);
+    let game_def = state.game();
+    let game = game_def.nexus.clone();
+    let inst = instance(&state).ok();
     let api = catalog_api();
     let result = tauri::async_runtime::spawn_blocking(move || -> lyno_core::Result<_> {
-        let description = api.description(&game, mod_id)?;
-        let files = if premium { Some(api.files(&game, mod_id)?.downloadable()) } else { None };
-        Ok((CatalogDetails { description, files }, api.rate_limit()))
+        let details = api.mod_details(&game, mod_id)?;
+        let files = api.catalog_files(&game, mod_id, details.game_id).unwrap_or_else(|e| {
+            log::warn!("catalog files {game}/{mod_id}: {e}");
+            Vec::new()
+        });
+        let tracked = inst
+            .and_then(|(inst, profile)| tracking::tracked_mods(&inst, game_def, &profile).ok())
+            .map(|(t, _)| t)
+            .unwrap_or_default();
+        let requirements = catalog_requirements(&game, mod_id, &details.requirements, &tracked);
+        Ok((CatalogDetails { mod_info: details.mod_info, description: details.description, files, requirements }, api.rate_limit()))
     })
     .await
     .map_err(err)?;
     let (details, limit) = result.map_err(|e| nexus_error(&e))?;
     record_limit(&app, limit);
     Ok(details)
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveMod {
+    pub mod_id: u64,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDownloadItem {
+    pub game: String,
+    pub mod_id: u64,
+    pub file_id: u64,
+    pub title: String,
+}
+
+#[tauri::command]
+pub async fn nexus_resolve_downloads(app: AppHandle, mods: Vec<ResolveMod>) -> CmdResult<Vec<WebDownloadItem>> {
+    let game = app.state::<AppState>().game().nexus.clone();
+    let api = catalog_api();
+    let result = tauri::async_runtime::spawn_blocking(move || -> lyno_core::Result<_> {
+        let mut out = Vec::new();
+        for m in mods {
+            let game_id = if api.has_key() { None } else { api.mod_details(&game, m.mod_id)?.game_id };
+            let files = api.catalog_files(&game, m.mod_id, game_id)?;
+            if let Some(first) = files.first() {
+                out.push(WebDownloadItem { game: game.clone(), mod_id: m.mod_id, file_id: first.file_id, title: m.title });
+            }
+        }
+        Ok((out, api.rate_limit()))
+    })
+    .await
+    .map_err(err)?;
+    let (items, limit) = result.map_err(|e| nexus_error(&e))?;
+    record_limit(&app, limit);
+    Ok(items)
+}
+
+#[tauri::command]
+pub fn nexus_web_queue(state: TauriState<'_, AppState>) -> Vec<WebDownloadItem> {
+    state.nexus.web_queue.lock().unwrap().items.clone()
+}
+
+#[tauri::command]
+pub fn nexus_open_download(app: AppHandle, items: Vec<WebDownloadItem>) -> CmdResult<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    let (start_item, title, snapshot) = {
+        let mut q = state.nexus.web_queue.lock().unwrap();
+        let start = q.enqueue(items);
+        (start, q.title(), q.items.clone())
+    };
+    let _ = app.emit("nexus-web-queue", &snapshot);
+
+    if let Some(win) = app.get_webview_window(NEXUS_WINDOW_LABEL) {
+        let _ = win.set_title(&title);
+        if let Some(item) = start_item {
+            let url = tauri::Url::parse(&nxm::file_download_page(&item.game, item.mod_id, item.file_id)).map_err(err)?;
+            let _ = win.navigate(url);
+        }
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+
+    let Some(first) = snapshot.first() else {
+        return Ok(());
+    };
+    let url = tauri::Url::parse(&nxm::file_download_page(&first.game, first.mod_id, first.file_id)).map_err(err)?;
+    let app_nav = app.clone();
+    let builder = tauri::WebviewWindowBuilder::new(&app, NEXUS_WINDOW_LABEL, tauri::WebviewUrl::External(url))
+        .title(&title)
+        .inner_size(980.0, 780.0)
+        .center()
+        .on_navigation(move |nav_url| {
+            if nav_url.scheme().eq_ignore_ascii_case("nxm") {
+                receive(&app_nav, nav_url.as_str());
+                let (mod_id, file_id) = NxmLink::parse(nav_url.as_str()).map_or((0, 0), |l| (l.mod_id, l.file_id));
+                let (next, next_title, snap) = {
+                    let nav_state = app_nav.state::<AppState>();
+                    let mut q = nav_state.nexus.web_queue.lock().unwrap();
+                    let next = q.advance(mod_id, file_id);
+                    (next, q.title(), q.items.clone())
+                };
+                let _ = app_nav.emit("nexus-web-queue", &snap);
+                let app_ui = app_nav.clone();
+                let _ = app_nav.run_on_main_thread(move || {
+                    if let Some(win) = app_ui.get_webview_window(NEXUS_WINDOW_LABEL) {
+                        if let Some(item) = next {
+                            let _ = win.set_title(&next_title);
+                            if let Ok(next_url) = tauri::Url::parse(&nxm::file_download_page(&item.game, item.mod_id, item.file_id)) {
+                                let _ = win.navigate(next_url);
+                            }
+                        } else {
+                            let _ = win.close();
+                            if let Some(main) = app_ui.get_webview_window("main") {
+                                let _ = main.unminimize();
+                                let _ = main.set_focus();
+                            }
+                        }
+                    }
+                });
+                return false;
+            }
+            matches!(nav_url.scheme(), "http" | "https" | "about" | "blob" | "data")
+        });
+    #[cfg(not(target_os = "macos"))]
+    let builder = match app.path().app_local_data_dir() {
+        Ok(data_dir) => builder.data_directory(data_dir.join("nexus-webview")),
+        Err(_) => builder,
+    };
+    let win = builder.build().map_err(err)?;
+    let app_close = app.clone();
+    win.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            app_close.state::<AppState>().nexus.web_queue.lock().unwrap().clear();
+            let _ = app_close.emit("nexus-web-queue", Vec::<WebDownloadItem>::new());
+        }
+    });
+    Ok(())
 }
 
 /// The newest archives of MO2's downloads, for the downloads list.
@@ -1144,5 +1424,60 @@ mod tests {
         let cyberpunk = games.get("cyberpunk2077").unwrap();
         assert_eq!(other_game(&games, cyberpunk, "Cyberpunk2077"), None);
         assert!(other_game(&games, cyberpunk, "skyrimspecialedition").unwrap().contains("«skyrimspecialedition»"));
+    }
+
+    #[test]
+    fn auto_install_respects_mode_coop_and_build_mods() {
+        use crate::settings::AutoInstallMode;
+        let new_target = || Target::New { personal: true, after: None, name: None };
+        let replace_target = || Target::Replace("My Mod".into());
+        let own_target = || Target::Own { folder: "Build Mod".into(), id: "mod-1".into() };
+
+        assert_eq!(auto_install_target(AutoInstallMode::Off, false, new_target()), None);
+        assert_eq!(auto_install_target(AutoInstallMode::NewOnly, false, new_target()), Some(new_target()));
+        assert_eq!(auto_install_target(AutoInstallMode::NewOnly, false, replace_target()), None);
+        assert_eq!(auto_install_target(AutoInstallMode::NewOnly, false, own_target()), None);
+        assert_eq!(auto_install_target(AutoInstallMode::ReplaceUpdates, false, new_target()), Some(new_target()));
+        assert_eq!(auto_install_target(AutoInstallMode::ReplaceUpdates, false, replace_target()), Some(replace_target()));
+        assert_eq!(auto_install_target(AutoInstallMode::ReplaceUpdates, false, own_target()), None);
+        assert_eq!(auto_install_target(AutoInstallMode::ReplaceUpdates, true, new_target()), None);
+        assert_eq!(auto_install_target(AutoInstallMode::ReplaceUpdates, true, replace_target()), None);
+    }
+
+    #[test]
+    fn maps_catalog_requirements_against_installed_and_disabled_mods() {
+        let tracked = vec![
+            Tracked { folder: "CET".into(), game: "cyberpunk2077".into(), mod_id: 107, file_id: None, version: None, personal: false, managed: true, enabled: true },
+            Tracked { folder: "RED4ext".into(), game: "cyberpunk2077".into(), mod_id: 2380, file_id: None, version: None, personal: true, managed: false, enabled: false },
+        ];
+        let reqs = vec![
+            Requirement { mod_id: Some(999), name: "Self".into(), url: "".into(), notes: "".into() },
+            Requirement { mod_id: Some(107), name: "CET".into(), url: "https://nexusmods.com/cyberpunk2077/mods/107".into(), notes: "".into() },
+            Requirement { mod_id: Some(2380), name: "RED4ext".into(), url: "https://nexusmods.com/cyberpunk2077/mods/2380".into(), notes: "".into() },
+            Requirement { mod_id: Some(4197), name: "ArchiveXL".into(), url: "https://nexusmods.com/cyberpunk2077/mods/4197".into(), notes: "Need it".into() },
+            Requirement { mod_id: None, name: "ReShade".into(), url: "https://reshade.me".into(), notes: "".into() },
+        ];
+        let mapped = catalog_requirements("cyberpunk2077", 999, &reqs, &tracked);
+        assert_eq!(mapped.len(), 4);
+        assert_eq!(mapped[0].state, RequirementState::Installed { folder: "CET".into() });
+        assert_eq!(mapped[1].state, RequirementState::Disabled { folder: "RED4ext".into() });
+        assert_eq!(mapped[2].state, RequirementState::Missing);
+        assert_eq!(mapped[3].state, RequirementState::External);
+    }
+
+    #[test]
+    fn web_download_queue_deduplicates_tracks_progress_and_advances() {
+        let item = |mod_id, file_id, title: &str| WebDownloadItem { game: "cyberpunk2077".into(), mod_id, file_id, title: title.into() };
+        let mut q = WebDownloadQueue::default();
+        assert_eq!(q.enqueue(vec![item(1, 10, "A"), item(2, 20, "B"), item(1, 10, "A dup")]), Some(item(1, 10, "A")));
+        assert_eq!(q.title(), "Nexus Mods (1 из 2) — A");
+        assert_eq!(q.enqueue(vec![item(3, 30, "C")]), None);
+        assert_eq!(q.title(), "Nexus Mods (1 из 3) — A");
+        assert_eq!(q.advance(1, 10), Some(item(2, 20, "B")));
+        assert_eq!(q.title(), "Nexus Mods (2 из 3) — B");
+        assert_eq!(q.advance(2, 20), Some(item(3, 30, "C")));
+        assert_eq!(q.title(), "Nexus Mods (3 из 3) — C");
+        assert_eq!(q.advance(3, 30), None);
+        assert_eq!(q.title(), "Nexus Mods");
     }
 }

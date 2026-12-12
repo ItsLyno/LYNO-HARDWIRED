@@ -55,11 +55,12 @@ impl NxmLink {
     }
 }
 
-/// The list of a mod's files on Nexus: where a free account clicks "Mod Manager
-/// Download" to send the launcher an nxm link. No `file_id`: with it Nexus opens
-/// that file's popup, whose button is the manual download.
 pub fn file_page(game: &str, mod_id: u64) -> String {
     format!("https://www.nexusmods.com/{game}/mods/{mod_id}?tab=files")
+}
+
+pub fn file_download_page(game: &str, mod_id: u64, file_id: u64) -> String {
+    format!("https://www.nexusmods.com/{game}/mods/{mod_id}?tab=files&file_id={file_id}&nmm=1")
 }
 
 /// Whether the launcher receives nxm links, and who does otherwise.
@@ -211,6 +212,14 @@ mod tests {
         assert_eq!((mo2.ours, mo2.other.as_deref()), (false, Some("nxmhandler.exe")));
         assert_eq!(command_exe(r"C:\Vortex\Vortex.exe -d %1"), Some(r"C:\Vortex\Vortex.exe"));
         assert_eq!(status_of(None, exe), HandlerStatus { supported: cfg!(windows), ours: false, other: None });
+    }
+
+    #[test]
+    fn builds_direct_nmm_file_download_url() {
+        assert_eq!(
+            file_download_page("cyberpunk2077", 107, 12345),
+            "https://www.nexusmods.com/cyberpunk2077/mods/107?tab=files&file_id=12345&nmm=1"
+        );
     }
 
     #[test]

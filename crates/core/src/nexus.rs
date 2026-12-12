@@ -248,6 +248,10 @@ impl NexusApi {
         Self { base: base.trim_end_matches('/').to_owned(), key: key.trim().to_owned(), agent, limit: Mutex::default() }
     }
 
+    pub fn has_key(&self) -> bool {
+        !self.key.is_empty()
+    }
+
     pub fn rate_limit(&self) -> RateLimit {
         *self.limit.lock().unwrap()
     }
@@ -454,6 +458,14 @@ pub struct CatalogPage {
     pub mods: Vec<CatalogMod>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModDetails {
+    pub mod_info: Option<CatalogMod>,
+    pub game_id: Option<u64>,
+    pub description: String,
+    pub requirements: Vec<Requirement>,
+}
+
 impl NexusApi {
     pub fn catalog(&self, game: &str, query: &CatalogQuery) -> Result<CatalogPage> {
         const QUERY: &str = "query($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: Int) { \
@@ -470,10 +482,25 @@ impl NexusApi {
         Ok(catalog_facets(&self.graphql(QUERY, variables)?))
     }
 
-    pub fn description(&self, game: &str, mod_id: u64) -> Result<String> {
-        const QUERY: &str = "query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { modId description } } }";
+    pub fn mod_details(&self, game: &str, mod_id: u64) -> Result<ModDetails> {
+        const QUERY: &str = "query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { \
+            modId gameId name summary version downloads endorsements updatedAt adultContent thumbnailUrl pictureUrl uploader { name } \
+            description modRequirements { nexusRequirements(count: 30) { nodes { modId gameId modName notes url externalRequirement } } } } } }";
         let v = self.graphql(QUERY, serde_json::json!({ "ids": [{ "gameDomain": game, "modId": mod_id }] }))?;
-        Ok(description_text(v["data"]["legacyModsByDomain"]["nodes"][0]["description"].as_str().unwrap_or_default()))
+        Ok(parse_mod_details(&v, game))
+    }
+
+    pub fn catalog_files(&self, game: &str, mod_id: u64, game_id: Option<u64>) -> Result<Vec<FileInfo>> {
+        if self.has_key() {
+            return Ok(self.files(game, mod_id)?.downloadable());
+        }
+        let Some(game_id) = game_id else {
+            return Ok(Vec::new());
+        };
+        const QUERY: &str = "query($modId: ID!, $gameId: ID!) { modFiles(modId: $modId, gameId: $gameId) { \
+            fileId name version category uri size sizeInBytes date } }";
+        let v = self.graphql(QUERY, serde_json::json!({ "modId": mod_id.to_string(), "gameId": game_id.to_string() }))?;
+        Ok(parse_graphql_files(&v).downloadable())
     }
 }
 
@@ -507,32 +534,71 @@ fn catalog_variables(game: &str, query: &CatalogQuery, now: u64) -> serde_json::
     })
 }
 
-fn catalog_page(v: &serde_json::Value, game: &str) -> CatalogPage {
-    let mods = &v["data"]["mods"];
+fn catalog_mod(n: &serde_json::Value, game: &str) -> Option<CatalogMod> {
     let text = |n: &serde_json::Value, k: &str| unescape(n[k].as_str().unwrap_or_default().trim());
     let image = |n: &serde_json::Value, k: &str| n[k].as_str().filter(|u| u.starts_with("https://")).map(str::to_owned);
-    let list = mods["nodes"].as_array().into_iter().flatten();
-    let mods_of_page = list
-        .filter_map(|n| {
-            let mod_id = n["modId"].as_u64()?;
-            Some(CatalogMod {
-                mod_id,
-                name: text(n, "name"),
-                summary: text(n, "summary"),
-                version: Some(text(n, "version")).filter(|v| !v.is_empty()),
-                author: text(&n["uploader"], "name"),
-                downloads: n["downloads"].as_u64().unwrap_or_default(),
-                endorsements: n["endorsements"].as_u64().unwrap_or_default(),
-                updated_at: text(n, "updatedAt"),
-                adult: n["adultContent"].as_bool().unwrap_or_default(),
-                thumbnail: image(n, "thumbnailUrl"),
-                picture: image(n, "pictureUrl"),
-                page_url: format!("https://www.nexusmods.com/{game}/mods/{mod_id}"),
-                files_url: crate::nxm::file_page(game, mod_id),
+    let mod_id = n["modId"].as_u64()?;
+    Some(CatalogMod {
+        mod_id,
+        name: text(n, "name"),
+        summary: text(n, "summary"),
+        version: Some(text(n, "version")).filter(|v| !v.is_empty()),
+        author: text(&n["uploader"], "name"),
+        downloads: n["downloads"].as_u64().unwrap_or_default(),
+        endorsements: n["endorsements"].as_u64().unwrap_or_default(),
+        updated_at: text(n, "updatedAt"),
+        adult: n["adultContent"].as_bool().unwrap_or_default(),
+        thumbnail: image(n, "thumbnailUrl"),
+        picture: image(n, "pictureUrl"),
+        page_url: format!("https://www.nexusmods.com/{game}/mods/{mod_id}"),
+        files_url: crate::nxm::file_page(game, mod_id),
+    })
+}
+
+fn catalog_page(v: &serde_json::Value, game: &str) -> CatalogPage {
+    let mods = &v["data"]["mods"];
+    let mods_of_page = mods["nodes"].as_array().into_iter().flatten().filter_map(|n| catalog_mod(n, game)).collect();
+    CatalogPage { game: game.to_owned(), total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
+}
+
+fn parse_mod_details(v: &serde_json::Value, game: &str) -> ModDetails {
+    let node = &v["data"]["legacyModsByDomain"]["nodes"][0];
+    if node.is_null() {
+        return ModDetails::default();
+    }
+    ModDetails {
+        mod_info: catalog_mod(node, game),
+        game_id: node["gameId"].as_u64(),
+        description: description_text(node["description"].as_str().unwrap_or_default()),
+        requirements: requirements(node, game),
+    }
+}
+
+fn parse_u64(v: &serde_json::Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+}
+
+fn parse_graphql_files(v: &serde_json::Value) -> ModFiles {
+    let files = v["data"]["modFiles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| {
+            let file_id = parse_u64(&f["fileId"])?;
+            let text = |k: &str| unescape(f[k].as_str().unwrap_or_default().trim());
+            Some(FileInfo {
+                file_id,
+                name: text("name"),
+                version: Some(text("version")).filter(|v| !v.is_empty()),
+                category_name: f["category"].as_str().map(str::to_owned),
+                file_name: text("uri"),
+                size_in_bytes: parse_u64(&f["sizeInBytes"]),
+                size_kb: parse_u64(&f["size"]),
+                uploaded_timestamp: parse_u64(&f["date"]).unwrap_or_default(),
             })
         })
         .collect();
-    CatalogPage { game: game.to_owned(), total: mods["totalCount"].as_u64().unwrap_or_default(), mods: mods_of_page }
+    ModFiles { files, file_updates: Vec::new() }
 }
 
 fn catalog_facets(v: &serde_json::Value) -> CatalogFacets {
@@ -771,5 +837,48 @@ mod tests {
     fn description_keeps_bbcode_with_plain_line_breaks() {
         let bbcode = "[b]non intrusive[/b] &amp; safe.\r\n<br />\n<br />[list][*]one<br>[*]two[/list]\n<br />\n<br />\n<br />\n<br />[url=https://x/?a=1&amp;b=2]link[/url]  ";
         assert_eq!(description_text(bbcode), "[b]non intrusive[/b] & safe.\n\n[list][*]one\n[*]two[/list]\n\n[url=https://x/?a=1&b=2]link[/url]");
+    }
+
+    #[test]
+    fn reads_mod_details_with_requirements_and_catalog_info() {
+        let v = serde_json::json!({ "data": { "legacyModsByDomain": { "nodes": [{
+            "modId": 107,
+            "gameId": 3333,
+            "name": "Cyber Engine Tweaks",
+            "summary": "Scripting &amp; tweaks",
+            "version": "1.35.0",
+            "downloads": 5000000,
+            "endorsements": 120000,
+            "updatedAt": "2026-01-10T12:00:00Z",
+            "adultContent": false,
+            "thumbnailUrl": "https://staticdelivery.nexusmods.com/t.jpg",
+            "pictureUrl": "https://staticdelivery.nexusmods.com/p.jpg",
+            "uploader": { "name": "yamashi" },
+            "description": "[b]CET[/b]<br />Line two",
+            "modRequirements": { "nexusRequirements": { "nodes": [
+                { "modId": "2380", "gameId": "3333", "modName": "RED4ext", "notes": "Required", "url": "", "externalRequirement": false }
+            ] } }
+        }] } } });
+        let details = parse_mod_details(&v, "cyberpunk2077");
+        assert_eq!(details.game_id, Some(3333));
+        assert_eq!(details.description, "[b]CET[/b]\nLine two");
+        assert_eq!(details.requirements.len(), 1);
+        assert_eq!(details.requirements[0].mod_id, Some(2380));
+        let info = details.mod_info.unwrap();
+        assert_eq!((info.mod_id, info.name.as_str(), info.author.as_str()), (107, "Cyber Engine Tweaks", "yamashi"));
+    }
+
+    #[test]
+    fn reads_graphql_mod_files_and_filters_old_versions() {
+        let v = serde_json::json!({ "data": { "modFiles": [
+            { "fileId": 10, "name": "Old Build", "version": "1.0", "category": "OLD_VERSION", "uri": "old.zip", "size": 50, "sizeInBytes": "51200", "date": 100 },
+            { "fileId": 20, "name": "Optional Patch", "version": "1.2", "category": "OPTIONAL", "uri": "patch.zip", "size": 100, "sizeInBytes": 102400, "date": 300 },
+            { "fileId": 30, "name": "Main Archive", "version": "1.2", "category": "MAIN", "uri": "main.zip", "size": 2048, "sizeInBytes": "2147483648", "date": 200 }
+        ] } });
+        let files = parse_graphql_files(&v).downloadable();
+        assert_eq!(files.iter().map(|f| f.file_id).collect::<Vec<_>>(), [30, 20]);
+        assert_eq!(files[0].file_name, "main.zip");
+        assert_eq!(files[0].size_in_bytes, Some(2_147_483_648));
+        assert_eq!(files[1].size_in_bytes, Some(102_400));
     }
 }
