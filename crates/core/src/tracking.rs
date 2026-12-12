@@ -279,26 +279,47 @@ pub struct Need {
     pub disabled: Option<String>,
 }
 
-/// Requirements of the page `game/mod_id` that no enabled mod of `mods`
-/// meets. Links outside Nexus can't be checked and are all returned. Authors
-/// fill requirements loosely, so this is advice, never a block.
-pub fn needs(game: &str, mod_id: u64, requirements: &[Requirement], mods: &[Tracked]) -> Vec<Need> {
-    // ponytail: matched by Nexus page only; a required mod installed by hand (no `modid` in meta.ini) shows as missing.
-    let mut out = Vec::new();
-    for r in requirements {
-        let mut disabled = None;
-        if let Some(id) = r.mod_id {
-            let same: Vec<&Tracked> = mods.iter().filter(|t| t.game == game && t.mod_id == id).collect();
-            if id == mod_id || same.iter().any(|t| t.enabled) {
-                continue;
-            }
-            disabled = same.first().map(|t| t.folder.clone());
+pub struct TrackingIndex<'a> {
+    by_mod: HashMap<(&'a str, u64), (bool, &'a str)>,
+}
+
+impl<'a> TrackingIndex<'a> {
+    pub fn new(mods: &'a [Tracked]) -> Self {
+        let mut by_mod: HashMap<(&'a str, u64), (bool, &'a str)> = HashMap::with_capacity(mods.len());
+        for t in mods {
+            by_mod
+                .entry((t.game.as_str(), t.mod_id))
+                .and_modify(|(any_enabled, _)| *any_enabled |= t.enabled)
+                .or_insert((t.enabled, t.folder.as_str()));
         }
-        if !out.iter().any(|n: &Need| n.requirement == *r) {
-            out.push(Need { requirement: r.clone(), disabled });
-        }
+        Self { by_mod }
     }
-    out
+
+    pub fn needs(&self, game: &str, mod_id: u64, requirements: &[Requirement]) -> Vec<Need> {
+        let mut out = Vec::new();
+        for r in requirements {
+            let mut disabled = None;
+            if let Some(id) = r.mod_id {
+                if id == mod_id {
+                    continue;
+                }
+                if let Some(&(any_enabled, first_folder)) = self.by_mod.get(&(game, id)) {
+                    if any_enabled {
+                        continue;
+                    }
+                    disabled = Some(first_folder.to_owned());
+                }
+            }
+            if !out.iter().any(|n: &Need| n.requirement == *r) {
+                out.push(Need { requirement: r.clone(), disabled });
+            }
+        }
+        out
+    }
+}
+
+pub fn needs(game: &str, mod_id: u64, requirements: &[Requirement], mods: &[Tracked]) -> Vec<Need> {
+    TrackingIndex::new(mods).needs(game, mod_id, requirements)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -579,9 +600,11 @@ mod tests {
         let on = Tracked { folder: "On".into(), mod_id: 2, ..tracked(None, "1") };
         let off = Tracked { folder: "Off folder".into(), mod_id: 3, enabled: false, ..tracked(None, "1") };
         let other_game = Tracked { game: "witcher3".into(), mod_id: 4, ..tracked(None, "1") };
-        let got = needs("cyberpunk2077", 1, &reqs, &[on, off, other_game]);
+        let mods = [on, off, other_game];
+        let got = needs("cyberpunk2077", 1, &reqs, &mods);
         let names: Vec<(&str, Option<&str>)> = got.iter().map(|n| (n.requirement.name.as_str(), n.disabled.as_deref())).collect();
         assert_eq!(names, [("Off", Some("Off folder")), ("Absent", None), ("ReShade", None)]);
+        assert_eq!(TrackingIndex::new(&mods).needs("cyberpunk2077", 1, &reqs), got);
     }
 
     #[test]

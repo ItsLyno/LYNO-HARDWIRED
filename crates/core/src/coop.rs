@@ -55,7 +55,7 @@ pub fn prepare(inst: &Instance, manifest: &Manifest, state: &State) -> Result<()
         }
     }
     let current = ModList::load(&inst.modlist_path(&manifest.profile)).unwrap_or_default();
-    let on_disk: Vec<String> = inst.scan_mods()?.into_keys().collect();
+    let on_disk = inst.mod_folders()?;
     let list = coop_modlist(manifest, state, &current, &on_disk);
     let path = inst.modlist_path(COOP_PROFILE);
     if ModList::load(&path).ok().as_ref() != Some(&list) {

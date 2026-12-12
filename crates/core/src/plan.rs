@@ -1,7 +1,7 @@
 //! Turns "what the manifest wants" + "what is installed" into concrete
 //! actions and the resulting `modlist.txt`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -124,15 +124,30 @@ pub fn as_published(manifest: &Manifest, state: &State, current: &ModList) -> Mo
     list
 }
 
-/// Effective enabled set after an update, including transitive hard dependencies.
 pub fn enabled_ids<'a>(manifest: &'a Manifest, state: &State, current: &ModList) -> HashSet<&'a str> {
-    let mut enabled: HashSet<&str> = manifest.mod_specs().filter(|m| !is_removed(m, state) && is_enabled(m, state, current)).map(|m| m.id.as_str()).collect();
+    let states: HashMap<&str, EntryState> = current.entries.iter().map(|e| (e.name.as_str(), e.state)).collect();
+    let is_on = |spec: &ModSpec| -> bool {
+        let chosen = || {
+            let folder = &state.mods.get(&spec.id)?.folder;
+            Some(*states.get(folder.as_str())? == EntryState::Enabled)
+        };
+        spec.optional.then(chosen).flatten().unwrap_or(spec.enabled)
+    };
+    let mut enabled: HashSet<&str> = manifest
+        .mod_specs()
+        .filter(|m| !is_removed(m, state) && is_on(m))
+        .map(|m| m.id.as_str())
+        .collect();
     loop {
         let before = enabled.len();
         for m in manifest.mod_specs() {
-            if enabled.contains(m.id.as_str()) { enabled.extend(m.requires.iter().map(String::as_str)); }
+            if enabled.contains(m.id.as_str()) {
+                enabled.extend(m.requires.iter().map(String::as_str));
+            }
         }
-        if before == enabled.len() { return enabled; }
+        if before == enabled.len() {
+            return enabled;
+        }
     }
 }
 
@@ -180,9 +195,41 @@ pub fn set_enabled(manifest: &Manifest, state: &State, list: &mut ModList, id: &
     Ok(())
 }
 
-/// A player's entry of the list: neither a build mod (installed or coming
-/// with this manifest) nor a build separator (of this manifest or the
-/// installed build), nor one MO2 doesn't manage.
+pub struct Ownership<'a> {
+    managed_folders: HashSet<&'a str>,
+    state_separators: &'a BTreeSet<String>,
+    manifest_mods: HashSet<&'a str>,
+    manifest_separators: HashSet<String>,
+}
+
+impl<'a> Ownership<'a> {
+    pub fn new(manifest: &'a Manifest, state: &'a State) -> Self {
+        let managed_folders = state.mods.values().map(|m| m.folder.as_str()).collect();
+        let mut manifest_mods = HashSet::new();
+        let mut manifest_separators = HashSet::new();
+        for m in &manifest.mods {
+            match m {
+                ModEntry::Separator { title, .. } => {
+                    manifest_separators.insert(Entry::separator(title).name);
+                }
+                ModEntry::Mod(spec) if !is_removed(spec, state) => {
+                    manifest_mods.insert(spec.name.as_str());
+                }
+                ModEntry::Mod(_) => {}
+            }
+        }
+        Self { managed_folders, state_separators: &state.separators, manifest_mods, manifest_separators }
+    }
+
+    pub fn is_players(&self, e: &Entry) -> bool {
+        e.state != EntryState::Unmanaged
+            && !self.managed_folders.contains(e.name.as_str())
+            && !self.state_separators.contains(&e.name)
+            && !self.manifest_mods.contains(e.name.as_str())
+            && !self.manifest_separators.contains(&e.name)
+    }
+}
+
 pub fn is_players(manifest: &Manifest, state: &State, e: &Entry) -> bool {
     e.state != EntryState::Unmanaged
         && !state.is_managed_folder(&e.name)
@@ -193,19 +240,21 @@ pub fn is_players(manifest: &Manifest, state: &State, e: &Entry) -> bool {
         })
 }
 
-/// Build entries follow the manifest; the player's go under `LYNO USER MODS`, in
-/// their order, so they always load over the build: one place for the player's
-/// mods, and "lower wins" (MO2's priority) reads the same in the whole list.
-/// Ones found among the build's (placed there in MO2 or by an older launcher)
-/// go to the top of that section. The one exception is the player's own
-/// version of an optional build mod (`mod_install::Target::Own`): it keeps the
-/// build mod's place, which is the point of replacing it.
 pub fn target_modlist(manifest: &Manifest, state: &State, current: &ModList) -> ModList {
     let enabled = enabled_ids(manifest, state, current);
+    let ownership = Ownership::new(manifest, state);
     let user_sep = Entry::separator(USER_SEPARATOR);
     let tail_at = current.entries.iter().position(|e| e.name == user_sep.name).unwrap_or(current.entries.len());
     let (head, tail) = current.entries.split_at(tail_at);
-    let own_version = |m: &ModSpec| (is_removed(m, state) && !enabled.contains(m.id.as_str())).then(|| head.iter().find(|e| e.name == m.name)).flatten();
+    let mut head_by_name: HashMap<&str, &Entry> = HashMap::with_capacity(head.len());
+    for e in head {
+        head_by_name.entry(e.name.as_str()).or_insert(e);
+    }
+    let own_version = |m: &ModSpec| {
+        (is_removed(m, state) && !enabled.contains(m.id.as_str()))
+            .then(|| head_by_name.get(m.name.as_str()).copied())
+            .flatten()
+    };
     let in_place: HashSet<&str> = manifest.mod_specs().filter_map(own_version).map(|e| e.name.as_str()).collect();
 
     let mut entries: Vec<Entry> = current.entries.iter().filter(|e| e.state == EntryState::Unmanaged).cloned().collect();
@@ -221,7 +270,7 @@ pub fn target_modlist(manifest: &Manifest, state: &State, current: &ModList) -> 
         .iter()
         .filter(|e| !in_place.contains(e.name.as_str()))
         .chain(tail)
-        .filter(|e| is_players(manifest, state, e) && e.name != user_sep.name)
+        .filter(|e| ownership.is_players(e) && e.name != user_sep.name)
         .cloned()
         .collect();
     if !user.is_empty() {
@@ -566,5 +615,29 @@ mod tests {
         assert!(set_enabled(&m, &st, &mut list, "cet", false).is_err());
         assert!(set_enabled(&m, &state(Some("base"), &[]), &mut list, "hd", true).is_err());
         assert!(set_enabled(&m, &st, &mut list, "nope", true).is_err());
+    }
+
+    #[test]
+    fn ownership_index_matches_is_players() {
+        let m = manifest(vec![
+            ModEntry::Separator { title: "Core".into(), color: None },
+            ModEntry::Mod(spec("cet", "h")),
+            ModEntry::Mod(optional("opt", "h2", true)),
+        ]);
+        let mut st = state(Some("base"), &[("cet", "cet folder", "h")]);
+        st.removed.insert("opt".into());
+        st.separators.insert("OldSep_separator".into());
+        let ownership = Ownership::new(&m, &st);
+        let samples = [
+            Entry::enabled("cet folder"),
+            Entry::enabled("opt folder"),
+            Entry::separator("Core"),
+            Entry::separator("OldSep"),
+            Entry::enabled("PlayerMod"),
+            Entry { name: "DLC".into(), state: EntryState::Unmanaged },
+        ];
+        for e in &samples {
+            assert_eq!(ownership.is_players(e), is_players(&m, &st, e), "{}", e.name);
+        }
     }
 }

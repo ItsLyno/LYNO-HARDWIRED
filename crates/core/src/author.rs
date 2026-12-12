@@ -15,7 +15,7 @@
 //! After a release is published, [`adopt`] records it as installed: the parts
 //! were packed from these very folders, so there is nothing to download.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -36,18 +36,27 @@ pub struct MetadataRow {
     pub metadata: crate::meta::AuthorMetadata,
 }
 
-/// Only actual mods in the build section are dependency candidates.
-pub fn metadata(inst: &Instance, profile: &str, published: Option<&Manifest>) -> Result<Vec<MetadataRow>> {
-    let list = ModList::load(&inst.modlist_path(profile))?;
-    let metas = inst.scan_mods()?;
+fn metadata_from(
+    list: &ModList,
+    metas: &BTreeMap<String, crate::meta::ModMeta>,
+    published: Option<&Manifest>,
+) -> Vec<MetadataRow> {
+    let published_by_id: HashMap<&str, &crate::manifest::ModSpec> = published
+        .map(|m| m.mod_specs().map(|s| (s.id.as_str(), s)).collect())
+        .unwrap_or_default();
     let mut core_section = false;
     let mut out = Vec::new();
-    for e in split_user_section(&list).0 {
+    for e in split_user_section(list).0 {
         let meta = metas.get(&e.name).cloned().unwrap_or_default();
-        if e.is_separator() { core_section = meta.lyno_core; continue; }
-        if e.state == EntryState::Unmanaged { continue; }
+        if e.is_separator() {
+            core_section = meta.lyno_core;
+            continue;
+        }
+        if e.state == EntryState::Unmanaged {
+            continue;
+        }
         let id = mod_id(&e.name, &meta);
-        let previous = published.and_then(|m| m.mod_specs().find(|m| m.id == id));
+        let previous = published_by_id.get(id.as_str()).copied();
         out.push(MetadataRow {
             folder: e.name.clone(),
             metadata: crate::meta::AuthorMetadata {
@@ -60,7 +69,13 @@ pub fn metadata(inst: &Instance, profile: &str, published: Option<&Manifest>) ->
             },
         });
     }
-    Ok(out)
+    out
+}
+
+pub fn metadata(inst: &Instance, profile: &str, published: Option<&Manifest>) -> Result<Vec<MetadataRow>> {
+    let list = ModList::load(&inst.modlist_path(profile))?;
+    let metas = inst.scan_mods()?;
+    Ok(metadata_from(&list, &metas, published))
 }
 
 pub fn save_metadata(inst: &Instance, profile: &str, folder: &str, value: &crate::meta::AuthorMetadata) -> Result<()> {
@@ -125,19 +140,20 @@ pub fn pending(inst: &Instance, installed: &Manifest) -> Result<Pending> {
 
     let was: BTreeMap<&str, &crate::manifest::ModSpec> = installed.mod_specs().map(|m| (m.id.as_str(), m)).collect();
     let mut now = BTreeMap::new();
-    let metadata_rows = metadata(inst, &installed.profile, Some(installed))?;
+    let metadata_rows = metadata_from(&list, &metas, Some(installed));
+    let metadata_by_folder: HashMap<&str, &crate::meta::AuthorMetadata> =
+        metadata_rows.iter().map(|r| (r.folder.as_str(), &r.metadata)).collect();
     let mut pending = Pending { personal: personal.iter().filter(is_mod).map(|e| e.name.clone()).collect(), ..Default::default() };
     for entry in build.iter().filter(is_mod) {
         let id = mod_id(&entry.name, &metas.get(&entry.name).cloned().unwrap_or_default());
         match was.get(id.as_str()) {
             None => pending.added.push(entry.name.clone()),
             Some(spec) => {
-                if let Some(row) = metadata_rows.iter().find(|r| r.folder == entry.name) {
-                    let value = &row.metadata;
+                if let Some(&value) = metadata_by_folder.get(entry.name.as_str()) {
                     if value.core == spec.optional || value.requires != spec.requires
-                        || value.description != spec.description.clone().unwrap_or_default()
-                        || value.title != spec.title.clone().unwrap_or_default()
-                        || value.author != spec.author.clone().unwrap_or_default() {
+                        || value.description != spec.description.as_deref().unwrap_or("")
+                        || value.title != spec.title.as_deref().unwrap_or("")
+                        || value.author != spec.author.as_deref().unwrap_or("") {
                         pending.metadata.push(entry.name.clone());
                     }
                 }

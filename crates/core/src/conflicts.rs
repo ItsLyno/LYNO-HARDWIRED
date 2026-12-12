@@ -12,11 +12,12 @@
 //! MO2 plugin writes before a launch with `enforce_archive_load_order`; the first
 //! archive loaded with a resource wins it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use walkdir::WalkDir;
 
 use crate::mo2::Instance;
 use crate::modlist::{EntryState, ModList};
@@ -116,22 +117,42 @@ pub fn scan(inst: &Instance, list: &ModList) -> Result<Conflicts> {
     if overwrite.is_dir() {
         sources.push((OVERWRITE.to_owned(), overwrite));
     }
-    // Lowest first, so the last source of a path is the one the game gets.
     let mut owners: HashMap<String, (String, Vec<usize>)> = HashMap::new();
     let mut counts = vec![0; sources.len()];
     for (idx, (_, dir)) in sources.iter().enumerate() {
-        for f in tree::list_files_with(dir, &is_visible)? {
+        for entry in WalkDir::new(dir).follow_links(false) {
+            let entry = entry.map_err(|e| {
+                let path = e.path().map(Path::to_path_buf).unwrap_or_else(|| dir.clone());
+                crate::Error::io(path, e.into())
+            })?;
+            if !entry.file_type().is_file() {
+                continue;
+            }
+            let rel = entry.path().strip_prefix(dir).expect("walkdir stays under root");
+            let path = tree::to_slash(rel);
+            if !is_visible(&path) {
+                continue;
+            }
             counts[idx] += 1;
-            let entry = owners.entry(f.path.to_lowercase()).or_insert_with(|| (String::new(), Vec::new()));
-            entry.0 = f.path;
-            entry.1.push(idx);
+            let slot = owners.entry(path.to_lowercase()).or_insert_with(|| (String::new(), Vec::new()));
+            slot.0 = path;
+            slot.1.push(idx);
         }
     }
     let archive_order = archive_order(inst);
     let (archives, archive_load) = archive_conflicts(&sources, &owners, archive_order);
     let files = file_conflicts(&sources, &owners, &counts);
-    let has = |name: &str| files.iter().any(|m| m.mod_folder == name) || archives.iter().any(|m| m.mod_folder == name);
-    let mods = sources.iter().map(|(name, _)| name).filter(|name| has(name)).cloned().collect();
+    let conflicting: HashSet<&str> = files
+        .iter()
+        .map(|m| m.mod_folder.as_str())
+        .chain(archives.iter().map(|m| m.mod_folder.as_str()))
+        .collect();
+    let mods = sources
+        .iter()
+        .map(|(name, _)| name)
+        .filter(|name| conflicting.contains(name.as_str()))
+        .cloned()
+        .collect();
     Ok(Conflicts { mods, files, archives, archive_order, archive_load })
 }
 
@@ -208,17 +229,23 @@ fn load_order(sources: &[(String, PathBuf)], owners: &HashMap<String, (String, V
     // The game compares bytes: `#`, digits and capitals sort before lowercase.
     loaded.sort_by(|a, b| a.name.cmp(&b.name));
     if order != ArchiveOrder::Alphabetical {
-        // The plugin lists every enabled mod's archives by priority, a mod's own as Windows lists a folder;
-        // overwrite/ isn't a mod. ponytail: archives the list misses assumed to load after it, alphabetically.
+        let mut by_source: Vec<Vec<&str>> = vec![Vec::new(); sources.len()];
+        for (key, (_, idxs)) in owners {
+            if let Some(name) = archive_name(key) {
+                for &idx in idxs {
+                    by_source[idx].push(name);
+                }
+            }
+        }
         let mut mods: Vec<usize> = (0..sources.len()).filter(|&i| sources[i].0 != OVERWRITE).collect();
         if order == ArchiveOrder::Mo2Reversed {
             mods.reverse();
         }
         let mut rank: HashMap<String, usize> = HashMap::new();
         for idx in mods {
-            let mut names: Vec<&str> = owners.iter().filter(|(_, (_, idxs))| idxs.contains(&idx)).filter_map(|(key, _)| archive_name(key)).collect();
-            names.sort();
-            for name in names {
+            let names = &mut by_source[idx];
+            names.sort_unstable();
+            for &name in names.iter() {
                 let next = rank.len();
                 rank.entry(name.to_owned()).or_insert(next);
             }
@@ -271,15 +298,18 @@ fn archive_conflicts(
             })
             .collect()
     };
+    let mut dead_by_source: Vec<Vec<String>> = vec![Vec::new(); sources.len()];
+    for a in 0..loaded.len() {
+        if !hashes[a].is_empty() && lost[a] == hashes[a].len() {
+            dead_by_source[loaded[a].source].push(loaded[a].name.clone());
+        }
+    }
     let mut out = Vec::new();
     for (idx, (w, l)) in wins.into_iter().zip(loses).enumerate() {
         if w.is_empty() && l.is_empty() {
             continue;
         }
-        let dead = (0..loaded.len())
-            .filter(|&a| loaded[a].source == idx && !hashes[a].is_empty() && lost[a] == hashes[a].len())
-            .map(|a| loaded[a].name.clone())
-            .collect();
+        let dead = std::mem::take(&mut dead_by_source[idx]);
         out.push(ArchiveConflicts { mod_folder: sources[idx].0.clone(), wins: overlaps(w), loses: overlaps(l), dead });
     }
     let load = loaded.iter().zip(shared).filter(|(_, s)| *s).map(|(a, _)| a.name.clone()).collect();

@@ -91,23 +91,63 @@ impl Instance {
         self.profile_dir(profile).join("modlist.txt")
     }
 
-    /// Reads `meta.ini` of every folder under `mods/`, keyed by folder name.
-    /// Folders without a `meta.ini` (separators, hand-made mods) get defaults.
-    pub fn scan_mods(&self) -> Result<BTreeMap<String, ModMeta>> {
+    pub fn mod_folders(&self) -> Result<Vec<String>> {
         let dir = self.mods_dir();
-        let mut out = BTreeMap::new();
         if !dir.exists() {
-            return Ok(out);
+            return Ok(Vec::new());
         }
+        let mut names = Vec::new();
         for entry in std::fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))? {
             let entry = entry.map_err(|e| Error::io(&dir, e))?;
-            if !entry.file_type().map_err(|e| Error::io(entry.path(), e))?.is_dir() {
-                continue;
+            if entry.file_type().map_err(|e| Error::io(entry.path(), e))?.is_dir() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
             }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let meta_path = entry.path().join("meta.ini");
-            let meta = if meta_path.is_file() { ModMeta::load(&meta_path)? } else { ModMeta::default() };
-            out.insert(name, meta);
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    pub fn scan_mods(&self) -> Result<BTreeMap<String, ModMeta>> {
+        let dir = self.mods_dir();
+        if !dir.exists() {
+            return Ok(BTreeMap::new());
+        }
+        let mut dirs: Vec<(String, PathBuf)> = Vec::new();
+        for entry in std::fs::read_dir(&dir).map_err(|e| Error::io(&dir, e))? {
+            let entry = entry.map_err(|e| Error::io(&dir, e))?;
+            if entry.file_type().map_err(|e| Error::io(entry.path(), e))?.is_dir() {
+                dirs.push((entry.file_name().to_string_lossy().into_owned(), entry.path().join("meta.ini")));
+            }
+        }
+        let load_one = |(name, meta_path): &(String, PathBuf)| -> Result<(String, ModMeta)> {
+            match std::fs::read_to_string(meta_path) {
+                Ok(text) => Ok((name.clone(), ModMeta::parse(&text, meta_path)?)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((name.clone(), ModMeta::default())),
+                Err(e) => Err(Error::io(meta_path, e)),
+            }
+        };
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+        if dirs.len() < 32 || threads <= 1 {
+            let mut out = BTreeMap::new();
+            for item in &dirs {
+                let (name, meta) = load_one(item)?;
+                out.insert(name, meta);
+            }
+            return Ok(out);
+        }
+        let chunk_size = dirs.len().div_ceil(threads);
+        let chunks: Result<Vec<Vec<(String, ModMeta)>>> = std::thread::scope(|s| {
+            let handles: Vec<_> = dirs
+                .chunks(chunk_size)
+                .map(|chunk| s.spawn(move || chunk.iter().map(&load_one).collect::<Result<Vec<_>>>()))
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let mut out = BTreeMap::new();
+        for chunk in chunks? {
+            for (name, meta) in chunk {
+                out.insert(name, meta);
+            }
         }
         Ok(out)
     }
@@ -479,6 +519,7 @@ mod tests {
         assert_eq!(mods.len(), 2);
         assert_eq!(mods["CET"].lyno_id.as_deref(), Some("cet"));
         assert_eq!(mods["Core_separator"], ModMeta::default());
+        assert_eq!(inst.mod_folders().unwrap(), vec!["CET".to_owned(), "Core_separator".to_owned()]);
     }
 
     #[test]

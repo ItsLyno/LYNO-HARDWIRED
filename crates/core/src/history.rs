@@ -6,7 +6,7 @@
 //! Only the list goes back (order and on/off), not mod files: a deleted mod
 //! stays deleted, one installed since stays installed, switched off.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -102,21 +102,45 @@ pub fn record(inst: &Instance, profile: &str, label: &str, merge: bool) -> Resul
     save(inst, profile, &snapshots)
 }
 
-/// What going back to `snapshot` would change in `current`.
-pub fn diff(inst: &Instance, snapshot: &Snapshot, current: &ModList) -> Diff {
+fn diff_with(
+    inst: &Instance,
+    snapshot: &Snapshot,
+    current: &ModList,
+    current_states: &HashMap<&str, EntryState>,
+    current_entries: &HashSet<&str>,
+    existing_folders: &HashSet<String>,
+) -> Diff {
     let Ok(old) = ModList::parse(&snapshot.text, &inst.modlist_path("")) else { return Diff::default() };
-    let mods = inst.mods_dir();
-    let names = |l: &ModList| l.mods().map(|e| e.name.clone()).collect::<HashSet<_>>();
-    let in_old = names(&old);
-    // Separators define category membership even when the mods themselves keep the same order.
-    let entry_names = |l: &ModList| l.entries.iter().map(|e| e.name.clone()).collect::<HashSet<_>>();
-    let order = |l: &ModList, other: &HashSet<String>| l.entries.iter().filter(|e| other.contains(&e.name)).map(|e| e.name.clone()).collect::<Vec<_>>();
+    let in_old: HashSet<&str> = old.mods().map(|e| e.name.as_str()).collect();
+    let old_entries: HashSet<&str> = old.entries.iter().map(|e| e.name.as_str()).collect();
+    let old_order = old.entries.iter().filter(|e| current_entries.contains(e.name.as_str())).map(|e| e.name.as_str());
+    let cur_order = current.entries.iter().filter(|e| old_entries.contains(e.name.as_str())).map(|e| e.name.as_str());
     Diff {
-        switched: old.mods().filter(|e| current.get(&e.name).is_some_and(|c| c.state != e.state)).count(),
-        off: current.mods().filter(|e| e.state == EntryState::Enabled && !in_old.contains(&e.name)).count(),
-        gone: old.mods().filter(|e| !mods.join(&e.name).is_dir()).count(),
-        moved: order(&old, &entry_names(current)) != order(current, &entry_names(&old)),
+        switched: old
+            .mods()
+            .filter(|e| current_states.get(e.name.as_str()).is_some_and(|&s| s != e.state))
+            .count(),
+        off: current.mods().filter(|e| e.state == EntryState::Enabled && !in_old.contains(e.name.as_str())).count(),
+        gone: old.mods().filter(|e| !existing_folders.contains(&e.name)).count(),
+        moved: !old_order.eq(cur_order),
     }
+}
+
+pub fn diff(inst: &Instance, snapshot: &Snapshot, current: &ModList) -> Diff {
+    let current_states: HashMap<&str, EntryState> = current.entries.iter().map(|e| (e.name.as_str(), e.state)).collect();
+    let current_entries: HashSet<&str> = current.entries.iter().map(|e| e.name.as_str()).collect();
+    let existing: HashSet<String> = inst.mod_folders().unwrap_or_default().into_iter().collect();
+    diff_with(inst, snapshot, current, &current_states, &current_entries, &existing)
+}
+
+pub fn diff_all(inst: &Instance, snapshots: &[Snapshot], current: &ModList) -> Vec<Diff> {
+    let current_states: HashMap<&str, EntryState> = current.entries.iter().map(|e| (e.name.as_str(), e.state)).collect();
+    let current_entries: HashSet<&str> = current.entries.iter().map(|e| e.name.as_str()).collect();
+    let existing: HashSet<String> = inst.mod_folders().unwrap_or_default().into_iter().collect();
+    snapshots
+        .iter()
+        .map(|s| diff_with(inst, s, current, &current_states, &current_entries, &existing))
+        .collect()
 }
 
 /// The list of snapshot `id` as it can be now: entries whose folders are gone left out, mods
@@ -230,7 +254,9 @@ mod tests {
         set(&inst, vec![Entry::separator("Sep"), Entry::enabled("B"), Entry::enabled("A"), Entry::enabled("C")]);
 
         let now = ModList::load(&inst.modlist_path("P")).unwrap();
-        assert_eq!(diff(&inst, &list(&inst, "P")[0], &now), Diff { switched: 1, off: 1, gone: 1, moved: true });
+        let snaps = list(&inst, "P");
+        assert_eq!(diff(&inst, &snaps[0], &now), Diff { switched: 1, off: 1, gone: 1, moved: true });
+        assert_eq!(diff_all(&inst, &snaps, &now), vec![Diff { switched: 1, off: 1, gone: 1, moved: true }]);
 
         let back = restored(&inst, "P", id, None).unwrap();
         assert_eq!(
