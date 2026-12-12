@@ -5,7 +5,7 @@ members = ["crates/core", "crates/pack", "apps/launcher/src-tauri"]
 [workspace.package]
 version = "2.1.0"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 repository = "https://github.com/ItsLyno/LYNO-HARDWIRED"
 
 [workspace.dependencies]

@@ -19,6 +19,7 @@ list is the player's: no `LYNO USER MODS` section.
 | `crates/core` (`lyno-core`) | Everything that matters: manifest, packages, download, install, update plan, MO2 files, game detection |
 | `crates/pack` (`lyno-pack`) | Author CLI: `build` (MO2 instance → `out/manifest.json` + `tar.zst` parts; `--game` for a modpack of another game), `publish` (upload, HTTP-check every part, push the manifest) |
 | `apps/launcher` | Tauri 2 + React + TypeScript + Tailwind. `src-tauri/src/commands.rs` is the IPC layer over `lyno-core`; `author.rs` the author-mode commands (build, publish, adopt), `nexus.rs` Nexus account, update checks and the nxm download queue, `secrets.rs` the GitHub token and Nexus key in Windows Credential Manager |
+| `apps/site` | Landing page (Vite + Tailwind, vanilla TS, Russian): the launcher's theme tokens and dither backdrop (`src/dither.ts`, a port of `background.tsx`); the download link and version come from `launcher/latest.json` on `main`. `pnpm dev` / `pnpm build` → static `dist/` |
 | `mods/LynoEconomy` | Game mod (redscript, TweakXL ScriptableTweak), dropped into MO2 as is: rule-based prices, income and car prices; also published on Nexus. `mods/LynoEconomy-CourierJobs` patches NC Courier Jobs payouts, `mods/LynoEconomy-Scanner` dumps prices to TSV. Everything about it: [LYNO Economy](docs/lyno-economy.md) |
 | `docs/` | Reference: [Cyberpunk under MO2](docs/cyberpunk-mo2.md), [LYNO Economy](docs/lyno-economy.md), [MO2 instance format](docs/mo2-instance.md), [release process](docs/release-process.md), vendored MO2 Cyberpunk plugin in `docs/reference/` |
 
@@ -122,11 +123,10 @@ updater reads. Launcher logs go through `log::` macros to `tauri-plugin-log`.
 ## Conventions
 
 - Code, comments, commit messages: English. User-facing strings (launcher UI,
-  error messages returned to the UI) and README / `docs/release-process.md`: Russian.
-  Reference docs for development (`docs/*.md` other than release-process): English.
+  error messages returned to the UI), README and the guides `docs/guide.md` (player), `docs/building.md`
+  (build author), `docs/release-process.md`: Russian. Reference docs for development (other `docs/*.md`): English.
+  The README is a short landing page; details go into those guides.
 - The repo is **not** rustfmt-formatted (lines up to ~120 chars). Don't run
   `cargo fmt` over existing files; match the surrounding style.
 - Doc comments explain *why* (MO2 / Cyberpunk behavior), not what the code does.
 - Behavior changes to build/install/update get covered in `crates/core/tests/e2e.rs`.
-- The README «Статус» checklist tracks open features (free-space check, game version
-  check).

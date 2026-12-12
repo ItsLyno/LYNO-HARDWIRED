@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tessera — лаунчер модов на базе Mod Organizer 2</title>
+    <meta
+      name="description"
+      content="Tessera ставит и обновляет сборки модов одной кнопкой, не трогает ваши моды и запускает игру через Mod Organizer 2. Cyberpunk 2077, The Witcher 3, Stardew Valley."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta property="og:title" content="Tessera — лаунчер модов на базе Mod Organizer 2" />
+    <meta property="og:description" content="Готовые сборки одной кнопкой, честные обновления и ваши моды в целости." />
+    <meta property="og:image" content="./screens/window.webp" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="overflow-x-hidden">
+    <header class="fixed inset-x-0 top-0 z-50 border-b border-line bg-bg/70 backdrop-blur-xl">
+      <nav class="mx-auto flex h-14 max-w-[1240px] items-center gap-6 px-5">
+        <a href="#top" aria-label="Tessera" class="flex items-center">
+          <span data-logo class="block h-4 text-accent [&>svg]:h-full [&>svg]:w-auto"></span>
+        </a>
+        <div class="mx-auto hidden items-center gap-7 text-[13px] text-muted lg:flex">
+          <a href="#updates" class="transition-colors hover:text-fg">Обновления</a>
+          <a href="#yours" class="transition-colors hover:text-fg">Ваши моды</a>
+          <a href="#more" class="transition-colors hover:text-fg">Возможности</a>
+          <a href="#authors" class="transition-colors hover:text-fg">Авторам</a>
+          <a href="#faq" class="transition-colors hover:text-fg">Вопросы</a>
+        </div>
+        <div class="ml-auto flex items-center gap-4 lg:ml-0">
+          <a href="https://github.com/ItsLyno/Tessera" aria-label="GitHub" class="text-muted transition-colors hover:text-fg">
+            <svg viewBox="0 0 16 16" class="size-[18px]" fill="currentColor" aria-hidden="true">
+              <path
+                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+              />
+            </svg>
+          </a>
+          <a
+            data-download
+            href="https://github.com/ItsLyno/Tessera/releases"
+            class="flex h-8 items-center rounded-full bg-accent px-4 text-[13px] font-medium text-accent-fg transition-colors hover:bg-accent/90"
+          >
+            Скачать
+          </a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="pt-36 pb-8 sm:pt-44">
+        <div class="mx-auto max-w-[1240px] px-5 text-center">
+          <h1 data-reveal class="headline mx-auto max-w-4xl text-5xl sm:text-6xl lg:text-[76px]">
+            Лаунчер модов на&nbsp;базе <span class="text-accent">Mod&nbsp;Organizer&nbsp;2</span>
+          </h1>
+          <p data-reveal style="--delay: 80ms" class="mx-auto mt-6 max-w-[600px] text-lg leading-relaxed text-muted sm:text-xl">
+            Готовые сборки одной кнопкой, обновления только того, что изменилось, и ваши моды в&nbsp;целости.
+          </p>
+          <div data-reveal style="--delay: 140ms" class="mt-9 flex flex-wrap items-center justify-center gap-3">
+            <a data-download href="https://github.com/ItsLyno/Tessera/releases" class="btn btn-primary">
+              Скачать для Windows
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" />
+              </svg>
+            </a>
+            <a href="https://github.com/ItsLyno/Tessera" class="btn btn-secondary">Исходники на GitHub</a>
+          </div>
+          <p data-reveal style="--delay: 180ms" class="mt-5 text-[13px] text-faint">
+            Бесплатно · Windows · <span data-version>последняя версия</span>
+          </p>
+        </div>
+
+        <div data-reveal style="--delay: 240ms" class="mx-auto mt-16 max-w-[1240px] px-5">
+          <div class="stage px-4 py-10 sm:px-14 sm:py-16">
+            <div data-dither data-zoom="1" data-focus="0.5,0.4" class="absolute inset-0 -z-10" style="--dither-opacity: 0.6"></div>
+            <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_65%_60%_at_50%_50%,rgb(0_0_0/0.85),transparent)]"></div>
+            <img
+              src="./screens/window.webp"
+              width="2560"
+              height="1600"
+              alt="Список модов сборки в Tessera"
+              class="shot mx-auto w-full max-w-[1040px] rounded-xl"
+              fetchpriority="high"
+            />
+          </div>
+        </div>
+
+        <div data-reveal class="mx-auto mt-12 flex max-w-[1240px] flex-wrap items-center justify-center gap-x-10 gap-y-3 px-5 text-[13px] text-faint">
+          <span><b class="font-medium text-muted">3 игры</b> из коробки</span>
+          <span><b class="font-medium text-muted">4 потока</b> загрузки с докачкой</span>
+          <span><b class="font-medium text-muted">Хэш</b> каждого пакета</span>
+          <span><b class="font-medium text-muted">Бесплатно</b>, код на GitHub</span>
+        </div>
+      </section>
+
+      <section id="updates" class="py-28 sm:py-36">
+        <div class="mx-auto max-w-[1240px] px-5" data-tabs>
+          <div class="text-center">
+            <h2 data-reveal class="headline text-4xl sm:text-5xl lg:text-[64px]">
+              Одна кнопка.<br /><span class="text-faint">Вся сборка.</span>
+            </h2>
+            <p data-reveal style="--delay: 60ms" class="mx-auto mt-5 max-w-xl text-lg text-muted">
+              Лаунчер сам найдёт игру, поставит MO2 и разложит моды. Обновления — только то, что изменилось.
+            </p>
+          </div>
+
+          <div data-reveal class="stage mt-14 flex h-[440px] items-center justify-center px-5 sm:h-[600px]">
+            <div data-dither data-zoom="1.6" data-focus="0.2,0.3" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+            <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_50%_50%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+            <div role="tabpanel" class="w-full max-w-[460px]">
+              <img src="./screens/changelog.webp" width="840" height="528" alt="Обновление сборки: список изменений" class="shot w-full rounded-xl" loading="lazy" />
+            </div>
+            <div role="tabpanel" hidden class="w-full max-w-[880px]">
+              <div class="rounded-xl bg-[#0a0a0a]">
+                <img src="./screens/progress.webp" width="1920" height="160" alt="Загрузка обновления с переподключением" class="shot w-full rounded-xl" loading="lazy" />
+              </div>
+            </div>
+            <div role="tabpanel" hidden class="w-full max-w-[400px]">
+              <img src="./screens/gamepicker.webp" width="576" height="318" alt="Выбор игры" class="shot w-full rounded-xl" loading="lazy" />
+            </div>
+            <div role="tabpanel" hidden class="w-full max-w-[760px]">
+              <img src="./screens/mo2.webp" width="2048" height="1472" alt="Установки Mod Organizer 2 в настройках" class="shot w-full rounded-xl" loading="lazy" />
+            </div>
+          </div>
+
+          <div class="mt-8 flex justify-center">
+            <div role="tablist" class="flex max-w-full gap-1 overflow-x-auto rounded-full border border-line bg-surface p-1 text-[14px] text-muted">
+              <button role="tab" class="shrink-0 cursor-pointer rounded-full px-4 py-1.5 font-medium transition-colors hover:text-fg">Что нового</button>
+              <button role="tab" class="shrink-0 cursor-pointer rounded-full px-4 py-1.5 font-medium transition-colors hover:text-fg">Загрузка</button>
+              <button role="tab" class="shrink-0 cursor-pointer rounded-full px-4 py-1.5 font-medium transition-colors hover:text-fg">Игры</button>
+              <button role="tab" class="shrink-0 cursor-pointer rounded-full px-4 py-1.5 font-medium transition-colors hover:text-fg">MO2</button>
+            </div>
+          </div>
+          <div class="mx-auto mt-5 max-w-xl text-center">
+            <p data-caption class="caption"><b>Видно, что придёт.</b> Список изменений и размер загрузки — до того, как нажать «Обновить».</p>
+            <p data-caption hidden class="caption"><b>Докачка и переподключение.</b> Обрыв связи не сбрасывает скачанное, а моды качаются в четыре потока.</p>
+            <p data-caption hidden class="caption"><b>Игра найдётся сама.</b> Steam, GOG или Epic — лаунчер знает, где искать, и держит несколько игр рядом.</p>
+            <p data-caption hidden class="caption"><b>Свой MO2 или наш.</b> Портативный Mod Organizer 2 ставится в пару кликов, существующий добавляется по пути.</p>
+          </div>
+
+          <div class="mx-auto mt-24 grid max-w-5xl gap-12 sm:grid-cols-3">
+            <div data-reveal>
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /><path d="M12 22V12" /><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /><path d="m7.5 4.27 9 5.15" />
+              </svg>
+              <p class="caption mt-6"><b>Только изменённые моды.</b> Каждый мод — пакет с хэшем содержимого. Не менялся — заново не качается.</p>
+            </div>
+            <div data-reveal style="--delay: 60ms">
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /><path d="m9 12 2 2 4-4" />
+              </svg>
+              <p class="caption mt-6"><b>Без полуустановленных модов.</b> Распаковка в сторону, проверка хэша, потом замена. Сбой посреди ничего не сломает.</p>
+            </div>
+            <div data-reveal style="--delay: 120ms">
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /><path d="M12 9v4" /><path d="M12 17h.01" />
+              </svg>
+              <p class="caption mt-6"><b>Версия игры под контролем.</b> Игра обновилась, а сборка ещё нет — лаунчер предупредит, что патч не тот.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="yours" class="py-28 sm:py-36">
+        <div class="mx-auto max-w-[1240px] px-5">
+          <div class="text-center">
+            <h2 data-reveal class="headline text-4xl sm:text-5xl lg:text-[64px]">
+              Ваши моды —<br /><span class="text-faint">только ваши.</span>
+            </h2>
+            <p data-reveal style="--delay: 60ms" class="mx-auto mt-5 max-w-xl text-lg text-muted">
+              Всё, что вы поставили сами, живёт в разделе LYNO USER MODS. Обновление сборки его не касается.
+            </p>
+          </div>
+          <div class="mt-14 grid gap-5 lg:grid-cols-2">
+            <div data-reveal>
+              <div class="stage flex h-[420px] items-center justify-center px-6 sm:h-[480px]">
+                <div data-dither data-zoom="2.2" data-focus="0.8,0.2" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+                <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+                <img src="./screens/inbox.webp" width="840" height="662" alt="Уведомление: ваша копия мода выключена" class="shot w-full max-w-[400px] rounded-xl" loading="lazy" />
+              </div>
+              <p class="caption mt-5 px-2"><b>Ваша копия в сохранности.</b> Мод вошёл в сборку — работает её версия, а ваша остаётся на диске выключенной с пометкой «(ваш)».</p>
+            </div>
+            <div data-reveal style="--delay: 80ms">
+              <div class="stage flex h-[420px] items-center justify-center px-6 sm:h-[480px]">
+                <div data-dither data-zoom="1.8" data-focus="0.1,0.9" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+                <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+                <img src="./screens/history.webp" width="1344" height="708" alt="История списка модов" class="shot w-full max-w-[540px] rounded-xl" loading="lazy" />
+              </div>
+              <p class="caption mt-5 px-2"><b>История списка.</b> Перед каждым изменением лаунчер запоминает порядок и включённость модов. Вернуть — одной кнопкой.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="more" class="py-28 sm:py-36" data-carousel>
+        <div class="mx-auto max-w-[1240px] px-5 text-center">
+          <h2 data-reveal class="headline text-4xl sm:text-5xl lg:text-[64px]">
+            Это ещё не всё.<br /><span class="text-faint">Далеко не всё.</span>
+          </h2>
+          <a data-reveal href="https://github.com/ItsLyno/Tessera#статус" class="link-accent mt-5 inline-block">Все возможности ›</a>
+        </div>
+        <div data-track class="mt-14 flex snap-x snap-mandatory gap-5 overflow-x-auto px-[max(1.25rem,calc((100vw-1200px)/2))] pb-2 [scroll-padding-inline:max(1.25rem,calc((100vw-1200px)/2))]">
+          <article class="w-[86vw] max-w-[820px] shrink-0 snap-start">
+            <div class="stage flex aspect-[16/10] items-center justify-center p-6 sm:p-10">
+              <div data-dither data-zoom="1.4" data-focus="0.7,0.6" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+              <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+              <img src="./screens/fomod.webp" width="2048" height="1280" alt="Мастер установки FOMOD" class="shot max-h-full w-auto max-w-full rounded-xl" loading="lazy" />
+            </div>
+            <p class="caption mt-5 px-2"><b>FOMOD-установщики.</b> Свой мастер выбора вариантов. Выбор запоминается и повторяется при обновлении мода.</p>
+          </article>
+          <article class="w-[86vw] max-w-[820px] shrink-0 snap-start">
+            <div class="stage flex aspect-[16/10] items-center justify-center p-6 sm:p-10">
+              <div data-dither data-zoom="2" data-focus="0.3,0.1" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+              <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+              <img src="./screens/problems.webp" width="1536" height="1384" alt="Ошибки последнего запуска" class="shot max-h-full w-auto max-w-full rounded-xl" loading="lazy" />
+            </div>
+            <p class="caption mt-5 px-2"><b>Разбор логов.</b> После игры — ошибки redscript, RED4ext и CET с модом, на который они указывают.</p>
+          </article>
+          <article class="w-[86vw] max-w-[820px] shrink-0 snap-start">
+            <div class="stage flex aspect-[16/10] items-center justify-center p-6 sm:p-10">
+              <div data-dither data-zoom="1.5" data-focus="0.9,0.4" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+              <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+              <img src="./screens/conflicts.webp" width="2432" height="1472" alt="Конфликты модов" class="shot max-h-full w-auto max-w-full rounded-xl" loading="lazy" />
+            </div>
+            <p class="caption mt-5 px-2"><b>Конфликты модов.</b> Какие моды заменяют файлы друг друга и что в итоге попадает в игру.</p>
+          </article>
+          <article class="w-[86vw] max-w-[820px] shrink-0 snap-start">
+            <div class="stage flex aspect-[16/10] items-center justify-center p-6 sm:p-10">
+              <div data-dither data-zoom="1.7" data-focus="0.4,0.8" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+              <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+              <img src="./screens/integrity.webp" width="2048" height="1472" alt="Проверка файлов модов" class="shot max-h-full w-auto max-w-full rounded-xl" loading="lazy" />
+            </div>
+            <p class="caption mt-5 px-2"><b>Проверка файлов.</b> Находит повреждённые моды и докачивает только их. Ваши настройки модов поломкой не считаются.</p>
+          </article>
+          <article class="w-[86vw] max-w-[820px] shrink-0 snap-start">
+            <div class="stage flex aspect-[16/10] items-center justify-center p-6 sm:p-10">
+              <div data-dither data-zoom="2.4" data-focus="0.6,0.5" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+              <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_55%_55%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+              <img src="./screens/programs.webp" width="576" height="212" alt="Программы из MO2" class="shot w-full max-w-[420px] rounded-xl" loading="lazy" />
+            </div>
+            <p class="caption mt-5 px-2"><b>Программы из MO2.</b> REDmod, WolvenKit и всё, что настроено в Mod Organizer 2, запускается прямо из лаунчера.</p>
+          </article>
+        </div>
+        <div class="mx-auto mt-8 flex max-w-[1240px] items-center justify-between px-5">
+          <div class="flex h-9 items-center gap-2 rounded-full border border-line bg-surface px-4">
+            <button data-dot aria-label="FOMOD-установщики" class="cursor-pointer"></button>
+            <button data-dot aria-label="Разбор логов" class="cursor-pointer"></button>
+            <button data-dot aria-label="Конфликты модов" class="cursor-pointer"></button>
+            <button data-dot aria-label="Проверка файлов" class="cursor-pointer"></button>
+            <button data-dot aria-label="Программы из MO2" class="cursor-pointer"></button>
+          </div>
+          <div class="flex gap-2">
+            <button data-prev aria-label="Назад" class="flex size-9 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-fg">
+              <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+            </button>
+            <button data-next aria-label="Вперёд" class="flex size-9 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-fg">
+              <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section id="authors" class="py-28 sm:py-36">
+        <div class="mx-auto max-w-[1240px] px-5">
+          <div class="text-center">
+            <h2 data-reveal class="headline text-4xl sm:text-5xl lg:text-[64px]">
+              Своя сборка.<br /><span class="text-faint">Раздача через GitHub.</span>
+            </h2>
+            <p data-reveal style="--delay: 60ms" class="mx-auto mt-5 max-w-xl text-lg text-muted">
+              Режим автора выпускает сборку прямо из вашего MO2. Хостинг не нужен: игроки качают пакеты из релизов репозитория.
+            </p>
+          </div>
+          <div data-reveal class="stage mt-14 flex h-[420px] items-center justify-center px-5 sm:h-[540px]">
+            <div data-dither data-zoom="1.3" data-focus="0.5,0.9" class="absolute inset-0 -z-10" style="--dither-opacity: 0.55"></div>
+            <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_50%_50%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+            <img src="./screens/releasecard.webp" width="1536" height="528" alt="Изменения в списке модов перед выпуском" class="shot w-full max-w-[768px] rounded-xl" loading="lazy" />
+          </div>
+          <div class="mx-auto mt-24 grid max-w-5xl gap-12 sm:grid-cols-3">
+            <div data-reveal>
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" />
+              </svg>
+              <p class="caption mt-6"><b>Заливаются только изменения.</b> Мод, который не менялся, остаётся ссылкой на старый релиз.</p>
+            </div>
+            <div data-reveal style="--delay: 60ms">
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M10 2v7.31" /><path d="M14 9.3V1.99" /><path d="M8.5 2h7" /><path d="M14 9.3a6.5 6.5 0 1 1-4 0" /><path d="M5.52 16h12.96" />
+              </svg>
+              <p class="caption mt-6"><b>Сначала beta.</b> Проверьте сборку на себе и тестерах, потом выпустите её для всех.</p>
+            </div>
+            <div data-reveal style="--delay: 120ms">
+              <svg viewBox="0 0 24 24" class="size-9 text-fg" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5" />
+              </svg>
+              <p class="caption mt-6"><b>Манифест — последним.</b> Игроки увидят новую версию, только когда каждая её часть доступна для загрузки.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" class="py-28 sm:py-36">
+        <div class="mx-auto max-w-3xl px-5">
+          <h2 data-reveal class="headline text-center text-4xl sm:text-5xl lg:text-[64px]">
+            Вопросы?<br /><span class="text-faint">Ответы.</span>
+          </h2>
+          <div data-reveal style="--delay: 60ms" class="mt-14 border-t border-line">
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Это бесплатно?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Да. И лаунчер, и сборка бесплатны, код лежит на GitHub. Моды качаются с GitHub Releases, а не с чужих зеркал.</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Нужен ли свой Mod Organizer 2?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Нет. Сборка приходит со своим портативным MO2. Для своих модов лаунчер скачает MO2 сам или подхватит ваш, если указать к нему путь.</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Что будет с модами, которые я поставил сам?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Ничего. Они остаются в разделе LYNO USER MODS. Если обновление приносит мод, который у вас уже стоит, работает версия сборки, а ваша копия остаётся на диске выключенной с пометкой «(ваш)».</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Какие игры поддерживаются?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Cyberpunk 2077 (с ней идёт сборка LYNO//HARDWIRED), The Witcher 3 и Stardew Valley. Другие игры добавляются плагином: как найти игру, какие файлы чьи и где она на Nexus.</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Нужен ли аккаунт Nexus Mods?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Для сборки — нет. Аккаунт нужен для каталога, отслеживания версий и кнопки «Mod Manager Download». Без Premium Nexus отдаёт файлы только через сайт: лаунчер откроет страницу файлов, а загрузку подхватит сам.</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Что-то сломалось. Куда писать?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Соберите в лаунчере отчёт для автора: логи лаунчера, MO2 и модов вместе с состоянием установки придут одним архивом. Приложите его к issue на GitHub.</p>
+            </details>
+            <details class="border-b border-line">
+              <summary class="flex cursor-pointer items-center justify-between gap-6 py-5 text-[17px] font-medium">
+                Работает только на Windows?
+                <svg data-chevron viewBox="0 0 24 24" class="size-4 shrink-0 text-muted transition-transform" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14" /><path d="M12 5v14" /></svg>
+              </summary>
+              <p class="pb-6 leading-relaxed text-muted">Да, как и Mod Organizer 2. Лаунчер обновляется сам: новые версии подписаны и ставятся из него же.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="pt-12 pb-28 sm:pb-36">
+        <div class="mx-auto max-w-[1240px] px-5">
+          <div data-reveal class="stage px-6 py-28 text-center sm:py-36">
+            <div data-dither="waves" class="absolute inset-0 -z-10" style="--dither-opacity: 0.9"></div>
+            <div class="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_45%_50%_at_50%_50%,rgb(0_0_0/0.8),transparent)]"></div>
+            <h2 class="headline mx-auto max-w-3xl text-4xl sm:text-5xl lg:text-[64px]">
+              Хватит собирать моды руками.<br /><span class="text-accent">Пора играть.</span>
+            </h2>
+            <div class="mt-10 flex flex-wrap items-center justify-center gap-3">
+              <a data-download href="https://github.com/ItsLyno/Tessera/releases" class="btn btn-primary">
+                Скачать для Windows
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" />
+                </svg>
+              </a>
+              <a href="https://github.com/ItsLyno/Tessera/releases" class="btn btn-secondary">Все релизы</a>
+            </div>
+            <p class="mt-5 text-[13px] text-muted">Бесплатно · Windows · <span data-version>последняя версия</span></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="border-t border-line">
+      <div class="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-6 px-5 py-10">
+        <div class="flex items-center gap-4">
+          <span data-logo class="block h-3.5 text-accent [&>svg]:h-full [&>svg]:w-auto"></span>
+          <span class="text-xs text-faint">© 2026</span>
+        </div>
+        <nav class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted">
+          <a href="https://github.com/ItsLyno/Tessera" class="hover:text-fg">GitHub</a>
+          <a href="https://github.com/ItsLyno/Tessera/releases" class="hover:text-fg">Релизы</a>
+          <a href="https://github.com/ItsLyno/Tessera/issues" class="hover:text-fg">Сообщить о проблеме</a>
+        </nav>
+        <p class="w-full text-xs text-faint">Tessera не связана с Mod Organizer 2, Nexus Mods и CD PROJEKT RED. Названия игр принадлежат их правообладателям.</p>
+      </div>
+    </footer>
+  </body>
+</html>
