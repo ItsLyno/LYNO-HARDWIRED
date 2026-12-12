@@ -362,7 +362,7 @@ impl NexusApi {
     }
 }
 
-pub const CATALOG_PAGE: u64 = 20;
+pub const CATALOG_PAGE: u64 = 30;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -761,7 +761,7 @@ mod tests {
         assert_eq!(v["filter"]["nameStemmed"], serde_json::json!([{ "value": "vehicle", "op": "MATCHES" }]));
         assert_eq!(v["filter"]["adultContent"], serde_json::json!([{ "value": false, "op": "EQUALS" }]));
         assert_eq!(v["sort"], serde_json::json!([{ "updatedAt": { "direction": "DESC" } }]));
-        assert_eq!((v["offset"].as_u64(), v["count"].as_u64()), (Some(40), Some(CATALOG_PAGE)));
+        assert_eq!((v["offset"].as_u64(), v["count"].as_u64()), (Some(40), Some(30)));
 
         let all = CatalogQuery { text: " ".into(), adult: true, ..CatalogQuery::default() };
         let v = catalog_variables("cyberpunk2077", &all, 0);

@@ -1008,7 +1008,7 @@ export const mock = {
       .filter((m) => (query.adult || !m.adult) && m.name.toLowerCase().includes(text))
       .filter((m) => query.category === null || m.category === query.category)
       .sort((a, b) => (query.sort === "endorsements" ? b.endorsements - a.endorsements : b.updatedAt.localeCompare(a.updatedAt)));
-    return { game: "cyberpunk2077", total: found.length, mods: found.slice(query.offset, query.offset + 20) };
+    return { game: "cyberpunk2077", total: found.length, mods: found.slice(query.offset, query.offset + 30) };
   },
   nexusCatalogFacets: async (adult: boolean): Promise<CatalogFacets> => {
     await delay(200);
