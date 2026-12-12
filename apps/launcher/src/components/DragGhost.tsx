@@ -78,17 +78,13 @@ export function DragGhost() {
       const spot = resolveDropSpot(e.clientX, e.clientY);
       useApp.setState({ drag: null });
       if (!d || !spot) return;
-      const { run, refreshUserMods, refreshBuild, installArchive } = useApp.getState();
+      const { run, refreshLocalMods, installArchive } = useApp.getState();
       const files = d.files ?? [d.file];
       if (!d.move) void installArchive(d.file, spot.after);
       else if (!(spot.after && files.includes(spot.after))) {
         void run(async () => {
-          let after = spot.after;
-          for (const f of files) {
-            await api.moveUserMod(f, after);
-            after = f;
-          }
-          await Promise.all([refreshUserMods(), refreshBuild()]);
+          await api.moveUserMods(files, spot.after);
+          await refreshLocalMods();
         });
       }
     };

@@ -964,7 +964,38 @@ pub fn move_any(list: &mut ModList, name: &str, after: Option<&str>) -> bool {
     true
 }
 
-/// Categories travel with their mods and land between categories, never splitting another one.
+pub fn move_entries(list: &mut ModList, has_build: bool, managed: impl Fn(&str) -> bool, names: &[String], after: Option<&str>) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let mut next = list.clone();
+    let mut cursor = after;
+    for name in names {
+        if !move_entry(&mut next, has_build, &managed, name, cursor) {
+            return false;
+        }
+        cursor = Some(name.as_str());
+    }
+    *list = next;
+    true
+}
+
+pub fn move_many_any(list: &mut ModList, names: &[String], after: Option<&str>) -> bool {
+    if names.is_empty() {
+        return false;
+    }
+    let mut next = list.clone();
+    let mut cursor = after;
+    for name in names {
+        if !move_any(&mut next, name, cursor) {
+            return false;
+        }
+        cursor = Some(name.as_str());
+    }
+    *list = next;
+    true
+}
+
 fn move_separator(list: &mut ModList, from: usize, mut to: usize) -> bool {
     let end = (from + 1..list.entries.len()).find(|&i| list.entries[i].is_separator()).unwrap_or(list.entries.len());
     if (from..=end).contains(&to) {
@@ -1488,6 +1519,24 @@ mod tests {
         assert!(move_entry(&mut l, false, |_| false, "B", Some("nothing")));
         assert_eq!(order(&l), ["DLC: EP1", "B", "A"]);
         assert!(!move_entry(&mut l, false, |_| false, "DLC: EP1", None));
+    }
+
+    #[test]
+    fn moves_multiple_entries_as_a_block() {
+        let list = |text: &str| ModList::parse(text, Path::new("modlist.txt")).unwrap();
+        let order = |l: &ModList| l.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        let managed = |n: &str| n.starts_with("Build");
+        let mut l = list("+D\n+C\n+B\n+A\n-LYNO USER MODS_separator\n+Build\n");
+        let block = vec!["A".to_owned(), "C".to_owned()];
+        assert!(move_entries(&mut l, true, managed, &block, Some("D")));
+        assert_eq!(order(&l), ["Build", "LYNO USER MODS_separator", "B", "D", "A", "C"]);
+
+        let blocked = vec!["Build".to_owned()];
+        assert!(!move_entries(&mut l, true, managed, &blocked, None));
+
+        let author_block = vec!["Build".to_owned(), "B".to_owned()];
+        assert!(move_many_any(&mut l, &author_block, Some("A")));
+        assert_eq!(order(&l), ["LYNO USER MODS_separator", "D", "A", "Build", "B", "C"]);
     }
 
     #[test]

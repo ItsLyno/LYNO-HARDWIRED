@@ -148,6 +148,7 @@ interface AppStore {
   setRootJob: (id: number | null) => void;
   refreshDownloads: () => Promise<void>;
   refreshUserMods: () => Promise<void>;
+  refreshLocalMods: () => Promise<void>;
   /** Archives waiting for the player to name the mod (first one asked). */
   installAsks: InstallAsk[];
   /** A file name in MO2's downloads or a path from Explorer, installed once `answerInstall` names it. */
@@ -412,8 +413,8 @@ export const useApp = create<AppStore>((set, get) => ({
   onUpdateFinished: (ok, error) => {
     set({ progress: null, error: error });
     if (ok || error) void get().refreshBuild();
+    else void get().refreshUserMods();
     void get().refreshStatus();
-    void get().refreshUserMods();
     void get().refreshRequires();
   },
   run: async (action) => {
@@ -533,9 +534,28 @@ export const useApp = create<AppStore>((set, get) => ({
     }
   },
   refreshUserMods: async () => {
-    // overwrite/ is the bottom of the player's list in MO2 too.
     const [userMods, overwrite] = await Promise.all([api.userMods().catch(() => []), api.overwriteInfo().catch(() => null)]);
     set({ userMods, overwrite });
+  },
+  refreshLocalMods: async () => {
+    const [buildRes, userMods, overwrite] = await Promise.all([
+      api.localBuild().then(
+        (b) => ({ ok: true as const, build: b }),
+        () => ({ ok: false as const }),
+      ),
+      api.userMods().catch(() => [] as UserRow[]),
+      api.overwriteInfo().catch(() => null),
+    ]);
+    if (buildRes.ok) {
+      set((s) => ({
+        build: buildRes.build ?? (activeInstance(s.settings)?.build ? s.build : null),
+        buildError: buildRes.build ? null : s.buildError,
+        userMods,
+        overwrite,
+      }));
+    } else {
+      set({ userMods, overwrite });
+    }
   },
   installArchive: async (file, after) => {
     // As in MO2, every install asks for the mod's name first. Unknown target (unreadable archive, no build, a core
@@ -588,7 +608,6 @@ export const useApp = create<AppStore>((set, get) => ({
     void get().refreshBuild();
     void get().refreshNexus();
     void get().refreshDownloads();
-    void get().refreshUserMods();
     return true;
   },
   clearError: () => set({ error: null }),

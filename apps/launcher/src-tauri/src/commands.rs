@@ -372,62 +372,21 @@ fn build_rows(
     rows
 }
 
-/// Fetches the latest manifest from GitHub and compares it with what is installed.
-/// Falls back to the installed manifest when offline. `None` for the player's own MO2.
-#[tauri::command]
-pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
-    let state = app.state::<AppState>();
-    let settings = state.settings.lock().unwrap().clone();
-    if !settings.build() {
-        *state.manifest.lock().unwrap() = None;
-        return Ok(None);
-    }
-    let game = state.game();
-    let urls = settings.channel_urls(game);
-    if urls.is_empty() {
-        return Err(format!("У {} нет сборки, которую ставит лаунчер", game.name));
-    }
-    let remote = tauri::async_runtime::spawn_blocking(move || {
-        let dl = Downloader::new();
-        let (last, rest) = urls.split_last().expect("channel_urls is never empty");
-        // Only a missing manifest falls through to the next channel (no beta published yet).
-        for url in rest {
-            match dl.get_text(url) {
-                Err(lyno_core::Error::Download(e)) if e.contains("HTTP 404") => log::info!("no manifest at {url}, trying the release one"),
-                other => return Manifest::from_json(&other?),
-            }
-        }
-        Manifest::from_json(&dl.get_text(last)?)
-    })
-    .await
-    .map_err(err)?;
-
-    let inst = Instance::new(&settings.instance_dir);
-    if let Err(e) = &remote {
-        log::warn!("manifest {:?}: {e}", settings.channel_url(game));
-    }
-    let (manifest, online) = match remote {
-        Ok(m) => (m, true),
-        Err(e) => match installed_manifest(&inst) {
-            Some(m) => (m, false),
-            None if matches!(e, lyno_core::Error::Download(_)) => return Err(format!("Не удалось загрузить манифест сборки: {e}")),
-            None => return Err(err(e)),
-        },
-    };
-    if manifest.game != game.id {
-        return Err(format!("Сборка в канале обновлений для другой игры ({}), а не для {}", manifest.game, game.name));
-    }
-    *state.manifest.lock().unwrap() = online.then(|| manifest.clone());
-
+fn build_info_for(
+    inst: &Instance,
+    game: &Game,
+    manifest: &Manifest,
+    online: bool,
+    author_mode: bool,
+) -> CmdResult<BuildInfo> {
     let current = ModList::load(&inst.modlist_path(&manifest.profile)).unwrap_or_default();
-    // A build mod the author deleted in MO2 is a change for the next release, not the player's choice.
-    let installed = match settings.author_mode {
-        true => State::load(&install::state_path(&inst)),
-        false => install::load_state(&inst, &manifest, &current),
+    let installed = match author_mode {
+        true => State::load(&install::state_path(inst)),
+        false => install::load_state(inst, manifest, &current),
     }
     .map_err(err)?;
-    let plan = plan::plan(&manifest, &installed, &current);
-    let downloaded = install::cached_bytes(&inst, &manifest, &plan);
+    let plan = plan::plan(manifest, &installed, &current);
+    let downloaded = install::cached_bytes(inst, manifest, &plan);
     log::info!(
         "build {} (installed {:?}, online {online}): {} action(s), {} bytes to download, {downloaded} of them cached",
         manifest.build_version,
@@ -436,7 +395,6 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
         plan.download_size
     );
 
-    // A repair-only run over an old state.json starts a record from a version to itself.
     let last_update = installed
         .last_update
         .as_ref()
@@ -456,7 +414,6 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
             id: m.id.clone(),
             name: m.name.clone(),
             title: m.title.clone(),
-            // Builds published before `meta::display_version` carry MO2's padded `1.35.0`.
             version: m.version.as_deref().map(lyno_core::meta::display_version),
             author: m.author.clone(),
             nexus_url: m.nexus.as_ref().map(|n| n.url()),
@@ -474,7 +431,6 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
         }
     };
     let mods = match installed.build_version {
-        // First install: nothing in MO2 yet, the list is the manifest's.
         None => manifest
             .mods
             .iter()
@@ -483,17 +439,16 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
                 ModEntry::Mod(m) => spec_row(m),
             })
             .collect(),
-        Some(_) => build_rows(&inst, app.state::<AppState>().game(), &manifest, &installed, &current, settings.author_mode, spec_row),
+        Some(_) => build_rows(inst, game, manifest, &installed, &current, author_mode, spec_row),
     };
 
-    Ok(Some(BuildInfo {
+    Ok(BuildInfo {
         name: manifest.name.clone(),
         latest_version: manifest.build_version.clone(),
         installed_version: installed.build_version.clone(),
         game_version: manifest.game_version.clone(),
         changelog: manifest.changelog.clone(),
         mods,
-        // A metadata-only release still needs to be adopted and stamped locally.
         up_to_date: plan.is_up_to_date() && installed.build_version.as_deref() == Some(manifest.build_version.as_str()),
         changes: plan.actions.len(),
         repairs: plan
@@ -526,7 +481,85 @@ pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
                 .collect();
             Some(LastUpdateInfo { from: u.from.clone()?, to: u.to.clone(), removed: u.removed.clone(), own_copies })
         }),
-    }))
+    })
+}
+
+#[tauri::command]
+pub async fn fetch_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().unwrap().clone();
+    if !settings.build() {
+        *state.manifest.lock().unwrap() = None;
+        return Ok(None);
+    }
+    let game = state.game();
+    let urls = settings.channel_urls(game);
+    if urls.is_empty() {
+        return Err(format!("У {} нет сборки, которую ставит лаунчер", game.name));
+    }
+    let remote = tauri::async_runtime::spawn_blocking(move || {
+        let dl = Downloader::new();
+        let (last, rest) = urls.split_last().expect("channel_urls is never empty");
+        for url in rest {
+            match dl.get_text(url) {
+                Err(lyno_core::Error::Download(e)) if e.contains("HTTP 404") => log::info!("no manifest at {url}, trying the release one"),
+                other => return Manifest::from_json(&other?),
+            }
+        }
+        Manifest::from_json(&dl.get_text(last)?)
+    })
+    .await
+    .map_err(err)?;
+
+    let inst = Instance::new(&settings.instance_dir);
+    if let Err(e) = &remote {
+        log::warn!("manifest {:?}: {e}", settings.channel_url(game));
+    }
+    let (manifest, online) = match remote {
+        Ok(m) => (m, true),
+        Err(e) => match installed_manifest(&inst) {
+            Some(m) => (m, false),
+            None if matches!(e, lyno_core::Error::Download(_)) => return Err(format!("Не удалось загрузить манифест сборки: {e}")),
+            None => return Err(err(e)),
+        },
+    };
+    if manifest.game != game.id {
+        return Err(format!("Сборка в канале обновлений для другой игры ({}), а не для {}", manifest.game, game.name));
+    }
+    *state.manifest.lock().unwrap() = online.then(|| manifest.clone());
+    let author_mode = settings.author_mode;
+    tauri::async_runtime::spawn_blocking(move || build_info_for(&inst, game, &manifest, online, author_mode))
+        .await
+        .map_err(err)?
+        .map(Some)
+}
+
+#[tauri::command]
+pub async fn local_build(app: AppHandle) -> CmdResult<Option<BuildInfo>> {
+    let state = app.state::<AppState>();
+    let settings = state.settings.lock().unwrap().clone();
+    if !settings.build() {
+        return Ok(None);
+    }
+    let game = state.game();
+    let cached = state.manifest.lock().unwrap().clone();
+    let inst = Instance::new(&settings.instance_dir);
+    let author_mode = settings.author_mode;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (manifest, online) = match cached {
+            Some(m) => (m, true),
+            None => match installed_manifest(&inst) {
+                Some(m) => (m, false),
+                None => return Ok(None),
+            },
+        };
+        if manifest.game != game.id {
+            return Ok(None);
+        }
+        build_info_for(&inst, game, &manifest, online, author_mode).map(Some)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[derive(Clone, Serialize)]
@@ -907,66 +940,72 @@ pub enum UserRow {
     },
 }
 
-/// The player's own mods: not in the manifest, so the build's list doesn't show them.
-/// Their section, and their mods still among the build's: their version of a build mod, or one put
-/// there in MO2 (`plan::target_modlist` moves it to the section with the next update).
 #[tauri::command]
-pub fn user_mods(state: TauriState<'_, AppState>) -> CmdResult<Vec<UserRow>> {
+pub async fn user_mods(app: AppHandle) -> CmdResult<Vec<UserRow>> {
+    let state = app.state::<AppState>();
     let game = state.game();
     let settings = state.settings.lock().unwrap().clone();
-    let inst = Instance::new(&settings.instance_dir);
-    let path = inst.modlist_path(&profile(&inst));
-    if !path.is_file() {
-        return Ok(Vec::new());
-    }
-    let list = ModList::load(&path).map_err(err)?;
-    let (build, user) = match install::has_build(&inst) {
-        true => {
-            let (build, user) = lyno_core::publish::split_user_section(&list);
-            (build, user.get(1..).unwrap_or_default())
-        }
-        false => (&[][..], &list.entries[..]),
-    };
-    // The author's mods in the build section are the next release: the build's list shows them.
-    let manifest = match settings.author_mode {
+    let cached_manifest = match settings.author_mode {
         true => None,
-        false => state.manifest.lock().unwrap().clone().or_else(|| installed_manifest(&inst)),
+        false => state.manifest.lock().unwrap().clone(),
     };
-    let installed = State::load(&install::state_path(&inst)).map_err(err)?;
-    let row = |e: &Entry, after: Option<String>| {
-        let meta = inst.mods_dir().join(&e.name).join("meta.ini");
-        let meta = lyno_core::meta::ModMeta::load(&meta).unwrap_or_default();
-        match e.separator_title() {
-            Some(title) => UserRow::Separator { title: title.to_owned(), color: meta.color },
-            None => {
-                let game = meta.nexus_game(game);
-                UserRow::Mod {
-                    name: e.name.clone(),
-                    enabled: e.state == EntryState::Enabled,
-                    version: meta.version,
-                    nexus_url: meta.mod_id.map(|id| format!("https://www.nexusmods.com/{game}/mods/{id}")),
-                    after,
-                    build_id: manifest
-                        .as_ref()
-                        .and_then(|m| m.mod_specs().find(|m| m.name == e.name && plan::is_removed(m, &installed)))
-                        .map(|m| m.id.clone()),
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&settings.instance_dir);
+        let path = inst.modlist_path(&profile(&inst));
+        if !path.is_file() {
+            return Ok(Vec::new());
+        }
+        let list = ModList::load(&path).map_err(err)?;
+        let installed = State::load(&install::state_path(&inst)).map_err(err)?;
+        let has_build = installed.build_version.is_some();
+        let (build, user) = match has_build {
+            true => {
+                let (build, user) = lyno_core::publish::split_user_section(&list);
+                (build, user.get(1..).unwrap_or_default())
+            }
+            false => (&[][..], &list.entries[..]),
+        };
+        let manifest = match settings.author_mode {
+            true => None,
+            false => cached_manifest.or_else(|| installed_manifest(&inst)),
+        };
+        let row = |e: &Entry, after: Option<String>| {
+            let meta = inst.mods_dir().join(&e.name).join("meta.ini");
+            let meta = lyno_core::meta::ModMeta::load(&meta).unwrap_or_default();
+            match e.separator_title() {
+                Some(title) => UserRow::Separator { title: title.to_owned(), color: meta.color },
+                None => {
+                    let game = meta.nexus_game(game);
+                    UserRow::Mod {
+                        name: e.name.clone(),
+                        enabled: e.state == EntryState::Enabled,
+                        version: meta.version,
+                        nexus_url: meta.mod_id.map(|id| format!("https://www.nexusmods.com/{game}/mods/{id}")),
+                        after,
+                        build_id: manifest
+                            .as_ref()
+                            .and_then(|m| m.mod_specs().find(|m| m.name == e.name && plan::is_removed(m, &installed)))
+                            .map(|m| m.id.clone()),
+                    }
+                }
+            }
+        };
+        let mut rows = Vec::new();
+        if let Some(manifest) = manifest.as_ref().filter(|_| !build.is_empty()) {
+            let mut anchor = String::new();
+            for e in build.iter().filter(|e| e.state != EntryState::Unmanaged) {
+                if !e.is_separator() && plan::is_players(manifest, &installed, e) {
+                    rows.push(row(e, Some(anchor.clone())));
+                } else {
+                    anchor = e.name.clone();
                 }
             }
         }
-    };
-    let mut rows = Vec::new();
-    if let Some(manifest) = manifest.as_ref().filter(|_| !build.is_empty()) {
-        let mut anchor = String::new();
-        for e in build.iter().filter(|e| e.state != EntryState::Unmanaged) {
-            if !e.is_separator() && plan::is_players(manifest, &installed, e) {
-                rows.push(row(e, Some(anchor.clone())));
-            } else {
-                anchor = e.name.clone();
-            }
-        }
-    }
-    rows.extend(user.iter().filter(|e| e.state != EntryState::Unmanaged).map(|e| row(e, None)));
-    Ok(rows)
+        rows.extend(user.iter().filter(|e| e.state != EntryState::Unmanaged).map(|e| row(e, None)));
+        Ok(rows)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// A folder as the list shows it: a separator by its title.
@@ -979,7 +1018,78 @@ fn switch_label(folder: &str, enabled: bool) -> String {
     format!("Перед {} «{folder}»", if enabled { "включением" } else { "выключением" })
 }
 
-/// Switches a mod of the player's own section on or off.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModSwitch {
+    id: Option<String>,
+    folder: String,
+    enabled: bool,
+}
+
+#[tauri::command]
+pub async fn set_mods_enabled(app: AppHandle, changes: Vec<ModSwitch>) -> CmdResult<()> {
+    if changes.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    if state.update.lock().unwrap().is_some() {
+        return Err("Дождитесь окончания обновления сборки".into());
+    }
+    let settings = state.settings.lock().unwrap().clone();
+    let cached_manifest = state.manifest.lock().unwrap().clone();
+    let game_proc = state.game().detect.process_name().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        if process_running_pair(&game_proc) != (false, false) {
+            return Err("Закройте игру и Mod Organizer 2, чтобы включать и выключать моды".into());
+        }
+        let inst = Instance::new(&settings.instance_dir);
+        not_in_coop(&inst)?;
+        let prof = profile(&inst);
+        let path = inst.modlist_path(&prof);
+        let mut list = ModList::load(&path).map_err(err)?;
+        let installed = State::load(&install::state_path(&inst)).map_err(err)?;
+        let need_manifest = !settings.author_mode && changes.iter().any(|c| c.id.is_some());
+        let manifest = if need_manifest {
+            Some(cached_manifest.or_else(|| installed_manifest(&inst)).ok_or("Сборка не установлена")?)
+        } else {
+            None
+        };
+        for change in &changes {
+            if let (false, Some(id)) = (settings.author_mode, change.id.as_deref()) {
+                plan::set_enabled(manifest.as_ref().unwrap(), &installed, &mut list, id, change.enabled).map_err(|e| {
+                    log::warn!("set_mod_enabled {id}: {e}");
+                    e.to_string()
+                })?;
+            } else {
+                let entry = list
+                    .entries
+                    .iter_mut()
+                    .find(|e| {
+                        e.name == change.folder
+                            && !e.is_separator()
+                            && e.state != EntryState::Unmanaged
+                            && (settings.author_mode || !installed.is_managed_folder(&e.name))
+                    })
+                    .ok_or("Это не ваш мод: моды сборки включаются в её списке")?;
+                entry.state = if change.enabled { EntryState::Enabled } else { EntryState::Disabled };
+            }
+        }
+        let label = match changes.as_slice() {
+            [one] => switch_label(&one.folder, one.enabled),
+            many => format!(
+                "Перед {} {} модов",
+                if many[0].enabled { "включением" } else { "выключением" },
+                many.len()
+            ),
+        };
+        snapshot(&inst, &prof, &label, true);
+        list.save(&path).map_err(err)?;
+        Ok(())
+    })
+    .await
+    .map_err(err)?
+}
+
 #[tauri::command]
 pub fn set_user_mod_enabled(state: TauriState<'_, AppState>, folder: String, enabled: bool) -> CmdResult<()> {
     if state.update.lock().unwrap().is_some() {
@@ -1166,8 +1276,55 @@ fn separator_folder(title: &str) -> CmdResult<String> {
     Ok(Entry::separator(title).name)
 }
 
-/// Drags a mod or separator of the player below `after` (`None`: the end), in the current
-/// profile only: the order is a profile's, as in MO2. Within their section, over the build; the author's anywhere.
+#[tauri::command]
+pub async fn move_user_mods(app: AppHandle, folders: Vec<String>, after: Option<String>) -> CmdResult<()> {
+    if folders.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    if state.update.lock().unwrap().is_some() {
+        return Err("Дождитесь окончания обновления сборки".into());
+    }
+    let settings = state.settings.lock().unwrap().clone();
+    let game_proc = state.game().detect.process_name().to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        if process_running_pair(&game_proc) != (false, false) {
+            return Err("Закройте игру и Mod Organizer 2, чтобы менять моды".into());
+        }
+        let inst = Instance::new(&settings.instance_dir);
+        not_in_coop(&inst)?;
+        let prof = profile(&inst);
+        let path = inst.modlist_path(&prof);
+        let mut list = ModList::load(&path).map_err(err)?;
+        let installed = State::load(&install::state_path(&inst)).map_err(err)?;
+        let has_build = installed.build_version.is_some();
+        let moved = match settings.author_mode {
+            true => mod_install::move_many_any(&mut list, &folders, after.as_deref()),
+            false => mod_install::move_entries(
+                &mut list,
+                has_build,
+                |f| installed.is_managed_folder(f),
+                &folders,
+                after.as_deref(),
+            ),
+        };
+        if !moved {
+            return Err("Перетаскивать можно только ваши моды: порядок сборки задаёт её автор".into());
+        }
+        let label = match folders.as_slice() {
+            [one] => format!("Перед перемещением «{}»", shown(one)),
+            many => format!("Перед перемещением {} модов", many.len()),
+        };
+        let merge = folders.iter().all(|f| !f.ends_with("_separator"));
+        snapshot(&inst, &prof, &label, merge);
+        list.save(&path).map_err(err)?;
+        log::info!("moved {:?} below {after:?}", folders);
+        Ok(())
+    })
+    .await
+    .map_err(err)?
+}
+
 #[tauri::command]
 pub fn move_user_mod(state: TauriState<'_, AppState>, folder: String, after: Option<String>) -> CmdResult<()> {
     let inst = editable(&state)?;
@@ -1221,12 +1378,16 @@ pub struct OverwriteInfo {
     size: u64,
 }
 
-/// What the game and its tools wrote into MO2's `overwrite/`.
 #[tauri::command]
-pub fn overwrite_info(state: TauriState<'_, AppState>) -> CmdResult<OverwriteInfo> {
-    let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
-    let files = mod_install::overwrite_files(&inst).map_err(err)?;
-    Ok(OverwriteInfo { files: files.len(), size: files.iter().map(|f| f.size).sum() })
+pub async fn overwrite_info(app: AppHandle) -> CmdResult<OverwriteInfo> {
+    let dir = app.state::<AppState>().settings.lock().unwrap().instance_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&dir);
+        let files = mod_install::overwrite_files(&inst).map_err(err)?;
+        Ok(OverwriteInfo { files: files.len(), size: files.iter().map(|f| f.size).sum() })
+    })
+    .await
+    .map_err(err)?
 }
 
 /// MO2's "Create Mod" of `overwrite/`.
@@ -2026,16 +2187,24 @@ fn game_started(game: &Game) -> Option<u64> {
     sys.processes().values().find(|p| p.name().to_string_lossy().eq_ignore_ascii_case(process)).map(|p| p.start_time())
 }
 
-/// Whether the active game and MO2 are running.
-pub(crate) fn running_processes(state: &AppState) -> (bool, bool) {
+fn process_running_pair(game_process: &str) -> (bool, bool) {
     let mut sys = System::new();
     sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    let is_running = |name: &str| {
-        sys.processes()
-            .values()
-            .any(|p| p.name().to_string_lossy().eq_ignore_ascii_case(name))
-    };
-    (is_running(state.game().detect.process_name()), is_running(MO2_PROCESS))
+    let mut game = false;
+    let mut mo2 = false;
+    for p in sys.processes().values() {
+        let name = p.name().to_string_lossy();
+        game |= name.eq_ignore_ascii_case(game_process);
+        mo2 |= name.eq_ignore_ascii_case(MO2_PROCESS);
+        if game && mo2 {
+            break;
+        }
+    }
+    (game, mo2)
+}
+
+pub(crate) fn running_processes(state: &AppState) -> (bool, bool) {
+    process_running_pair(state.game().detect.process_name())
 }
 
 /// Packs logs and install state into a zip on the desktop for the player to

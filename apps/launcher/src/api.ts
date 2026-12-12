@@ -808,6 +808,12 @@ export interface DefaultPaths {
   mo2Dir: string;
 }
 
+export interface ModSwitch {
+  id: string | null;
+  folder: string;
+  enabled: boolean;
+}
+
 export const api = isTauri()
   ? {
       getSettings: () => invoke<Settings>("get_settings"),
@@ -831,6 +837,7 @@ export const api = isTauri()
       getStatus: () => invoke<Status>("get_status"),
       /** Null for the player's own MO2. */
       fetchBuild: () => invoke<BuildInfo | null>("fetch_build"),
+      localBuild: () => invoke<BuildInfo | null>("local_build"),
       startUpdate: () => invoke<void>("start_update"),
       cancelUpdate: () => invoke<void>("cancel_update"),
       /** Null when cancelled. */
@@ -945,6 +952,7 @@ export const api = isTauri()
       installSetRoot: (id: number, root: string) => invoke<void>("install_set_root", { id, root }),
       userMods: () => invoke<UserRow[]>("user_mods"),
       setUserModEnabled: (folder: string, enabled: boolean) => invoke<void>("set_user_mod_enabled", { folder, enabled }),
+      setModsEnabled: (changes: ModSwitch[]) => invoke<void>("set_mods_enabled", { changes }),
       openUserModFolder: (folder: string) => invoke<void>("open_user_mod_folder", { folder }),
       /** The player's own mod, or any in author mode. */
       deleteMod: (folder: string) => invoke<void>("delete_mod", { folder }),
@@ -952,6 +960,7 @@ export const api = isTauri()
       renameMod: (folder: string, name: string) => invoke<void>("rename_mod", { folder, name }),
       /** Within the player's section; `after`: the entry it was dropped below, null for the end. */
       moveUserMod: (folder: string, after: string | null) => invoke<void>("move_user_mod", { folder, after }),
+      moveUserMods: (folders: string[], after: string | null) => invoke<void>("move_user_mods", { folders, after }),
       addSeparator: (title: string, after: string | null) => invoke<void>("add_separator", { title, after }),
       /** `#rrggbb`; null takes the color away. */
       setSeparatorColor: (folder: string, color: string | null) => invoke<void>("set_separator_color", { folder, color }),

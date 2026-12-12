@@ -141,8 +141,8 @@ export function Mods() {
     nexusChecking,
     checkNexus,
     userMods,
-    refreshUserMods,
-    refreshBuild,
+    refreshLocalMods,
+    refreshStatus,
     dragActive,
     dragMove,
     fileOver,
@@ -162,8 +162,8 @@ export function Mods() {
       nexusChecking: s.nexusChecking,
       checkNexus: s.checkNexus,
       userMods: s.userMods,
-      refreshUserMods: s.refreshUserMods,
-      refreshBuild: s.refreshBuild,
+      refreshLocalMods: s.refreshLocalMods,
+      refreshStatus: s.refreshStatus,
       dragActive: s.drag !== null,
       dragMove: !!s.drag?.move,
       fileOver: s.fileOver,
@@ -176,13 +176,15 @@ export function Mods() {
   const reload = useCallback(async () => {
     setReloading(true);
     try {
-      await refreshBuild();
+      await refreshLocalMods();
     } finally {
       setReloading(false);
     }
-  }, [refreshBuild]);
+  }, [refreshLocalMods]);
 
   useEffect(() => {
+    const { build: b, userMods: u } = useApp.getState();
+    if (b !== null || u !== null) void reload();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "F5") return;
       e.preventDefault();
@@ -432,15 +434,18 @@ export function Mods() {
   }, [targets, selected]);
 
   const switchMany = useCallback(
-    (ts: Target[], enabled: boolean) =>
+    (ts: Target[], enabled: boolean) => {
+      const changes = ts
+        .filter((item) => switchable(item) && item.enabled !== enabled)
+        .map((t) => ({ id: t.id, folder: t.folder, enabled }));
+      if (changes.length === 0) return;
       void run(async () => {
-        for (const t of ts.filter((item) => switchable(item) && item.enabled !== enabled)) {
-          if (t.id) await setModEnabled(t.id, enabled);
-          else await api.setUserModEnabled(t.folder, enabled);
-        }
-        await refreshUserMods();
-      }),
-    [run, switchable, setModEnabled, refreshUserMods],
+        await api.setModsEnabled(changes);
+        await refreshLocalMods();
+        void refreshStatus();
+      });
+    },
+    [run, switchable, refreshLocalMods, refreshStatus],
   );
 
   const isBuild = !!activeInstance(settings)?.build;
@@ -1178,12 +1183,12 @@ function ModMenu(props: {
   onDialog: (d: DialogRequest) => void;
   onClose: () => void;
 }) {
-  const { run, settings, userMods, refreshBuild, openSettings, verify } = useApp(
+  const { run, settings, userMods, refreshLocalMods, openSettings, verify } = useApp(
     useShallow((s) => ({
       run: s.run,
       settings: s.settings,
       userMods: s.userMods,
-      refreshBuild: s.refreshBuild,
+      refreshLocalMods: s.refreshLocalMods,
       openSettings: s.openSettings,
       verify: s.verify,
     })),
@@ -1309,7 +1314,7 @@ function ModMenu(props: {
                     onClick: () =>
                       void run(async () => {
                         await api.restoreBuildMod(t.buildId!);
-                        await refreshBuild();
+                        await refreshLocalMods();
                       }),
                   },
                 ]
@@ -1323,7 +1328,7 @@ function ModMenu(props: {
                   onClick: () =>
                     void run(async () => {
                       await api.restoreBuildMod(t.id!);
-                      await refreshBuild();
+                      await refreshLocalMods();
                     }),
                 }
               : {
@@ -1426,13 +1431,13 @@ function ModMenu(props: {
 }
 
 function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => void }) {
-  const { run, settings, status, refreshUserMods, refreshBuild, startRepair, startRollback } = useApp(
+  const { run, settings, status, refreshUserMods, refreshLocalMods, startRepair, startRollback } = useApp(
     useShallow((s) => ({
       run: s.run,
       settings: s.settings,
       status: s.status,
       refreshUserMods: s.refreshUserMods,
-      refreshBuild: s.refreshBuild,
+      refreshLocalMods: s.refreshLocalMods,
       startRepair: s.startRepair,
       startRollback: s.startRollback,
     })),
@@ -1448,7 +1453,7 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
     onClose();
     void run(async () => {
       await action();
-      if (t.id || t.kind === "separator") await refreshBuild();
+      if (t.id || t.kind === "separator") await refreshLocalMods();
       else await refreshUserMods();
     });
   };
@@ -1600,7 +1605,7 @@ function ModDialog({ dialog, onClose }: { dialog: DialogRequest; onClose: () => 
         onClose();
         void run(async () => {
           for (const m of many) await (fromBuild(m) ? api.removeBuildMod(m.id!) : api.deleteMod(m.folder));
-          await refreshBuild();
+          await refreshLocalMods();
         });
       },
     };

@@ -17,6 +17,7 @@ import type {
   InstanceEntry,
   LauncherUpdate,
   ModRow,
+  ModSwitch,
   ModUpdateRow,
   NexusHandlers,
   NexusJob,
@@ -702,6 +703,9 @@ export const mock = {
     await delay(200);
     return settings.instances.find((i) => i.dir === settings.instanceDir)?.build ? build : null;
   },
+  localBuild: async () => {
+    return settings.instances.find((i) => i.dir === settings.instanceDir)?.build ? build : null;
+  },
   startUpdate: async () => {
     if (settings.authorMode) throw new Error(AUTHOR_MODE_NO_UPDATE);
     cancelled = false;
@@ -1135,6 +1139,13 @@ export const mock = {
   setUserModEnabled: async (folder: string, enabled: boolean) => {
     userMods = userMods.map((r) => (r.kind === "mod" && r.name === folder ? { ...r, enabled } : r));
   },
+  setModsEnabled: async (changes: ModSwitch[]) => {
+    if (status.gameRunning || status.mo2Running) throw new Error("Закройте игру и Mod Organizer 2, чтобы включать и выключать моды");
+    for (const c of changes) {
+      if (c.id) build = { ...build, mods: build.mods.map((m) => (m.kind === "mod" && m.id === c.id ? { ...m, enabled: c.enabled } : m)) };
+      else userMods = userMods.map((r) => (r.kind === "mod" && r.name === c.folder ? { ...r, enabled: c.enabled } : r));
+    }
+  },
   openUserModFolder: async (_folder: string) => {},
   deleteMod: async (folder: string) => {
     userMods = userMods.filter((r) => r.kind !== "mod" || r.name !== folder);
@@ -1150,6 +1161,16 @@ export const mock = {
     if (!row) throw new Error("Перетаскивать можно только ваши моды: порядок сборки задаёт её автор");
     userMods = userMods.filter((r) => r !== row);
     place(row, after);
+  },
+  moveUserMods: async (folders: string[], after: string | null) => {
+    let cursor = after;
+    for (const folder of folders) {
+      const row = userMods.find((r) => userKey(r) === folder);
+      if (!row) throw new Error("Перетаскивать можно только ваши моды: порядок сборки задаёт её автор");
+      userMods = userMods.filter((r) => r !== row);
+      place(row, cursor);
+      cursor = folder;
+    }
   },
   addSeparator: async (title: string, after: string | null) => {
     if (userMods.some((r) => r.kind === "separator" && r.title === title)) throw new Error(`Разделитель «${title}» уже есть`);

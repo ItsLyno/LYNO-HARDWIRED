@@ -89,15 +89,13 @@ export default function App() {
       refreshNexus,
       onNexusJob,
       refreshDownloads,
-      refreshUserMods,
+      refreshLocalMods,
     } = useApp.getState();
     void refreshBuild();
     void checkLauncherUpdate();
     void refreshNexus();
-    // The interval is a setting: due or not is known once settings are loaded.
     void refreshStatus().then(checkIfDue);
     void refreshDownloads();
-    void refreshUserMods();
     void api.nexusLimits().then((l) => l && useApp.setState({ nexusLimits: l }));
     const poll = setInterval(refreshStatus, STATUS_POLL_MS);
     const checks = setInterval(checkIfDue, CHECK_TICK_MS);
@@ -111,9 +109,7 @@ export default function App() {
       changed: () => {
         void refreshNexus();
         void refreshStatus();
-        void refreshUserMods();
-        // The author may have updated a build mod: the mods table shows installed versions.
-        void refreshBuild();
+        void refreshLocalMods();
       },
       link: () => {},
       limits: (l) => useApp.setState({ nexusLimits: l }),

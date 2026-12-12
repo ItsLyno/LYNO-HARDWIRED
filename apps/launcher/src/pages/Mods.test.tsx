@@ -70,6 +70,8 @@ const state = vi.hoisted(() => {
     checkNexus: vi.fn(),
     refreshUserMods: vi.fn(),
     refreshBuild: vi.fn(),
+    refreshLocalMods: vi.fn(),
+    refreshStatus: vi.fn(),
     installArchive: vi.fn(),
     openSettings: vi.fn(),
     verify: vi.fn(),
