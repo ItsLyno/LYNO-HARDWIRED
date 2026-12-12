@@ -25,9 +25,10 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc;
 
 use serde::Serialize;
 
@@ -139,39 +140,98 @@ pub fn verify(inst: &Instance, game: &Game, state: &State, cancel: &AtomicBool, 
     }
 
     let total = mods.len();
-    let mut done = 0u64;
-    for (i, (id, m, dir, files)) in mods.into_iter().enumerate() {
-        on(Event::Step { index: i + 1, total, label: m.folder.clone() });
-        let mut current = Vec::with_capacity(files.len());
-        for f in files {
-            let path = tree::from_slash(&dir, &f.path);
-            let start = done;
-            let hash = hash_file(&path, cancel, &mut |n| on(Event::Bytes { done: start + n, total: total_bytes }))?;
-            done = start + f.size;
-            current.push((f, hash));
-        }
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4).min(total.max(1));
+    let next = AtomicUsize::new(0);
+    let done_bytes = AtomicU64::new(0);
+    let step_index = AtomicUsize::new(0);
+    let (tx, rx) = mpsc::channel::<Event>();
+    let mod_results: Vec<std::sync::Mutex<Option<Result<(Option<Damaged>, Option<Customized>)>>>> =
+        (0..total).map(|_| std::sync::Mutex::new(None)).collect();
 
-        let Some(record) = files::load(inst, id, &m.hash) else {
-            let shadows = settings_shadows(&game.rules, inst, current.iter().map(|(f, _)| f.path.as_str()));
-            if !shadows.is_empty() {
-                customized.push(Customized { id: id.clone(), folder: m.folder.clone(), files: Files::of(shadows) });
-            }
-            if tree::combine_pairs(&current).hash == m.hash {
-                files::save(inst, &FileList::new(id, &m.hash, &current))?;
-            } else {
-                damaged.push(Damaged { id: Some(id.clone()), folder: m.folder.clone(), problem: Problem::Changed });
-            }
-            continue;
-        };
-        let mut diff = compare(&game.rules, &record, &current);
-        diff.settings.extend(settings_shadows(&game.rules, inst, record.files.keys().map(String::as_str)));
-        if !diff.settings.is_empty() {
-            customized.push(Customized { id: id.clone(), folder: m.folder.clone(), files: Files::of(diff.settings) });
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            let tx = tx.clone();
+            let mods_ref = &mods;
+            let next_ref = &next;
+            let done_ref = &done_bytes;
+            let step_ref = &step_index;
+            let results_ref = &mod_results;
+            s.spawn(move || {
+                let mut buf = vec![0u8; 256 * 1024];
+                loop {
+                    let idx = next_ref.fetch_add(1, Ordering::Relaxed);
+                    if idx >= mods_ref.len() {
+                        break;
+                    }
+                    if cancel.load(Ordering::Relaxed) {
+                        *results_ref[idx].lock().unwrap() = Some(Err(Error::Cancelled));
+                        break;
+                    }
+                    let (id, m, dir, files) = &mods_ref[idx];
+                    let step = step_ref.fetch_add(1, Ordering::Relaxed) + 1;
+                    let _ = tx.send(Event::Step { index: step, total, label: m.folder.clone() });
+                    let outcome = (|| -> Result<(Option<Damaged>, Option<Customized>)> {
+                        let mut current = Vec::with_capacity(files.len());
+                        for f in files {
+                            let path = tree::from_slash(dir, &f.path);
+                            let hash = hash_file(&path, &mut buf, cancel, &mut |delta| {
+                                let now_done = done_ref.fetch_add(delta, Ordering::Relaxed) + delta;
+                                let _ = tx.send(Event::Bytes { done: now_done, total: total_bytes });
+                            })?;
+                            current.push((f.clone(), hash));
+                        }
+                        let Some(record) = files::load(inst, id, &m.hash) else {
+                            let shadows = settings_shadows(&game.rules, inst, current.iter().map(|(f, _)| f.path.as_str()));
+                            let custom = (!shadows.is_empty()).then(|| Customized {
+                                id: (*id).clone(),
+                                folder: m.folder.clone(),
+                                files: Files::of(shadows),
+                            });
+                            let dmg = if tree::combine_pairs(&current).hash == m.hash {
+                                files::save(inst, &FileList::new(id, &m.hash, &current))?;
+                                None
+                            } else {
+                                Some(Damaged { id: Some((*id).clone()), folder: m.folder.clone(), problem: Problem::Changed })
+                            };
+                            return Ok((dmg, custom));
+                        };
+                        let mut diff = compare(&game.rules, &record, &current);
+                        diff.settings.extend(settings_shadows(&game.rules, inst, record.files.keys().map(String::as_str)));
+                        let custom = (!diff.settings.is_empty()).then(|| Customized {
+                            id: (*id).clone(),
+                            folder: m.folder.clone(),
+                            files: Files::of(diff.settings),
+                        });
+                        let dmg = (!(diff.missing.is_empty() && diff.changed.is_empty() && diff.added.is_empty())).then(|| {
+                            let problem = Problem::Files {
+                                missing: Files::of(diff.missing),
+                                changed: Files::of(diff.changed),
+                                added: Files::of(diff.added),
+                            };
+                            Damaged { id: Some((*id).clone()), folder: m.folder.clone(), problem }
+                        });
+                        Ok((dmg, custom))
+                    })();
+                    *results_ref[idx].lock().unwrap() = Some(outcome);
+                }
+            });
         }
-        if !(diff.missing.is_empty() && diff.changed.is_empty() && diff.added.is_empty()) {
-            let problem =
-                Problem::Files { missing: Files::of(diff.missing), changed: Files::of(diff.changed), added: Files::of(diff.added) };
-            damaged.push(Damaged { id: Some(id.clone()), folder: m.folder.clone(), problem });
+        drop(tx);
+        for event in rx {
+            on(event);
+        }
+    });
+
+    for slot in mod_results {
+        let Some(res) = slot.into_inner().unwrap() else {
+            return Err(Error::Cancelled);
+        };
+        let (dmg, custom) = res?;
+        if let Some(d) = dmg {
+            damaged.push(d);
+        }
+        if let Some(c) = custom {
+            customized.push(c);
         }
     }
 
@@ -229,25 +289,19 @@ pub fn mark(state: &mut State, ids: &[String], base: bool, reset_settings: bool)
     state.base_damaged = base;
 }
 
-/// BLAKE3 of a file with byte progress (bytes read so far) and cancellation:
-/// a single `.archive` can be several GB.
-fn hash_file(path: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<String> {
-    let file = File::open(path).map_err(|e| Error::io(path, e))?;
-    let mut reader = BufReader::with_capacity(1 << 20, file);
+fn hash_file(path: &Path, buf: &mut [u8], cancel: &AtomicBool, on_delta: &mut dyn FnMut(u64)) -> Result<String> {
+    let mut file = File::open(path).map_err(|e| Error::io(path, e))?;
     let mut hasher = blake3::Hasher::new();
-    let mut buf = vec![0u8; 1 << 20];
-    let mut read = 0u64;
     loop {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        let n = reader.read(&mut buf).map_err(|e| Error::io(path, e))?;
+        let n = file.read(buf).map_err(|e| Error::io(path, e))?;
         if n == 0 {
             break;
         }
         hasher.update(&buf[..n]);
-        read += n as u64;
-        progress(read);
+        on_delta(n as u64);
     }
     Ok(hasher.finalize().to_hex().to_string())
 }

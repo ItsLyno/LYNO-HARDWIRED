@@ -1,8 +1,9 @@
 //! Packages: a folder as a `tar.zst` stream split into release-sized parts.
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::tree::{self, FileEntry};
 use crate::{Error, Result};
@@ -90,10 +91,20 @@ impl<R: Read> Read for HashingReader<R> {
     }
 }
 
-/// Unpacks a package from its downloaded parts into `dest` (created fresh)
-/// and checks the result against the expected tree hash (which leaves out
-/// `meta.ini`, see [`crate::rules::is_hashed`]). Returns the hashed files
-/// with their BLAKE3 for [`crate::files`].
+fn safe_rel_path(path: &Path) -> io::Result<String> {
+    let mut parts = Vec::new();
+    for c in path.components() {
+        match c {
+            Component::Normal(p) => parts.push(p.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("unsafe path: {}", path.display())));
+            }
+        }
+    }
+    Ok(parts.join("/"))
+}
+
 pub fn unpack(parts: &[PathBuf], dest: &Path, expected_hash: &str) -> Result<Vec<(FileEntry, String)>> {
     if dest.exists() {
         std::fs::remove_dir_all(dest).map_err(|e| Error::io(dest, e))?;
@@ -102,10 +113,58 @@ pub fn unpack(parts: &[PathBuf], dest: &Path, expected_hash: &str) -> Result<Vec
 
     let reader = ChainReader::open(parts)?;
     let decoder = zstd::Decoder::new(reader).map_err(|e| Error::io(dest, e))?;
-    // `unpack` refuses entries that escape `dest` (absolute paths, `..`).
-    tar::Archive::new(decoder).unpack(dest).map_err(|e| Error::io(dest, e))?;
+    let mut archive = tar::Archive::new(decoder);
+    let mut hashed: BTreeMap<String, (u64, String)> = BTreeMap::new();
+    let mut buf = vec![0u8; 256 * 1024];
 
-    let files = tree::hash_files_with(dest, &crate::rules::is_hashed)?;
+    for entry in archive.entries().map_err(|e| Error::io(dest, e))? {
+        let mut entry = entry.map_err(|e| Error::io(dest, e))?;
+        let rel_path = entry.path().map_err(|e| Error::io(dest, e))?.into_owned();
+        let rel = safe_rel_path(&rel_path).map_err(|e| Error::io(dest, e))?;
+        if rel.is_empty() {
+            continue;
+        }
+        let target = tree::from_slash(dest, &rel);
+        match entry.header().entry_type() {
+            tar::EntryType::Directory => {
+                std::fs::create_dir_all(&target).map_err(|e| Error::io(&target, e))?;
+            }
+            tar::EntryType::Regular => {
+                if let Some(parent) = target.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
+                }
+                let mut out = File::create(&target).map_err(|e| Error::io(&target, e))?;
+                let should_hash = crate::rules::is_hashed(&rel);
+                let mut hasher = should_hash.then(blake3::Hasher::new);
+                let mut size = 0u64;
+                loop {
+                    let n = entry.read(&mut buf).map_err(|e| Error::io(&target, e))?;
+                    if n == 0 {
+                        break;
+                    }
+                    out.write_all(&buf[..n]).map_err(|e| Error::io(&target, e))?;
+                    if let Some(h) = hasher.as_mut() {
+                        h.update(&buf[..n]);
+                    }
+                    size += n as u64;
+                }
+                if let Some(h) = hasher {
+                    hashed.insert(rel, (size, h.finalize().to_hex().to_string()));
+                }
+            }
+            other => {
+                return Err(Error::io(
+                    &target,
+                    io::Error::new(io::ErrorKind::InvalidInput, format!("unsupported tar entry type {other:?}")),
+                ));
+            }
+        }
+    }
+
+    let files: Vec<(FileEntry, String)> = hashed
+        .into_iter()
+        .map(|(path, (size, hash))| (FileEntry { path, size, mtime: 0 }, hash))
+        .collect();
     let got = tree::combine_pairs(&files);
     if got.hash != expected_hash {
         return Err(Error::Integrity(format!(
@@ -304,8 +363,32 @@ mod tests {
         assert_eq!(tree_hash(&dest).unwrap(), tree_hash(src.path()).unwrap());
         assert!(dest.join("meta.ini").is_file(), "meta.ini is shipped even though it is not hashed");
 
-        // A wrong expected hash is caught.
         assert!(matches!(unpack(&paths, &dest, "nope"), Err(Error::Integrity(_))));
+    }
+
+    #[test]
+    fn unpack_rejects_parent_dir_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("bad.tar.zst.001");
+        {
+            let file = File::create(&archive).unwrap();
+            let enc = zstd::Encoder::new(file, 1).unwrap().auto_finish();
+            let mut tar = tar::Builder::new(enc);
+            let mut h = tar::Header::new_gnu();
+            let data = b"evil";
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            let raw = h.as_gnu_mut().unwrap();
+            let name = b"../escape.txt";
+            raw.name[..name.len()].copy_from_slice(name);
+            h.set_cksum();
+            tar.append(&h, &data[..]).unwrap();
+            tar.finish().unwrap();
+        }
+        let dest = dir.path().join("out");
+        assert!(unpack(&[archive], &dest, "any").is_err());
+        assert!(!dir.path().join("escape.txt").exists());
     }
 
     #[test]

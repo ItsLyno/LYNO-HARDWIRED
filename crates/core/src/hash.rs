@@ -1,17 +1,19 @@
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::Read;
 use std::path::Path;
 
 use crate::{Error, Result};
 
-/// BLAKE3 hash of a file, hex-encoded.
 pub fn blake3_file(path: &Path) -> Result<String> {
-    let file = File::open(path).map_err(|e| Error::io(path, e))?;
-    let mut reader = BufReader::with_capacity(1 << 20, file);
+    let mut buf = [0u8; 64 * 1024];
+    blake3_file_with_buf(path, &mut buf)
+}
+
+pub fn blake3_file_with_buf(path: &Path, buf: &mut [u8]) -> Result<String> {
+    let mut file = File::open(path).map_err(|e| Error::io(path, e))?;
     let mut hasher = blake3::Hasher::new();
-    let mut buf = vec![0u8; 1 << 20];
     loop {
-        let n = reader.read(&mut buf).map_err(|e| Error::io(path, e))?;
+        let n = file.read(buf).map_err(|e| Error::io(path, e))?;
         if n == 0 {
             break;
         }
@@ -30,5 +32,7 @@ mod tests {
         let p = dir.path().join("a.txt");
         std::fs::write(&p, b"hello").unwrap();
         assert_eq!(blake3_file(&p).unwrap(), blake3::hash(b"hello").to_hex().to_string());
+        let mut buf = [0u8; 4];
+        assert_eq!(blake3_file_with_buf(&p, &mut buf).unwrap(), blake3::hash(b"hello").to_hex().to_string());
     }
 }
