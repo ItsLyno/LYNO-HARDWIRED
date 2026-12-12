@@ -56,12 +56,12 @@ fn cache_key(game: &str, mod_id: u64) -> String {
     format!("{game}/{mod_id}")
 }
 
-/// Mods of the profile's list with a Nexus page, in MO2's order, and the
-/// folders without one (hand-made mods, other sites).
-pub fn tracked_mods(inst: &Instance, game: &Game, profile: &str) -> Result<(Vec<Tracked>, Vec<String>)> {
-    let list = ModList::load(&inst.modlist_path(profile))?;
-    let metas = inst.scan_mods()?;
-    let state = State::load(&crate::install::state_path(inst))?;
+pub fn tracked_mods_from(
+    list: &ModList,
+    metas: &BTreeMap<String, crate::meta::ModMeta>,
+    state: &State,
+    game: &Game,
+) -> (Vec<Tracked>, Vec<String>) {
     let managed: HashSet<&str> = state.mods.values().map(|m| m.folder.as_str()).collect();
     let mut tracked = Vec::new();
     let mut untracked = Vec::new();
@@ -78,13 +78,19 @@ pub fn tracked_mods(inst: &Instance, game: &Game, profile: &str) -> Result<(Vec<
             mod_id,
             file_id: meta.file_id,
             version: meta.version,
-            // Without the build every mod is the player's; with it, wherever it sits in the list.
             personal: state.build_version.is_none() || !managed,
             managed,
             enabled: e.state == EntryState::Enabled,
         });
     }
-    Ok((tracked, untracked))
+    (tracked, untracked)
+}
+
+pub fn tracked_mods(inst: &Instance, game: &Game, profile: &str) -> Result<(Vec<Tracked>, Vec<String>)> {
+    let list = ModList::load(&inst.modlist_path(profile))?;
+    let metas = inst.scan_mods()?;
+    let state = State::load(&crate::install::state_path(inst))?;
+    Ok(tracked_mods_from(&list, &metas, &state, game))
 }
 
 /// What the API said about a mod page, and when.

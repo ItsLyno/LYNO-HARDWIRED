@@ -104,11 +104,17 @@ fn ready(state: &AppState) -> CmdResult<Settings> {
 }
 
 #[tauri::command]
-pub fn author_metadata(state: TauriState<'_, AppState>) -> CmdResult<Vec<author::MetadataRow>> {
-    let settings = state.settings.lock().unwrap().clone();
-    if !settings.author_mode { return Err("Доступно только в режиме автора".into()); }
-    let inst = Instance::new(&settings.instance_dir);
-    author::metadata(&inst, &crate::commands::profile(&inst), installed_manifest(&inst).as_ref()).map_err(err)
+pub async fn author_metadata(app: AppHandle) -> CmdResult<Vec<author::MetadataRow>> {
+    let settings = app.state::<AppState>().settings.lock().unwrap().clone();
+    if !settings.author_mode {
+        return Err("Доступно только в режиме автора".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&settings.instance_dir);
+        author::metadata(&inst, &crate::commands::profile(&inst), installed_manifest(&inst).as_ref()).map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -119,17 +125,19 @@ pub fn author_save_metadata(state: TauriState<'_, AppState>, folder: String, met
     author::save_metadata(&inst, &crate::commands::profile(&inst), &folder, &metadata).map_err(err)
 }
 
-/// The mod list against the installed build: what the next release changes
-/// besides edited files (those come from `verify_build`).
 #[tauri::command]
-pub fn author_changes(state: TauriState<'_, AppState>) -> CmdResult<author::Pending> {
-    let settings = state.settings.lock().unwrap().clone();
-    let inst = Instance::new(&settings.instance_dir);
-    let installed = installed_manifest(&inst).ok_or("Сборка не установлена")?;
-    author::pending(&inst, &installed).map_err(|e| {
-        log::error!("author changes: {e}");
-        format!("Не удалось прочитать список модов: {e}")
+pub async fn author_changes(app: AppHandle) -> CmdResult<author::Pending> {
+    let settings = app.state::<AppState>().settings.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&settings.instance_dir);
+        let installed = installed_manifest(&inst).ok_or("Сборка не установлена")?;
+        author::pending(&inst, &installed).map_err(|e| {
+            log::error!("author changes: {e}");
+            format!("Не удалось прочитать список модов: {e}")
+        })
     })
+    .await
+    .map_err(err)?
 }
 
 /// Records the published build as installed without downloading it: the

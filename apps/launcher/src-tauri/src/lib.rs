@@ -1,5 +1,6 @@
 mod author;
 mod browser;
+mod cache;
 mod commands;
 mod lock_window;
 mod nexus;

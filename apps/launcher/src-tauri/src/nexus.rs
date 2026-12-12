@@ -303,12 +303,13 @@ pub struct UpdatesView {
 
 fn view(state: &AppState, tracked: Vec<Tracked>, untracked: Vec<String>, cache: &Cache) -> UpdatesView {
     let author = state.settings.lock().unwrap().author_mode;
+    let index = tracking::TrackingIndex::new(&tracked);
     let mods = tracked
         .iter()
         .map(|t| {
             let status = tracking::status(t, cache.get(&t.game, t.mod_id));
             let needs = match cache.requirements(&t.game, t.mod_id) {
-                Some(r) if t.enabled => tracking::needs(&t.game, t.mod_id, r, &tracked),
+                Some(r) if t.enabled => index.needs(&t.game, t.mod_id, r),
                 _ => Vec::new(),
             };
             ModUpdateRow {
@@ -342,12 +343,27 @@ fn instance(state: &AppState) -> CmdResult<(Instance, String)> {
     Ok((inst, profile))
 }
 
-/// What the last check knew, without asking Nexus.
+fn cached_tracked_mods(inst: &Instance, game: &Game, profile: &str) -> lyno_core::Result<(Vec<Tracked>, Vec<String>)> {
+    let disk = crate::cache::disk();
+    let list = disk.modlist(&inst.modlist_path(profile))?;
+    let metas = disk.scan_mods(inst)?;
+    let st = disk.state(inst)?;
+    Ok(tracking::tracked_mods_from(&list, &metas, &st, game))
+}
+
 #[tauri::command]
-pub fn nexus_updates(state: TauriState<'_, AppState>) -> CmdResult<UpdatesView> {
+pub async fn nexus_updates(app: AppHandle) -> CmdResult<UpdatesView> {
+    let state = app.state::<AppState>();
     let (inst, profile) = instance(&state)?;
-    let (tracked, untracked) = tracking::tracked_mods(&inst, state.game(), &profile).map_err(err)?;
-    Ok(view(&state, tracked, untracked, &Cache::load(&Cache::path(&inst))))
+    let game = state.game();
+    let (tracked, untracked, nexus_cache) = tauri::async_runtime::spawn_blocking(move || -> CmdResult<_> {
+        let (tracked, untracked) = cached_tracked_mods(&inst, game, &profile).map_err(err)?;
+        let nexus_cache = crate::cache::disk().nexus_cache(&inst);
+        Ok((tracked, untracked, nexus_cache))
+    })
+    .await
+    .map_err(err)??;
+    Ok(view(&state, tracked, untracked, &nexus_cache))
 }
 
 #[derive(Clone, Serialize)]
@@ -712,7 +728,7 @@ fn job_needs(app: &AppHandle, id: u64) -> Vec<Need> {
         let mut cache = Cache::load(&Cache::path(&inst));
         cache.record_requirements(&game, mod_id, reqs.clone());
         cache.save()?;
-        let (tracked, _) = tracking::tracked_mods(&inst, app.state::<AppState>().game(), &profile(&inst))?;
+        let (tracked, _) = cached_tracked_mods(&inst, app.state::<AppState>().game(), &profile(&inst))?;
         Ok(tracking::needs(&game, mod_id, &reqs, &tracked))
     };
     ask().unwrap_or_else(|e| {
@@ -1068,7 +1084,7 @@ pub async fn nexus_catalog_mod(app: AppHandle, mod_id: u64) -> CmdResult<Catalog
             Vec::new()
         });
         let tracked = inst
-            .and_then(|(inst, profile)| tracking::tracked_mods(&inst, game_def, &profile).ok())
+            .and_then(|(inst, profile)| cached_tracked_mods(&inst, game_def, &profile).ok())
             .map(|(t, _)| t)
             .unwrap_or_default();
         let requirements = catalog_requirements(&game, mod_id, &details.requirements, &tracked);

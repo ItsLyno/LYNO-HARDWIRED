@@ -50,15 +50,16 @@ pub(crate) fn installed_manifest_path(inst: &Instance) -> PathBuf {
     install::installed_manifest_path(inst)
 }
 
-pub(crate) fn installed_manifest(inst: &Instance) -> Option<Manifest> {
-    let text = std::fs::read_to_string(installed_manifest_path(inst)).ok()?;
-    Manifest::from_json(&text).ok()
+pub(crate) fn installed_manifest_arc(inst: &Instance) -> Option<Arc<Manifest>> {
+    crate::cache::disk().installed_manifest(inst)
 }
 
-/// Coop is on for the build's instance: its profile is the one the list, the launch and the
-/// history work with, and the list isn't the player's to change.
+pub(crate) fn installed_manifest(inst: &Instance) -> Option<Manifest> {
+    installed_manifest_arc(inst).map(|m| (*m).clone())
+}
+
 pub(crate) fn in_coop(inst: &Instance) -> bool {
-    installed_manifest(inst).is_some_and(|m| m.has_coop()) && coop::is_active(inst)
+    installed_manifest_arc(inst).is_some_and(|m| m.has_coop()) && coop::is_active(inst)
 }
 
 const COOP_LOCKED: &str = "В режиме Coop набор модов такой же, как у автора сборки, его не меняют. \
@@ -68,10 +69,9 @@ pub(crate) fn not_in_coop(inst: &Instance) -> CmdResult<()> {
     if in_coop(inst) { Err(COOP_LOCKED.into()) } else { Ok(()) }
 }
 
-/// The build's profile (Coop's while Coop is on); for the player's own MO2 the one it opened last.
 pub(crate) fn profile(inst: &Instance) -> String {
-    installed_manifest(inst)
-        .map(|m| if m.has_coop() && coop::is_active(inst) { COOP_PROFILE.to_owned() } else { m.profile })
+    installed_manifest_arc(inst)
+        .map(|m| if m.has_coop() && coop::is_active(inst) { COOP_PROFILE.to_owned() } else { m.profile.clone() })
         .or_else(|| inst.selected_profile())
         .unwrap_or_else(|| DEFAULT_PROFILE.to_owned())
 }
@@ -159,18 +159,22 @@ fn exe_version(game: &Game, game_dir: &Path) -> Option<game::ExeVersion> {
 pub fn get_status(state: TauriState<'_, AppState>) -> Status {
     let settings = state.settings.lock().unwrap().clone();
     let inst = Instance::new(&settings.instance_dir);
-    let list = ModList::load(&inst.modlist_path(&profile(&inst))).ok();
-    let installed = State::load(&install::state_path(&inst)).unwrap_or_default();
+    let cache = crate::cache::disk();
+    let installed = cache.state(&inst).unwrap_or_else(|_| Arc::new(State::default()));
+    let built_for = installed.build_version.is_some().then(|| cache.installed_manifest(&inst)).flatten();
+    let prof = built_for
+        .as_ref()
+        .map(|m| if m.has_coop() && coop::is_active(&inst) { COOP_PROFILE.to_owned() } else { m.profile.clone() })
+        .or_else(|| inst.selected_profile())
+        .unwrap_or_else(|| DEFAULT_PROFILE.to_owned());
+    let list = cache.modlist(&inst.modlist_path(&prof)).ok();
     let (game_running, mo2_running) = running_processes(&state);
     if game_running {
-        // Started from MO2 itself: the logs it writes at start are a few seconds older than this poll.
         let mut launch = state.last_launch.lock().unwrap();
         launch.get_or_insert_with(|| std::time::SystemTime::now() - std::time::Duration::from_secs(15));
     }
     let game = state.game();
-    // Patch names follow CD Projekt's numbering (`compare_patch`): other games' versions would read wrong.
     let exe = settings.game_dir().filter(|d| game.id == CYBERPUNK && game.detect.is_game_dir(d)).and_then(|d| exe_version(game, d));
-    let built_for = install::has_build(&inst).then(|| installed_manifest(&inst)).flatten();
     let game_mismatch = exe.as_ref().zip(built_for.as_ref()).and_then(|(exe, m)| game::check(&m.game_version, m.game_exe.as_deref(), exe));
     let coop_available = built_for.as_ref().is_some_and(|m| m.has_coop());
     Status {
@@ -181,7 +185,7 @@ pub fn get_status(state: TauriState<'_, AppState>) -> Status {
         mo2_installed: inst.is_installed(),
         game_found: settings.game_dir().is_some_and(|d| game.detect.is_game_dir(d)),
         game_dir: settings.game_dir().map(Path::to_owned),
-        installed_version: installed.build_version,
+        installed_version: installed.build_version.clone(),
         mods_total: list.as_ref().map_or(0, |l| l.mods().count()),
         mods_enabled: list.as_ref().map_or(0, |l| l.mods().filter(|e| e.state == EntryState::Enabled).count()),
         game_started: game_running.then(|| game_started(game)).flatten(),
@@ -272,10 +276,12 @@ pub enum ModRow {
     },
 }
 
-/// The build section as it is in MO2: the player or the author removes, renames and updates
-/// build mods there, and the manifest only learns of it with the next release. Mods the
-/// manifest adds and the player doesn't have yet go after the entry they follow in the manifest.
-/// A player's own mods there are in [`user_mods`]; the author's are the next release.
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum RowKey {
+    Sep(String),
+    Mod(String),
+}
+
 fn build_rows(
     inst: &Instance,
     game: &Game,
@@ -285,14 +291,15 @@ fn build_rows(
     author: bool,
     spec_row: impl Fn(&lyno_core::manifest::ModSpec) -> ModRow,
 ) -> Vec<ModRow> {
-    let metas = inst.scan_mods().unwrap_or_default();
+    let metas = crate::cache::disk().scan_mods(inst).unwrap_or_default();
     let specs: std::collections::HashMap<&str, &lyno_core::manifest::ModSpec> =
         manifest.mod_specs().map(|m| (m.id.as_str(), m)).collect();
+    let ownership = plan::Ownership::new(manifest, installed);
     let mut core_section = false;
-    let mut rows: Vec<ModRow> = lyno_core::publish::split_user_section(current)
+    let rows: Vec<ModRow> = lyno_core::publish::split_user_section(current)
         .0
         .iter()
-        .filter(|e| e.state != EntryState::Unmanaged && (author || e.is_separator() || !plan::is_players(manifest, installed, e)))
+        .filter(|e| e.state != EntryState::Unmanaged && (author || e.is_separator() || !ownership.is_players(e)))
         .map(|e| {
             let meta = metas.get(&e.name).cloned().unwrap_or_default();
             if let Some(title) = e.separator_title() {
@@ -338,7 +345,6 @@ fn build_rows(
             if let ModRow::Mod { name, version, enabled, .. } = &mut row {
                 *name = e.name.clone();
                 *enabled = e.state == EntryState::Enabled;
-                // What is installed: updated in MO2 or from Nexus ahead of the published manifest.
                 if meta.version.is_some() {
                     version.clone_from(&meta.version);
                 }
@@ -347,29 +353,50 @@ fn build_rows(
         })
         .collect();
 
-    let key = |r: &ModRow| match r {
-        ModRow::Separator { title, .. } => format!("s:{title}"),
-        ModRow::Mod { id, .. } => format!("m:{id}"),
+    let key_of = |r: &ModRow| match r {
+        ModRow::Separator { title, .. } => RowKey::Sep(title.clone()),
+        ModRow::Mod { id, .. } => RowKey::Mod(id.clone()),
     };
-    let mut after: Option<String> = None;
+    let current_names: std::collections::HashSet<&str> = current.entries.iter().map(|e| e.name.as_str()).collect();
+    let mut existing: std::collections::HashSet<RowKey> = rows.iter().map(key_of).collect();
+    let mut pending: std::collections::HashMap<Option<RowKey>, Vec<ModRow>> = std::collections::HashMap::new();
+    let mut anchor: Option<RowKey> = None;
+    let mut extra_count = 0usize;
+
     for e in &manifest.mods {
         let k = match e {
-            ModEntry::Separator { title, .. } => format!("s:{title}"),
-            ModEntry::Mod(m) => format!("m:{}", m.id),
+            ModEntry::Separator { title, .. } => RowKey::Sep(title.clone()),
+            ModEntry::Mod(m) => RowKey::Mod(m.id.clone()),
         };
+        if existing.contains(&k) {
+            anchor = Some(k);
+            continue;
+        }
         if let ModEntry::Mod(m) = e {
-            // A removed mod the player has their own version of shows as theirs (`user_mods`).
-            let own = plan::is_removed(m, installed) && current.get(&m.name).is_some();
-            if !installed.mods.contains_key(&m.id) && !own && !rows.iter().any(|r| key(r) == k) {
-                let at = after.as_ref().and_then(|a| rows.iter().position(|r| key(r) == *a)).map_or(0, |i| i + 1);
-                rows.insert(at, spec_row(m));
+            let own = plan::is_removed(m, installed) && current_names.contains(m.name.as_str());
+            if !installed.mods.contains_key(&m.id) && !own {
+                pending.entry(anchor.clone()).or_default().push(spec_row(m));
+                existing.insert(k);
+                extra_count += 1;
             }
         }
-        if rows.iter().any(|r| key(r) == k) {
-            after = Some(k);
+    }
+
+    if extra_count == 0 {
+        return rows;
+    }
+    let mut out = Vec::with_capacity(rows.len() + extra_count);
+    if let Some(head) = pending.remove(&None) {
+        out.extend(head);
+    }
+    for r in rows {
+        let k = key_of(&r);
+        out.push(r);
+        if let Some(after_rows) = pending.remove(&Some(k)) {
+            out.extend(after_rows);
         }
     }
-    rows
+    out
 }
 
 fn build_info_for(
@@ -408,8 +435,15 @@ fn build_info_for(
         }
     };
 
+    let current_states: std::collections::HashMap<&str, EntryState> =
+        current.entries.iter().map(|e| (e.name.as_str(), e.state)).collect();
     let spec_row = |m: &lyno_core::manifest::ModSpec| {
         let have = installed.mods.get(&m.id);
+        let enabled = m
+            .optional
+            .then(|| have.and_then(|h| current_states.get(h.folder.as_str())).map(|&s| s == EntryState::Enabled))
+            .flatten()
+            .unwrap_or(m.enabled);
         ModRow::Mod {
             id: m.id.clone(),
             name: m.name.clone(),
@@ -417,7 +451,7 @@ fn build_info_for(
             version: m.version.as_deref().map(lyno_core::meta::display_version),
             author: m.author.clone(),
             nexus_url: m.nexus.as_ref().map(|n| n.url()),
-            enabled: plan::is_enabled(m, &installed, &current),
+            enabled,
             optional: m.optional,
             description: m.description.clone(),
             requires: m.requires.clone(),
@@ -951,12 +985,13 @@ pub async fn user_mods(app: AppHandle) -> CmdResult<Vec<UserRow>> {
     };
     tauri::async_runtime::spawn_blocking(move || {
         let inst = Instance::new(&settings.instance_dir);
+        let cache = crate::cache::disk();
         let path = inst.modlist_path(&profile(&inst));
         if !path.is_file() {
             return Ok(Vec::new());
         }
-        let list = ModList::load(&path).map_err(err)?;
-        let installed = State::load(&install::state_path(&inst)).map_err(err)?;
+        let list = cache.modlist(&path).map_err(err)?;
+        let installed = cache.state(&inst).map_err(err)?;
         let has_build = installed.build_version.is_some();
         let (build, user) = match has_build {
             true => {
@@ -967,11 +1002,20 @@ pub async fn user_mods(app: AppHandle) -> CmdResult<Vec<UserRow>> {
         };
         let manifest = match settings.author_mode {
             true => None,
-            false => cached_manifest.or_else(|| installed_manifest(&inst)),
+            false => cached_manifest.map(Arc::new).or_else(|| cache.installed_manifest(&inst)),
         };
+        let removed_by_name: std::collections::HashMap<&str, &str> = manifest
+            .as_deref()
+            .map(|m| {
+                m.mod_specs()
+                    .filter(|s| plan::is_removed(s, &installed))
+                    .map(|s| (s.name.as_str(), s.id.as_str()))
+                    .collect()
+            })
+            .unwrap_or_default();
         let row = |e: &Entry, after: Option<String>| {
-            let meta = inst.mods_dir().join(&e.name).join("meta.ini");
-            let meta = lyno_core::meta::ModMeta::load(&meta).unwrap_or_default();
+            let meta_path = inst.mods_dir().join(&e.name).join("meta.ini");
+            let meta = cache.meta(&meta_path);
             match e.separator_title() {
                 Some(title) => UserRow::Separator { title: title.to_owned(), color: meta.color },
                 None => {
@@ -982,19 +1026,17 @@ pub async fn user_mods(app: AppHandle) -> CmdResult<Vec<UserRow>> {
                         version: meta.version,
                         nexus_url: meta.mod_id.map(|id| format!("https://www.nexusmods.com/{game}/mods/{id}")),
                         after,
-                        build_id: manifest
-                            .as_ref()
-                            .and_then(|m| m.mod_specs().find(|m| m.name == e.name && plan::is_removed(m, &installed)))
-                            .map(|m| m.id.clone()),
+                        build_id: removed_by_name.get(e.name.as_str()).map(|&id| id.to_owned()),
                     }
                 }
             }
         };
         let mut rows = Vec::new();
-        if let Some(manifest) = manifest.as_ref().filter(|_| !build.is_empty()) {
+        if let Some(manifest) = manifest.as_deref().filter(|_| !build.is_empty()) {
+            let ownership = plan::Ownership::new(manifest, &installed);
             let mut anchor = String::new();
             for e in build.iter().filter(|e| e.state != EntryState::Unmanaged) {
-                if !e.is_separator() && plan::is_players(manifest, &installed, e) {
+                if !e.is_separator() && ownership.is_players(e) {
                     rows.push(row(e, Some(anchor.clone())));
                 } else {
                     anchor = e.name.clone();
@@ -1186,26 +1228,33 @@ fn snapshot_blocked(build_instance: bool, snapshot: &history::Snapshot, installe
     })
 }
 
-/// The profile's list snapshots, newest first, with what going back would change.
 #[tauri::command]
-pub fn modlist_history(state: TauriState<'_, AppState>) -> CmdResult<Vec<HistoryRow>> {
-    let settings = state.settings.lock().unwrap().clone();
-    let inst = Instance::new(&settings.instance_dir);
-    let profile = profile(&inst);
-    let current = ModList::load(&inst.modlist_path(&profile)).unwrap_or_default();
-    let installed = State::load(&install::state_path(&inst)).unwrap_or_default();
-    let build = install::has_build(&inst) && !settings.author_mode;
-    Ok(history::list(&inst, &profile)
-        .into_iter()
-        .map(|s| HistoryRow {
-            blocked: snapshot_blocked(build, &s, &installed),
-            diff: history::diff(&inst, &s, &current),
-            id: s.id,
-            label: s.label,
-            more: s.more,
-            build: s.build,
-        })
-        .collect())
+pub async fn modlist_history(app: AppHandle) -> CmdResult<Vec<HistoryRow>> {
+    let settings = app.state::<AppState>().settings.lock().unwrap().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&settings.instance_dir);
+        let cache = crate::cache::disk();
+        let profile = profile(&inst);
+        let current = cache.modlist(&inst.modlist_path(&profile)).unwrap_or_else(|_| Arc::new(ModList::default()));
+        let installed = cache.state(&inst).unwrap_or_else(|_| Arc::new(State::default()));
+        let build = installed.build_version.is_some() && !settings.author_mode;
+        let snaps = history::list(&inst, &profile);
+        let diffs = history::diff_all(&inst, &snaps, &current);
+        Ok(snaps
+            .into_iter()
+            .zip(diffs)
+            .map(|(s, diff)| HistoryRow {
+                blocked: snapshot_blocked(build, &s, &installed),
+                diff,
+                id: s.id,
+                label: s.label,
+                more: s.more,
+                build: s.build,
+            })
+            .collect())
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Puts a snapshot's order and on/off back; the list before that becomes a snapshot itself.
@@ -1232,15 +1281,20 @@ pub fn modlist_restore(state: TauriState<'_, AppState>, id: u64) -> CmdResult<()
 }
 
 #[tauri::command]
-pub fn delete_mod(state: TauriState<'_, AppState>, folder: String) -> CmdResult<()> {
+pub async fn delete_mod(app: AppHandle, folder: String) -> CmdResult<()> {
+    let state = app.state::<AppState>();
     let inst = own_mod(&state, &folder)?;
-    snapshot(&inst, &profile(&inst), &format!("Перед удалением «{}»", shown(&folder)), true);
-    lyno_core::mod_install::remove(&inst, &folder).map_err(|e| {
-        log::error!("delete mod {folder:?}: {e}");
-        format!("Не удалось удалить мод: {e}")
-    })?;
-    log::info!("deleted mod {folder:?}");
-    Ok(())
+    tauri::async_runtime::spawn_blocking(move || {
+        snapshot(&inst, &profile(&inst), &format!("Перед удалением «{}»", shown(&folder)), true);
+        lyno_core::mod_install::remove(&inst, &folder).map_err(|e| {
+            log::error!("delete mod {folder:?}: {e}");
+            format!("Не удалось удалить мод: {e}")
+        })?;
+        log::info!("deleted mod {folder:?}");
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 /// Renames a mod, or a separator by its title (`name`).
@@ -1410,28 +1464,39 @@ pub fn overwrite_to_mod(state: TauriState<'_, AppState>, name: String) -> CmdRes
 }
 
 #[tauri::command]
-pub fn clear_overwrite(state: TauriState<'_, AppState>) -> CmdResult<()> {
-    let inst = editable(&state)?;
-    mod_install::clear_overwrite(&inst).map_err(|e| {
-        log::error!("clear overwrite: {e}");
-        format!("Не удалось очистить overwrite: {e}")
-    })?;
-    log::info!("overwrite cleared");
-    Ok(())
-}
-
-/// Logs the game's frameworks wrote into `overwrite/`, newest first.
-#[tauri::command]
-pub fn overwrite_logs(state: TauriState<'_, AppState>) -> Vec<report::LogFile> {
-    report::overwrite_logs(&Instance::new(&state.settings.lock().unwrap().instance_dir))
+pub async fn clear_overwrite(app: AppHandle) -> CmdResult<()> {
+    let inst = editable(&app.state::<AppState>())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        mod_install::clear_overwrite(&inst).map_err(|e| {
+            log::error!("clear overwrite: {e}");
+            format!("Не удалось очистить overwrite: {e}")
+        })?;
+        log::info!("overwrite cleared");
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
-pub fn read_overwrite_log(state: TauriState<'_, AppState>, path: String) -> CmdResult<String> {
-    let inst = Instance::new(&state.settings.lock().unwrap().instance_dir);
-    report::read_overwrite_log(&inst, &path)
-        .map_err(|e| format!("Не удалось прочитать лог: {e}"))?
-        .ok_or_else(|| format!("Лога {path} больше нет"))
+pub async fn overwrite_logs(app: AppHandle) -> CmdResult<Vec<report::LogFile>> {
+    let dir = app.state::<AppState>().settings.lock().unwrap().instance_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || report::overwrite_logs(&Instance::new(&dir)))
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub async fn read_overwrite_log(app: AppHandle, path: String) -> CmdResult<String> {
+    let dir = app.state::<AppState>().settings.lock().unwrap().instance_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let inst = Instance::new(&dir);
+        report::read_overwrite_log(&inst, &path)
+            .map_err(|e| format!("Не удалось прочитать лог: {e}"))?
+            .ok_or_else(|| format!("Лога {path} больше нет"))
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -1930,6 +1995,7 @@ pub struct InstanceProfiles {
 pub fn profiles(state: TauriState<'_, AppState>) -> Vec<InstanceProfiles> {
     let settings = state.settings.lock().unwrap().clone();
     let game = state.game();
+    let cache = crate::cache::disk();
     settings
         .instances
         .iter()
@@ -1937,8 +2003,13 @@ pub fn profiles(state: TauriState<'_, AppState>) -> Vec<InstanceProfiles> {
         .map(|i| {
             let inst = Instance::new(&i.dir);
             let here = i.dir == settings.instance_dir;
-            let current = profile(&inst);
-            let profiles = match installed_manifest(&inst).filter(|_| i.build) {
+            let manifest = cache.installed_manifest(&inst);
+            let current = manifest
+                .as_ref()
+                .map(|m| if m.has_coop() && coop::is_active(&inst) { COOP_PROFILE.to_owned() } else { m.profile.clone() })
+                .or_else(|| inst.selected_profile())
+                .unwrap_or_else(|| DEFAULT_PROFILE.to_owned());
+            let profiles = match manifest.filter(|_| i.build) {
                 Some(m) => {
                     let mut rows = vec![ProfileRow { name: m.profile.clone(), kind: "build", active: here && current == m.profile }];
                     if m.has_coop() {

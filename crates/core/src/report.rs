@@ -103,13 +103,22 @@ pub fn overwrite_logs(inst: &Instance) -> Vec<LogFile> {
     logs
 }
 
-/// The tail of a log of [`overwrite_logs`]; `rel` names only a listed one, never a file elsewhere.
 pub fn read_overwrite_log(inst: &Instance, rel: &str) -> Result<Option<String>> {
-    if !overwrite_logs(inst).iter().any(|l| l.path == rel) {
+    if rel.is_empty() || rel.starts_with('/') || rel.contains('\\') || rel.split('/').any(|p| p.is_empty() || p == "." || p == "..") {
         return Ok(None);
     }
-    let path = crate::tree::from_slash(&inst.overwrite_dir(), rel);
-    let data = read_tail(&path, VIEW_MAX).map_err(|e| Error::io(&path, e))?;
+    let dir = inst.overwrite_dir();
+    let path = crate::tree::from_slash(&dir, rel);
+    if !path.is_file() || !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("log")) {
+        return Ok(None);
+    }
+    let (Ok(canon_dir), Ok(canon_path)) = (std::fs::canonicalize(&dir), std::fs::canonicalize(&path)) else {
+        return Ok(None);
+    };
+    if !canon_path.starts_with(&canon_dir) {
+        return Ok(None);
+    }
+    let data = read_tail(&canon_path, VIEW_MAX).map_err(|e| Error::io(&path, e))?;
     Ok(Some(String::from_utf8_lossy(&data).into_owned()))
 }
 
