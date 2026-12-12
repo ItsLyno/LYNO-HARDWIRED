@@ -9,10 +9,13 @@ import {
   fileDownloadUrl,
   filtersActive,
   installedModState,
+  launcherLanguage,
   loadCatalogBatch,
   mergeCatalogPage,
+  modDisplayDate,
   nexusModIdFromUrl,
   NO_FILTERS,
+  parseCatalogModInput,
   presetById,
   primaryFile,
   toggleTag,
@@ -120,9 +123,11 @@ describe("catalog pagination and batch loading", () => {
     name: `Mod ${modId}`,
     summary: "",
     version: "1.0",
+    category: "Gameplay",
     author: "author",
     downloads: 100,
     endorsements: 10,
+    createdAt: "2026-11-15T00:00:00Z",
     updatedAt: "2026-12-01T00:00:00Z",
     adult: false,
     thumbnail: null,
@@ -240,6 +245,8 @@ describe("catalog filters", () => {
     expect(filtersActive({ ...NO_FILTERS, tags: ["Gameplay"] })).toBe(true);
     expect(filtersActive({ ...NO_FILTERS, period: "week" })).toBe(true);
     expect(filtersActive({ ...NO_FILTERS, hideAi: true })).toBe(true);
+    expect(filtersActive({ ...NO_FILTERS, hideTranslations: true })).toBe(true);
+    expect(filtersActive({ ...NO_FILTERS, author: "yamashi" })).toBe(true);
     expect(filtersActive({ ...NO_FILTERS, hideInstalled: true })).toBe(true);
     expect(filtersActive({ ...NO_FILTERS, adult: true })).toBe(true);
   });
@@ -247,5 +254,31 @@ describe("catalog filters", () => {
   it("toggle a tag in and out keeping the order of choice", () => {
     expect(toggleTag(["Gameplay"], "Vehicles")).toEqual(["Gameplay", "Vehicles"]);
     expect(toggleTag(["Gameplay", "Vehicles"], "Gameplay")).toEqual(["Vehicles"]);
+  });
+
+  it("extracts a Nexus mod id from a pasted URL or #id without breaking numeric searches", () => {
+    expect(parseCatalogModInput("https://www.nexusmods.com/cyberpunk2077/mods/107?tab=description")).toBe(107);
+    expect(parseCatalogModInput(" #4198 ")).toBe(4198);
+    expect(parseCatalogModInput("id:2380")).toBe(2380);
+    expect(parseCatalogModInput("2077")).toBeNull();
+    expect(parseCatalogModInput("Porsche 911")).toBeNull();
+  });
+
+  it("picks creation date for new/popular sorts and update date for updated sort", () => {
+    const sample = {
+      createdAt: "2026-11-10T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+    };
+    expect(modDisplayDate(sample, "endorsements")).toEqual({ iso: "2026-11-10T00:00:00Z", label: "Опубликован" });
+    expect(modDisplayDate(sample, "created")).toEqual({ iso: "2026-11-10T00:00:00Z", label: "Опубликован" });
+    expect(modDisplayDate(sample, "updated")).toEqual({ iso: "2026-12-01T00:00:00Z", label: "Обновлён" });
+    expect(modDisplayDate({ createdAt: "", updatedAt: "2026-12-01T00:00:00Z" }, "endorsements")).toEqual({
+      iso: "2026-12-01T00:00:00Z",
+      label: "Обновлён",
+    });
+  });
+
+  it("defaults launcher language to ru when document is unavailable", () => {
+    expect(launcherLanguage()).toBe("ru");
   });
 });

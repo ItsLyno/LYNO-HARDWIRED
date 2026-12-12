@@ -544,6 +544,7 @@ const catalogMods = catalogNames.map((name, i) => ({
   author: i % 3 ? "modder" : "NC Modding Collective",
   downloads: 3_000_000 - i * 117_000,
   endorsements: 90_000 - i * 3_300,
+  createdAt: new Date(Date.UTC(2026, 10, 28 - i)).toISOString(),
   updatedAt: new Date(Date.UTC(2026, 11, 10 - i)).toISOString(),
   adult: i === 7,
   category: ["Gameplay", "Vehicles", "Visuals and Graphics", "User Interface"][i % 4],
@@ -1007,7 +1008,14 @@ export const mock = {
     const found = catalogMods
       .filter((m) => (query.adult || !m.adult) && m.name.toLowerCase().includes(text))
       .filter((m) => query.category === null || m.category === query.category)
-      .sort((a, b) => (query.sort === "endorsements" ? b.endorsements - a.endorsements : b.updatedAt.localeCompare(a.updatedAt)));
+      .filter((m) => query.author === null || m.author.toLowerCase() === query.author.toLowerCase())
+      .sort((a, b) =>
+        query.sort === "endorsements"
+          ? b.endorsements - a.endorsements
+          : query.sort === "created"
+            ? b.createdAt.localeCompare(a.createdAt)
+            : b.updatedAt.localeCompare(a.updatedAt),
+      );
     return { game: "cyberpunk2077", total: found.length, mods: found.slice(query.offset, query.offset + 30) };
   },
   nexusCatalogFacets: async (adult: boolean): Promise<CatalogFacets> => {
@@ -1035,9 +1043,11 @@ export const mock = {
       name: `Mod ${modId}`,
       summary: "Описание мода с Nexus",
       version: "1.2",
+      category: "Gameplay",
       author: "Author",
       downloads: 42_000,
       endorsements: 1_800,
+      createdAt: "2026-08-01T12:00:00Z",
       updatedAt: "2026-09-20T12:00:00Z",
       adult: false,
       thumbnail: null,
@@ -1055,6 +1065,10 @@ export const mock = {
         { modId: 4198, name: "ArchiveXL", url: "https://www.nexusmods.com/cyberpunk2077/mods/4198", notes: "Нужна последняя версия", state: { kind: "missing" } },
       ],
     };
+  },
+  translateText: async (text: string) => {
+    await delay(250);
+    return text;
   },
   nexusResolveDownloads: async (mods: ResolveMod[]): Promise<WebDownloadItem[]> => {
     await delay(200);

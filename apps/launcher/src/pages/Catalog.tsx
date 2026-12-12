@@ -3,12 +3,14 @@ import {
   Check,
   Download,
   ExternalLink,
+  Languages,
   Layers,
   Loader2,
   PackagePlus,
   Search,
   ThumbsUp,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -48,8 +50,11 @@ import {
   findActiveJob,
   findDownloadedFile,
   installedModState,
+  launcherLanguage,
   loadCatalogBatch,
+  modDisplayDate,
   NO_FILTERS,
+  parseCatalogModInput,
   presetById,
   primaryFile,
   toggleTag,
@@ -74,11 +79,17 @@ const SEARCH_DELAY_MS = 400;
 
 const HIDE_INSTALLED_KEY = "lyno.catalogHideInstalled";
 
+const HINT_DISMISSED_KEY = "lyno.catalogHintDismissed";
+
 const MIN_VISIBLE_BATCH = 12;
 
 const MAX_AUTO_PAGES = 5;
 
-const readHideInstalled = () => typeof localStorage !== "undefined" && localStorage.getItem(HIDE_INSTALLED_KEY) === "1";
+const readFlag = (key: string) => typeof localStorage !== "undefined" && localStorage.getItem(key) === "1";
+
+const writeFlag = (key: string, value: boolean) => {
+  if (typeof localStorage !== "undefined") localStorage.setItem(key, value ? "1" : "0");
+};
 
 const CATEGORIES: Record<string, string> = {
   MAIN: "Основной",
@@ -95,10 +106,14 @@ interface SavedCatalog {
   text: string;
   sort: CatalogSort;
   filters: CatalogFilters;
+  facets: CatalogFacets | null;
+  facetsAdult: boolean;
   page: CatalogFeed | null;
 }
 
 let savedCatalog: SavedCatalog | null = null;
+const detailsCache = new Map<string, CatalogDetails>();
+const translationCache = new Map<string, string>();
 
 interface CardEntry {
   modId: number;
@@ -115,9 +130,9 @@ export function Catalog() {
   const [text, setText] = useState(initial?.text ?? "");
   const [sort, setSort] = useState<CatalogSort>(initial?.sort ?? defaultPreset.sort);
   const [filters, setFilters] = useState<CatalogFilters>(
-    () => initial?.filters ?? { ...NO_FILTERS, period: defaultPreset.period, hideInstalled: readHideInstalled() },
+    () => initial?.filters ?? { ...NO_FILTERS, period: defaultPreset.period, hideInstalled: readFlag(HIDE_INSTALLED_KEY) },
   );
-  const [facets, setFacets] = useState<CatalogFacets | null>(null);
+  const [facets, setFacets] = useState<CatalogFacets | null>(initial?.facets ?? null);
   const [page, setPage] = useState<CatalogFeed | null>(initial?.page ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,24 +143,26 @@ export function Catalog() {
   const pageRef = useRef<CatalogFeed | null>(page);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const skipFirstLoad = useRef(!!initial?.page);
+  const skipFirstFacets = useRef(!!initial?.facets && initial.facetsAdult === (initial.filters.adult ?? false));
 
   pageRef.current = page;
 
   useEffect(() => {
-    savedCatalog = { game: activeGame, input, text, sort, filters, page };
-  }, [activeGame, input, text, sort, filters, page]);
+    savedCatalog = { game: activeGame, input, text, sort, filters, facets, facetsAdult: filters.adult, page };
+  }, [activeGame, input, text, sort, filters, facets, page]);
 
   useEffect(() => {
-    if (typeof localStorage !== "undefined") {
-      localStorage.setItem(HIDE_INSTALLED_KEY, filters.hideInstalled ? "1" : "0");
-    }
+    writeFlag(HIDE_INSTALLED_KEY, filters.hideInstalled);
   }, [filters.hideInstalled]);
 
+  const directModId = parseCatalogModInput(input);
+
   useEffect(() => {
+    if (directModId !== null) return;
     if (text === input) return;
     const timer = setTimeout(() => setText(input), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [input, text]);
+  }, [input, text, directModId]);
 
   const isVisible = (m: CatalogMod) =>
     !filters.hideInstalled || installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates) === null;
@@ -197,9 +214,24 @@ export function Catalog() {
     setPage(null);
     setBatchDry(false);
     void load(0);
-  }, [activeGame, text, sort, filters.category, filters.tags, filters.period, filters.hideAi, filters.adult]);
+  }, [
+    activeGame,
+    text,
+    sort,
+    filters.category,
+    filters.author,
+    filters.tags,
+    filters.period,
+    filters.hideAi,
+    filters.hideTranslations,
+    filters.adult,
+  ]);
 
   useEffect(() => {
+    if (skipFirstFacets.current) {
+      skipFirstFacets.current = false;
+      return;
+    }
     api.nexusCatalogFacets(filters.adult).then(setFacets, () => setFacets(null));
   }, [activeGame, filters.adult]);
 
@@ -220,6 +252,12 @@ export function Catalog() {
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [page?.nextOffset, page?.hasMore, loading, error, batchDry]);
+
+  const openDirectMod = (modId: number) => {
+    setStack([{ modId, mod: null, fallbackName: `Мод #${modId}` }]);
+    setInput("");
+    setText("");
+  };
 
   const currentCard = stack[stack.length - 1] ?? null;
 
@@ -242,12 +280,38 @@ export function Catalog() {
             autoFocus
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Escape" && setInput("")}
-            placeholder="Поиск по названию"
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                setInput("");
+                setText("");
+              } else if (e.key === "Enter" && directModId !== null) {
+                e.preventDefault();
+                openDirectMod(directModId);
+              }
+            }}
+            placeholder="Поиск по названию, URL или #id"
             spellCheck={false}
-            className="h-8 w-full rounded-control border border-input bg-surface pr-3 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
+            className="h-8 w-full rounded-control border border-input bg-surface pr-8 pl-9 text-[13px] outline-none placeholder:text-faint focus:border-accent/64 focus:ring-2 focus:ring-accent/16"
           />
+          {input && (
+            <button
+              type="button"
+              aria-label="Очистить поиск"
+              onClick={() => {
+                setInput("");
+                setText("");
+              }}
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-faint hover:bg-raised hover:text-fg"
+            >
+              <X size={13} />
+            </button>
+          )}
         </label>
+        {directModId !== null && (
+          <Button size="sm" variant="primary" onClick={() => openDirectMod(directModId)}>
+            Открыть мод #{directModId}
+          </Button>
+        )}
         <SegmentedGroup
           aria-label="Подборка модов"
           className="flex-wrap"
@@ -281,6 +345,8 @@ export function Catalog() {
           )}
         </label>
       </div>
+
+      <ActiveFilterChips filters={filters} sort={sort} onChange={setFilters} />
 
       <WayHint />
 
@@ -323,6 +389,7 @@ export function Catalog() {
           <ModTile
             key={m.modId}
             mod={m}
+            sort={sort}
             installed={installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates)}
             downloaded={findDownloadedFile(downloads, m.modId)}
             job={findActiveJob(nexusJobs, m.modId)}
@@ -343,16 +410,77 @@ export function Catalog() {
         </div>
       )}
 
-      {currentCard && page && (
+      {currentCard && (
         <ModCard
           key={currentCard.modId}
-          game={page.game}
+          game={page?.game ?? activeGame}
           entry={currentCard}
           canBack={stack.length > 1}
           onBack={() => setStack((s) => s.slice(0, -1))}
           onOpenMod={(modId, fallbackName) => setStack((s) => [...s, { modId, mod: null, fallbackName }])}
+          onFilterAuthor={(author) => {
+            setFilters((f) => ({ ...f, author, period: null }));
+            setStack([]);
+          }}
+          onFilterCategory={(category) => {
+            setFilters((f) => ({ ...f, category }));
+            setStack([]);
+          }}
           onClose={() => setStack([])}
         />
+      )}
+    </div>
+  );
+}
+
+function ActiveFilterChips(props: { filters: CatalogFilters; sort: CatalogSort; onChange: (f: CatalogFilters) => void }) {
+  const { filters, sort, onChange } = props;
+  const set = (patch: Partial<CatalogFilters>) => onChange({ ...filters, ...patch });
+  const chips: { key: string; label: string; remove: () => void }[] = [];
+  if (filters.author) {
+    chips.push({ key: "author", label: `Автор: ${filters.author}`, remove: () => set({ author: null }) });
+  }
+  if (filters.category) {
+    chips.push({ key: "category", label: filters.category, remove: () => set({ category: null }) });
+  }
+  for (const tag of filters.tags) {
+    chips.push({ key: `tag:${tag}`, label: `#${tag}`, remove: () => set({ tags: toggleTag(filters.tags, tag) }) });
+  }
+  if (filters.period && activePreset(sort, filters.period) === null) {
+    const label = PERIODS.find(([v]) => v === filters.period)?.[1] ?? filters.period;
+    chips.push({ key: "period", label: `${sort === "updated" ? "Обновлён" : "Опубликован"}: ${label}`, remove: () => set({ period: null }) });
+  }
+  if (filters.hideTranslations) {
+    chips.push({ key: "hideTranslations", label: "Без переводов", remove: () => set({ hideTranslations: false }) });
+  }
+  if (filters.hideAi) {
+    chips.push({ key: "hideAi", label: "Без ИИ", remove: () => set({ hideAi: false }) });
+  }
+  if (filters.adult) {
+    chips.push({ key: "adult", label: "18+", remove: () => set({ adult: false }) });
+  }
+  if (chips.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {chips.map((c) => (
+        <button
+          key={c.key}
+          type="button"
+          onClick={c.remove}
+          className="inline-flex h-6 items-center gap-1 rounded-md border border-input bg-surface px-2 text-[12px] text-muted transition-colors hover:bg-raised hover:text-fg"
+        >
+          <span>{c.label}</span>
+          <X size={12} className="text-faint" />
+        </button>
+      ))}
+      {chips.length > 1 && (
+        <button
+          type="button"
+          onClick={() => onChange({ ...NO_FILTERS, period: filters.period, hideInstalled: filters.hideInstalled })}
+          className="h-6 rounded-md px-2 text-[12px] text-faint hover:text-fg"
+        >
+          Сбросить фильтры
+        </button>
       )}
     </div>
   );
@@ -419,6 +547,10 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
 
       <FilterLabel>Содержимое</FilterLabel>
       <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
+        <Checkbox checked={filters.hideTranslations} onChange={(hideTranslations) => set({ hideTranslations })} />
+        Скрыть переводы
+      </label>
+      <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
         <Checkbox checked={filters.hideAi} onChange={(hideAi) => set({ hideAi })} />
         Скрыть ИИ-контент
       </label>
@@ -474,6 +606,7 @@ function FacetSkeleton() {
 
 function WayHint() {
   const { nexus, settings, openSettings } = useApp();
+  const [dismissed, setDismissed] = useState(() => readFlag(HINT_DISMISSED_KEY));
   const way = downloadWay(nexus?.account ?? null);
   const auto = settings ? autoInstallMode(settings) : "off";
   const autoNote =
@@ -483,10 +616,24 @@ function WayHint() {
         ? "Автоустановка новых модов включена для этой игры."
         : "Скачанные архивы попадают в «Загрузки» (автоустановку можно включить в настройках игры).";
 
+  const dismiss = () => {
+    setDismissed(true);
+    writeFlag(HINT_DISMISSED_KEY, true);
+  };
+
   if (way === "direct") {
-    return <p className="text-[13px] text-muted">Premium: файлы скачиваются прямо в лаунчер. {autoNote}</p>;
+    if (dismissed) return null;
+    return (
+      <div className="flex items-center gap-3 text-[13px] text-muted">
+        <span className="flex-1">Premium: файлы скачиваются прямо в лаунчер. {autoNote}</span>
+        <button type="button" aria-label="Скрыть подсказку" onClick={dismiss} className="rounded p-1 text-faint hover:bg-raised hover:text-fg">
+          <X size={14} />
+        </button>
+      </div>
+    );
   }
   if (way === "webview") {
+    if (dismissed) return null;
     return (
       <div className="flex items-center gap-3 text-[13px] text-muted">
         <span className="flex-1">
@@ -495,6 +642,9 @@ function WayHint() {
         <Button size="sm" variant="ghost" onClick={() => openSettings("game")}>
           Автоустановка
         </Button>
+        <button type="button" aria-label="Скрыть подсказку" onClick={dismiss} className="rounded p-1 text-faint hover:bg-raised hover:text-fg">
+          <X size={14} />
+        </button>
       </div>
     );
   }
@@ -539,13 +689,15 @@ function ModStatusBadge(props: { installed: InstalledState | null; downloaded: D
 
 function ModTile(props: {
   mod: CatalogMod;
+  sort: CatalogSort;
   installed: InstalledState | null;
   downloaded: DownloadItem | null;
   job: NexusJob | null;
   inWebQueue: boolean;
   onOpen: () => void;
 }) {
-  const { mod, installed, downloaded, job, inWebQueue, onOpen } = props;
+  const { mod, sort, installed, downloaded, job, inWebQueue, onOpen } = props;
+  const metaLine = [mod.author, mod.category].filter(Boolean).join(" · ");
   return (
     <button onClick={onOpen} className="panel flex flex-col overflow-hidden text-left transition-colors hover:border-accent/40">
       <div className="relative">
@@ -558,15 +710,22 @@ function ModTile(props: {
       </div>
       <div className="flex flex-1 flex-col gap-1.5 px-4 py-3.5">
         <div className="line-clamp-2 text-[14px] leading-snug font-medium">{mod.name}</div>
-        <div className="truncate text-[12px] text-faint">{mod.author}</div>
+        <div className="truncate text-[12px] text-faint">{metaLine}</div>
         <div className="line-clamp-3 text-[13px] leading-relaxed text-muted">{mod.summary}</div>
-        <Stats mod={mod} />
+        <Stats mod={mod} sort={sort} />
       </div>
     </button>
   );
 }
 
-function Stats({ mod }: { mod: CatalogMod }) {
+function Stats({ mod, sort }: { mod: CatalogMod; sort: CatalogSort }) {
+  const shown = modDisplayDate(mod, sort);
+  const dateTip = [
+    mod.createdAt ? `Опубликован: ${day(mod.createdAt)}` : null,
+    mod.updatedAt ? `Обновлён: ${day(mod.updatedAt)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="mt-auto flex items-center gap-3 pt-1 font-mono text-[11px] text-faint tabular-nums">
       <span className="flex items-center gap-1" title="Одобрения">
@@ -577,8 +736,8 @@ function Stats({ mod }: { mod: CatalogMod }) {
         <Download size={11} />
         {compactCount(mod.downloads)}
       </span>
-      <span className="ml-auto" title="Обновлён">
-        {day(mod.updatedAt)}
+      <span className="ml-auto" title={dateTip || shown.label}>
+        {day(shown.iso)}
       </span>
     </div>
   );
@@ -611,9 +770,11 @@ function ModCard(props: {
   canBack: boolean;
   onBack: () => void;
   onOpenMod: (modId: number, fallbackName: string) => void;
+  onFilterAuthor: (author: string) => void;
+  onFilterCategory: (category: string) => void;
   onClose: () => void;
 }) {
-  const { game, entry, canBack, onBack, onOpenMod, onClose } = props;
+  const { game, entry, canBack, onBack, onOpenMod, onFilterAuthor, onFilterCategory, onClose } = props;
   const {
     nexus,
     build,
@@ -630,22 +791,79 @@ function ModCard(props: {
     refreshUserMods,
     run,
   } = useApp();
-  const [details, setDetails] = useState<CatalogDetails | null>(null);
+  const cacheKey = `${game}:${entry.modId}`;
+  const [details, setDetails] = useState<CatalogDetails | null>(() => detailsCache.get(cacheKey) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [translated, setTranslated] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [translateFailed, setTranslateFailed] = useState(false);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [translateAttempt, setTranslateAttempt] = useState(0);
   const way = downloadWay(nexus?.account ?? null);
 
-  const loadDetails = () => {
+  const loadDetails = (fresh = false) => {
     setError(null);
-    api.nexusCatalogMod(entry.modId).then(setDetails, (e) => setError(String(e)));
+    if (!fresh) {
+      const cached = detailsCache.get(cacheKey);
+      if (cached) {
+        setDetails(cached);
+        return;
+      }
+    }
+    api.nexusCatalogMod(entry.modId).then(
+      (next) => {
+        detailsCache.set(cacheKey, next);
+        setDetails(next);
+      },
+      (e) => setError(String(e)),
+    );
   };
 
   useEffect(() => {
-    setDetails(null);
+    setDetails(detailsCache.get(cacheKey) ?? null);
+    setTranslated(null);
+    setTranslating(false);
+    setTranslateFailed(false);
+    setShowOriginal(false);
     loadDetails();
-  }, [entry.modId]);
+  }, [cacheKey]);
 
   const mod = entry.mod ?? details?.modInfo ?? null;
+  const rawDescription = details ? details.description || mod?.summary || "" : "";
+
+  useEffect(() => {
+    if (!rawDescription.trim()) return;
+    const lang = launcherLanguage();
+    const trKey = `${lang}:${rawDescription}`;
+    const cached = translationCache.get(trKey);
+    if (cached !== undefined) {
+      setTranslated(cached === rawDescription ? null : cached);
+      setTranslating(false);
+      setTranslateFailed(false);
+      return;
+    }
+    let cancelled = false;
+    setTranslating(true);
+    setTranslateFailed(false);
+    api.translateText(rawDescription, lang).then(
+      (next) => {
+        if (cancelled) return;
+        translationCache.set(trKey, next);
+        setTranslated(next === rawDescription ? null : next);
+        setTranslating(false);
+      },
+      () => {
+        if (cancelled) return;
+        setTranslating(false);
+        setTranslateFailed(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [rawDescription, translateAttempt]);
+
   const title = mod?.name || entry.fallbackName;
   const pageUrl = mod?.pageUrl ?? `https://www.nexusmods.com/${game}/mods/${entry.modId}`;
   const filesUrl = mod?.filesUrl ?? `https://www.nexusmods.com/${game}/mods/${entry.modId}?tab=files`;
@@ -692,7 +910,7 @@ function ModCard(props: {
       if (buildMod?.kind === "mod") await setModEnabled(buildMod.id, true);
       else await api.setUserModEnabled(folder, true);
       await Promise.all([refreshUserMods(), refreshBuild()]);
-      loadDetails();
+      loadDetails(true);
     });
 
   return (
@@ -714,9 +932,31 @@ function ModCard(props: {
             />
           </div>
           {mod && (
-            <div className="mt-0.5 truncate text-[12px] text-muted">
-              {mod.author}
-              {mod.version && <span className="font-mono"> · {mod.version}</span>}
+            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
+              {mod.author && (
+                <button
+                  type="button"
+                  title="Показать другие моды этого автора"
+                  onClick={() => onFilterAuthor(mod.author)}
+                  className="hover:text-accent hover:underline"
+                >
+                  {mod.author}
+                </button>
+              )}
+              {mod.category && (
+                <>
+                  <span className="text-faint">·</span>
+                  <button
+                    type="button"
+                    title="Показать моды этой категории"
+                    onClick={() => onFilterCategory(mod.category!)}
+                    className="hover:text-accent hover:underline"
+                  >
+                    {mod.category}
+                  </button>
+                </>
+              )}
+              {mod.version && <span className="font-mono text-faint">· {mod.version}</span>}
             </div>
           )}
         </div>
@@ -780,7 +1020,38 @@ function ModCard(props: {
             onChooseRoot={setRootJob}
           />
         )}
-        {details && <BBCode text={details.description || mod?.summary || ""} onLink={(url) => void run(() => api.openUrl(url))} />}
+        {details && rawDescription && (
+          <div className="space-y-2.5">
+            {(translating || translated || translateFailed) && (
+              <div className="flex items-center justify-between gap-2 text-[12px] text-faint">
+                <span className="flex items-center gap-1.5">
+                  {translating ? <Loader2 size={13} className="animate-spin" /> : <Languages size={13} />}
+                  {translating
+                    ? "Переводим описание…"
+                    : translated
+                      ? showOriginal
+                        ? "Показан оригинал"
+                        : "Переведено автоматически"
+                      : "Не удалось перевести описание"}
+                </span>
+                {translated && !translating && (
+                  <Button size="sm" variant="ghost" onClick={() => setShowOriginal((v) => !v)}>
+                    {showOriginal ? "Показать перевод" : "Показать оригинал"}
+                  </Button>
+                )}
+                {translateFailed && !translating && (
+                  <Button size="sm" variant="ghost" onClick={() => setTranslateAttempt((n) => n + 1)}>
+                    Повторить перевод
+                  </Button>
+                )}
+              </div>
+            )}
+            <BBCode
+              text={translated && !showOriginal ? translated : rawDescription}
+              onLink={(url) => void run(() => api.openUrl(url))}
+            />
+          </div>
+        )}
       </div>
     </Dialog>
   );

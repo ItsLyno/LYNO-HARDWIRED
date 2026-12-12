@@ -91,24 +91,61 @@ export function compactCount(n: number): string {
 
 export interface CatalogFilters {
   category: string | null;
+  author: string | null;
   tags: string[];
   period: CatalogPeriod | null;
   hideAi: boolean;
+  hideTranslations: boolean;
   hideInstalled: boolean;
   adult: boolean;
 }
 
 export const NO_FILTERS: CatalogFilters = {
   category: null,
+  author: null,
   tags: [],
   period: null,
   hideAi: false,
+  hideTranslations: false,
   hideInstalled: false,
   adult: false,
 };
 
 export function filtersActive(f: CatalogFilters): boolean {
-  return f.category !== null || f.tags.length > 0 || f.period !== null || f.hideAi || f.hideInstalled || f.adult;
+  return (
+    f.category !== null ||
+    f.author !== null ||
+    f.tags.length > 0 ||
+    f.period !== null ||
+    f.hideAi ||
+    f.hideTranslations ||
+    f.hideInstalled ||
+    f.adult
+  );
+}
+
+export function parseCatalogModInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const fromUrl = nexusModIdFromUrl(trimmed);
+  if (fromUrl !== null) return fromUrl;
+  const match = /^(?:#|id:)(\d+)$/i.exec(trimmed);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+export function modDisplayDate(mod: Pick<CatalogMod, "createdAt" | "updatedAt">, sort: CatalogSort): { iso: string; label: string } {
+  if (sort === "updated" || !mod.createdAt) {
+    return { iso: mod.updatedAt, label: "Обновлён" };
+  }
+  return { iso: mod.createdAt, label: "Опубликован" };
+}
+
+export function launcherLanguage(): string {
+  if (typeof document === "undefined") return "ru";
+  const lang = document.documentElement.lang.trim();
+  return lang || "ru";
 }
 
 export function toggleTag(tags: string[], tag: string): string[] {

@@ -460,9 +460,11 @@ export interface CatalogQuery {
   adult: boolean;
   offset: number;
   category: string | null;
+  author: string | null;
   tags: string[];
   period: CatalogPeriod | null;
   hideAi: boolean;
+  hideTranslations: boolean;
 }
 
 export interface Facet {
@@ -480,9 +482,11 @@ export interface CatalogMod {
   name: string;
   summary: string;
   version: string | null;
+  category: string | null;
   author: string;
   downloads: number;
   endorsements: number;
+  createdAt: string;
   updatedAt: string;
   adult: boolean;
   thumbnail: string | null;
@@ -913,6 +917,7 @@ export const api = isTauri()
       nexusCatalog: (query: CatalogQuery) => invoke<CatalogPage>("nexus_catalog", { query }),
       nexusCatalogFacets: (adult: boolean) => invoke<CatalogFacets>("nexus_catalog_facets", { adult }),
       nexusCatalogMod: (modId: number) => invoke<CatalogDetails>("nexus_catalog_mod", { modId }),
+      translateText: (text: string, targetLang: string) => invoke<string>("translate_text", { text, targetLang }),
       nexusResolveDownloads: (mods: ResolveMod[]) => invoke<WebDownloadItem[]>("nexus_resolve_downloads", { mods }),
       nexusOpenDownload: (items: WebDownloadItem[]) => invoke<void>("nexus_open_download", { items }),
       nexusWebQueue: () => invoke<WebDownloadItem[]>("nexus_web_queue"),

@@ -44,5 +44,17 @@ describe("Catalog", () => {
     const html = renderToStaticMarkup(<Catalog />);
     expect(html).toContain("Скрыть установленные");
     expect(html).toMatch(/aria-checked="true"/);
+    expect(html).toContain("Поиск по названию, URL или #id");
+  });
+
+  it("hides the download hint for signed-in users once dismissed", () => {
+    state.nexus = { account: { name: "V", premium: true } } as never;
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => (key === "lyno.catalogHintDismissed" ? "1" : null),
+      setItem: vi.fn(),
+    });
+    const html = renderToStaticMarkup(<Catalog />);
+    expect(html).not.toContain("Premium: файлы скачиваются прямо в лаунчер");
+    state.nexus = { account: null };
   });
 });
