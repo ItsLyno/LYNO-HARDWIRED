@@ -145,7 +145,8 @@ pub fn verify(inst: &Instance, game: &Game, state: &State, cancel: &AtomicBool, 
     let done_bytes = AtomicU64::new(0);
     let step_index = AtomicUsize::new(0);
     let (tx, rx) = mpsc::channel::<Event>();
-    let mod_results: Vec<std::sync::Mutex<Option<Result<(Option<Damaged>, Option<Customized>)>>>> =
+    type ModCheck = Result<(Option<Damaged>, Option<Customized>)>;
+    let mod_results: Vec<std::sync::Mutex<Option<ModCheck>>> =
         (0..total).map(|_| std::sync::Mutex::new(None)).collect();
 
     std::thread::scope(|s| {
