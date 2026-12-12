@@ -18,7 +18,6 @@ import {
   type CatalogFacets,
   type CatalogFile,
   type CatalogMod,
-  type CatalogPage,
   type CatalogPeriod,
   type CatalogRequirement,
   type CatalogSort,
@@ -38,7 +37,10 @@ import { SegmentedGroup, SegmentedItem } from "../components/SegmentedControl";
 import { Skeleton } from "../components/Skeleton";
 import { Slot } from "../components/Slot";
 import {
+  activePreset,
+  CATALOG_PRESETS,
   compactCount,
+  DEFAULT_PRESET,
   downloadWay,
   fileDownloadUrl,
   fileSize,
@@ -46,20 +48,17 @@ import {
   findActiveJob,
   findDownloadedFile,
   installedModState,
+  loadCatalogBatch,
   NO_FILTERS,
+  presetById,
   primaryFile,
   toggleTag,
+  type CatalogFeed,
   type CatalogFilters,
   type InstalledState,
 } from "../catalog";
 import { formatBytes, plural } from "../format";
 import { useApp } from "../store";
-
-const SORTS: [CatalogSort, string][] = [
-  ["endorsements", "Популярные"],
-  ["updated", "Обновлённые"],
-  ["created", "Новые"],
-];
 
 const PERIODS: [CatalogPeriod | null, string][] = [
   [null, "За всё время"],
@@ -72,6 +71,14 @@ const PERIODS: [CatalogPeriod | null, string][] = [
 const TAGS_SHOWN = 16;
 
 const SEARCH_DELAY_MS = 400;
+
+const HIDE_INSTALLED_KEY = "lyno.catalogHideInstalled";
+
+const MIN_VISIBLE_BATCH = 12;
+
+const MAX_AUTO_PAGES = 5;
+
+const readHideInstalled = () => typeof localStorage !== "undefined" && localStorage.getItem(HIDE_INSTALLED_KEY) === "1";
 
 const CATEGORIES: Record<string, string> = {
   MAIN: "Основной",
@@ -88,7 +95,7 @@ interface SavedCatalog {
   text: string;
   sort: CatalogSort;
   filters: CatalogFilters;
-  page: CatalogPage | null;
+  page: CatalogFeed | null;
 }
 
 let savedCatalog: SavedCatalog | null = null;
@@ -103,21 +110,36 @@ export function Catalog() {
   const { settings, build, userMods, nexusUpdates, downloads, nexusJobs, nexusWebQueue } = useApp();
   const activeGame = settings?.activeGame ?? "";
   const initial = savedCatalog && savedCatalog.game === activeGame ? savedCatalog : null;
+  const defaultPreset = presetById(DEFAULT_PRESET);
   const [input, setInput] = useState(initial?.input ?? "");
   const [text, setText] = useState(initial?.text ?? "");
-  const [sort, setSort] = useState<CatalogSort>(initial?.sort ?? "endorsements");
-  const [filters, setFilters] = useState<CatalogFilters>(initial?.filters ?? NO_FILTERS);
+  const [sort, setSort] = useState<CatalogSort>(initial?.sort ?? defaultPreset.sort);
+  const [filters, setFilters] = useState<CatalogFilters>(
+    () => initial?.filters ?? { ...NO_FILTERS, period: defaultPreset.period, hideInstalled: readHideInstalled() },
+  );
   const [facets, setFacets] = useState<CatalogFacets | null>(null);
-  const [page, setPage] = useState<CatalogPage | null>(initial?.page ?? null);
+  const [page, setPage] = useState<CatalogFeed | null>(initial?.page ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [batchDry, setBatchDry] = useState(false);
   const [stack, setStack] = useState<CardEntry[]>([]);
   const request = useRef(0);
+  const loadingRef = useRef(false);
+  const pageRef = useRef<CatalogFeed | null>(page);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
   const skipFirstLoad = useRef(!!initial?.page);
+
+  pageRef.current = page;
 
   useEffect(() => {
     savedCatalog = { game: activeGame, input, text, sort, filters, page };
   }, [activeGame, input, text, sort, filters, page]);
+
+  useEffect(() => {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(HIDE_INSTALLED_KEY, filters.hideInstalled ? "1" : "0");
+    }
+  }, [filters.hideInstalled]);
 
   useEffect(() => {
     if (text === input) return;
@@ -125,28 +147,55 @@ export function Catalog() {
     return () => clearTimeout(timer);
   }, [input, text]);
 
+  const isVisible = (m: CatalogMod) =>
+    !filters.hideInstalled || installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates) === null;
+
   const load = async (offset: number) => {
+    if (offset > 0 && loadingRef.current) return;
     const id = ++request.current;
+    loadingRef.current = true;
     setLoading(true);
     setError(null);
+    setBatchDry(false);
     try {
       const { hideInstalled: _, ...apiFilters } = filters;
-      const next = await api.nexusCatalog({ text, sort, offset, ...apiFilters });
-      if (id !== request.current) return;
-      setPage((prev) => (offset > 0 && prev ? { ...next, mods: [...prev.mods, ...next.mods] } : next));
+      const prev = offset > 0 ? pageRef.current : null;
+      const prevVisible = prev ? prev.mods.filter(isVisible).length : 0;
+      const next = await loadCatalogBatch({
+        fetchPage: (nextOffset) => api.nexusCatalog({ text, sort, offset: nextOffset, ...apiFilters }),
+        prev,
+        offset,
+        isVisible,
+        minVisible: MIN_VISIBLE_BATCH,
+        maxPages: MAX_AUTO_PAGES,
+        isStale: () => id !== request.current,
+      });
+      if (id !== request.current || !next) return;
+      const addedVisible = next.mods.filter(isVisible).length - prevVisible;
+      pageRef.current = next;
+      setPage(next);
+      setBatchDry(addedVisible === 0 && next.hasMore);
     } catch (e) {
       if (id === request.current) setError(String(e));
     } finally {
-      if (id === request.current) setLoading(false);
+      if (id === request.current) {
+        loadingRef.current = false;
+        setLoading(false);
+      }
     }
   };
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
     if (skipFirstLoad.current) {
       skipFirstLoad.current = false;
       return;
     }
+    pageRef.current = null;
     setPage(null);
+    setBatchDry(false);
     void load(0);
   }, [activeGame, text, sort, filters.category, filters.tags, filters.period, filters.hideAi, filters.adult]);
 
@@ -154,10 +203,23 @@ export function Catalog() {
     api.nexusCatalogFacets(filters.adult).then(setFacets, () => setFacets(null));
   }, [activeGame, filters.adult]);
 
-  const visibleMods = (page?.mods ?? []).filter((m) => {
-    if (!filters.hideInstalled) return true;
-    return installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates) === null;
-  });
+  const visibleMods = (page?.mods ?? []).filter(isVisible);
+  const hiddenCount = (page?.mods.length ?? 0) - visibleMods.length;
+  const currentPreset = activePreset(sort, filters.period);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel || !page || !page.hasMore || loading || error || batchDry) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void loadRef.current(page.nextOffset);
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [page?.nextOffset, page?.hasMore, loading, error, batchDry]);
 
   const currentCard = stack[stack.length - 1] ?? null;
 
@@ -187,16 +249,37 @@ export function Catalog() {
           />
         </label>
         <SegmentedGroup
-          aria-label="Сортировка модов"
-          value={[sort]}
+          aria-label="Подборка модов"
+          className="flex-wrap"
+          value={currentPreset ? [currentPreset] : []}
           onValueChange={([next]) => {
-            if (next) setSort(next);
+            if (!next) return;
+            const preset = presetById(next);
+            setSort(preset.sort);
+            setFilters((f) => ({ ...f, period: preset.period }));
           }}
         >
-          {SORTS.map(([value, label]) => (
-            <SegmentedItem key={value} value={value}>{label}</SegmentedItem>
+          {CATALOG_PRESETS.map((preset) => (
+            <SegmentedItem key={preset.id} value={preset.id}>{preset.label}</SegmentedItem>
           ))}
         </SegmentedGroup>
+        <label
+          className={`flex h-8 cursor-pointer items-center gap-2 rounded-control border border-input bg-surface px-3 text-[13px] transition-colors ${
+            filters.hideInstalled ? "text-fg" : "text-muted hover:text-fg"
+          }`}
+        >
+          <Checkbox
+            checked={filters.hideInstalled}
+            onChange={(hideInstalled) => {
+              if (!hideInstalled) setBatchDry(false);
+              setFilters((f) => ({ ...f, hideInstalled }));
+            }}
+          />
+          <span>Скрыть установленные</span>
+          {filters.hideInstalled && hiddenCount > 0 && (
+            <span className="font-mono text-[11px] text-faint tabular-nums">{hiddenCount}</span>
+          )}
+        </label>
       </div>
 
       <WayHint />
@@ -205,18 +288,34 @@ export function Catalog() {
         <div className="panel flex items-center gap-3 px-4 py-3 text-[13px]">
           <TriangleAlert size={16} className="shrink-0 text-bad" />
           <span className="flex-1">{error}</span>
-          <Button size="sm" onClick={() => void load(0)}>
+          <Button size="sm" onClick={() => void load(page ? page.nextOffset : 0)}>
             Повторить
           </Button>
         </div>
       )}
 
       {page && visibleMods.length === 0 && !loading && (
-        <p className="text-[13px] text-muted">
-          {filters.hideInstalled && page.mods.length > 0
-            ? "Все моды на этой странице уже установлены. Нажмите «Показать ещё» или снимите фильтр."
-            : "Ничего не нашлось."}
-        </p>
+        <div className="flex flex-wrap items-center gap-3 text-[13px] text-muted">
+          <span>
+            {filters.hideInstalled && page.mods.length > 0 && page.hasMore
+              ? `Все просмотренные моды (${page.mods.length}) уже установлены.`
+              : filters.hideInstalled && page.mods.length > 0
+                ? "Все найденные моды уже установлены."
+                : text.trim() && filters.period
+                  ? "За выбранный период ничего не нашлось."
+                  : "Ничего не нашлось."}
+          </span>
+          {filters.hideInstalled && page.mods.length > 0 && page.hasMore && (
+            <Button size="sm" onClick={() => void load(page.nextOffset)}>
+              Искать дальше
+            </Button>
+          )}
+          {text.trim() && filters.period && (
+            <Button size="sm" onClick={() => setFilters((f) => ({ ...f, period: null }))}>
+              Искать за всё время
+            </Button>
+          )}
+        </div>
       )}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-4">
@@ -234,9 +333,13 @@ export function Catalog() {
         {loading && Array.from({ length: page ? 4 : 12 }, (_, i) => <TileSkeleton key={`s${i}`} />)}
       </div>
 
-      {page && !loading && page.mods.length < page.total && (
+      {page && page.hasMore && !error && !batchDry && (
+        <div ref={sentinelRef} className="h-1" />
+      )}
+
+      {page && !loading && page.hasMore && batchDry && visibleMods.length > 0 && (
         <div className="flex justify-center">
-          <Button onClick={() => void load(page.mods.length)}>Показать ещё</Button>
+          <Button onClick={() => void load(page.nextOffset)}>Искать дальше</Button>
         </div>
       )}
 
@@ -259,11 +362,12 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
   const { filters, facets, onChange } = props;
   const [allTags, setAllTags] = useState(false);
   const set = (patch: Partial<CatalogFilters>) => onChange({ ...filters, ...patch });
+  const sidebarActive = filtersActive({ ...filters, hideInstalled: false });
   const tags = facets ? (allTags ? facets.tags : facets.tags.slice(0, TAGS_SHOWN)) : [];
   const shownTags = [...filters.tags.filter((t) => !tags.some((f) => f.name === t)).map((name) => ({ name, count: 0 })), ...tags];
   return (
     <div className="space-y-1 pb-2">
-      <FilterLabel action={filtersActive(filters) ? <ResetButton onClick={() => onChange(NO_FILTERS)} /> : undefined}>
+      <FilterLabel action={sidebarActive ? <ResetButton onClick={() => onChange({ ...NO_FILTERS, hideInstalled: filters.hideInstalled })} /> : undefined}>
         {props.sort === "updated" ? "Обновлены за" : "Опубликованы за"}
       </FilterLabel>
       <SegmentedGroup
@@ -314,10 +418,6 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
       {filters.tags.length > 1 && <div className="px-2 text-[11px] text-faint">Моды со всеми выбранными тегами</div>}
 
       <FilterLabel>Содержимое</FilterLabel>
-      <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
-        <Checkbox checked={filters.hideInstalled} onChange={(hideInstalled) => set({ hideInstalled })} />
-        Скрыть установленные
-      </label>
       <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
         <Checkbox checked={filters.hideAi} onChange={(hideAi) => set({ hideAi })} />
         Скрыть ИИ-контент
