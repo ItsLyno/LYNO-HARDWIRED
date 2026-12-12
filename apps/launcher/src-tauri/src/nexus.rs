@@ -981,7 +981,10 @@ fn catalog_api() -> NexusApi {
 pub async fn nexus_catalog(app: AppHandle, query: CatalogQuery) -> CmdResult<CatalogPage> {
     let game = app.state::<AppState>().game().nexus.clone();
     let api = catalog_api();
-    let page = tauri::async_runtime::spawn_blocking(move || api.catalog(&game, &query)).await.map_err(err)?;
+    let (page, limit) = tauri::async_runtime::spawn_blocking(move || (api.catalog(&game, &query), api.rate_limit()))
+        .await
+        .map_err(err)?;
+    record_limit(&app, limit);
     page.map_err(|e| nexus_error(&e))
 }
 
@@ -989,7 +992,10 @@ pub async fn nexus_catalog(app: AppHandle, query: CatalogQuery) -> CmdResult<Cat
 pub async fn nexus_catalog_facets(app: AppHandle, adult: bool) -> CmdResult<CatalogFacets> {
     let game = app.state::<AppState>().game().nexus.clone();
     let api = catalog_api();
-    let facets = tauri::async_runtime::spawn_blocking(move || api.catalog_facets(&game, adult)).await.map_err(err)?;
+    let (facets, limit) = tauri::async_runtime::spawn_blocking(move || (api.catalog_facets(&game, adult), api.rate_limit()))
+        .await
+        .map_err(err)?;
+    record_limit(&app, limit);
     facets.map_err(|e| nexus_error(&e))
 }
 

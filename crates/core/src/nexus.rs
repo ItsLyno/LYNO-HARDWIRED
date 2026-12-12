@@ -404,6 +404,7 @@ impl CatalogPeriod {
 }
 
 const AI_TAGS: [&str; 3] = ["AI-Generated Content", "AI Media", "AI Assisted"];
+const TRANSLATION_TAG: &str = "Translation";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -413,9 +414,11 @@ pub struct CatalogQuery {
     pub adult: bool,
     pub offset: u64,
     pub category: Option<String>,
+    pub author: Option<String>,
     pub tags: Vec<String>,
     pub period: Option<CatalogPeriod>,
     pub hide_ai: bool,
+    pub hide_translations: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -439,9 +442,11 @@ pub struct CatalogMod {
     pub name: String,
     pub summary: String,
     pub version: Option<String>,
+    pub category: Option<String>,
     pub author: String,
     pub downloads: u64,
     pub endorsements: u64,
+    pub created_at: String,
     pub updated_at: String,
     pub adult: bool,
     pub thumbnail: Option<String>,
@@ -470,7 +475,7 @@ impl NexusApi {
     pub fn catalog(&self, game: &str, query: &CatalogQuery) -> Result<CatalogPage> {
         const QUERY: &str = "query($filter: ModsFilter, $sort: [ModsSort!], $offset: Int, $count: Int) { \
             mods(filter: $filter, sort: $sort, offset: $offset, count: $count) { totalCount nodes { \
-            modId name summary version downloads endorsements updatedAt adultContent thumbnailUrl pictureUrl uploader { name } } } }";
+            modId name summary version category downloads endorsements createdAt updatedAt adultContent thumbnailLargeUrl thumbnailUrl pictureUrl uploader { name } } } }";
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         Ok(catalog_page(&self.graphql(QUERY, catalog_variables(game, query, now))?, game))
     }
@@ -484,7 +489,7 @@ impl NexusApi {
 
     pub fn mod_details(&self, game: &str, mod_id: u64) -> Result<ModDetails> {
         const QUERY: &str = "query($ids: [CompositeDomainWithIdInput!]!) { legacyModsByDomain(ids: $ids) { nodes { \
-            modId gameId name summary version downloads endorsements updatedAt adultContent thumbnailUrl pictureUrl uploader { name } \
+            modId gameId name summary version category downloads endorsements createdAt updatedAt adultContent thumbnailLargeUrl thumbnailUrl pictureUrl uploader { name } \
             description modRequirements { nexusRequirements(count: 30) { nodes { modId gameId modName notes url externalRequirement } } } } } }";
         let v = self.graphql(QUERY, serde_json::json!({ "ids": [{ "gameDomain": game, "modId": mod_id }] }))?;
         Ok(parse_mod_details(&v, game))
@@ -516,9 +521,13 @@ fn catalog_variables(game: &str, query: &CatalogQuery, now: u64) -> serde_json::
     if let Some(category) = &query.category {
         filter["categoryName"] = serde_json::json!([{ "value": category, "op": "EQUALS" }]);
     }
+    if let Some(author) = query.author.as_deref().map(str::trim).filter(|a| !a.is_empty()) {
+        filter["uploader"] = serde_json::json!([{ "value": author, "op": "EQUALS" }]);
+    }
     let shown = query.tags.iter().map(|t| serde_json::json!({ "value": t, "op": "EQUALS" }));
-    let hidden = AI_TAGS.iter().filter(|_| query.hide_ai).map(|t| serde_json::json!({ "value": t, "op": "NOT_EQUALS" }));
-    let tags: Vec<_> = shown.chain(hidden).collect();
+    let hidden_ai = AI_TAGS.iter().filter(|_| query.hide_ai).map(|t| serde_json::json!({ "value": t, "op": "NOT_EQUALS" }));
+    let hidden_tr = query.hide_translations.then(|| serde_json::json!({ "value": TRANSLATION_TAG, "op": "NOT_EQUALS" }));
+    let tags: Vec<_> = shown.chain(hidden_ai).chain(hidden_tr).collect();
     if !tags.is_empty() {
         filter["tag"] = serde_json::Value::Array(tags);
     }
@@ -543,12 +552,14 @@ fn catalog_mod(n: &serde_json::Value, game: &str) -> Option<CatalogMod> {
         name: text(n, "name"),
         summary: text(n, "summary"),
         version: Some(text(n, "version")).filter(|v| !v.is_empty()),
+        category: Some(text(n, "category")).filter(|c| !c.is_empty()),
         author: text(&n["uploader"], "name"),
         downloads: n["downloads"].as_u64().unwrap_or_default(),
         endorsements: n["endorsements"].as_u64().unwrap_or_default(),
+        created_at: text(n, "createdAt"),
         updated_at: text(n, "updatedAt"),
         adult: n["adultContent"].as_bool().unwrap_or_default(),
-        thumbnail: image(n, "thumbnailUrl"),
+        thumbnail: image(n, "thumbnailLargeUrl").or_else(|| image(n, "thumbnailUrl")),
         picture: image(n, "pictureUrl"),
         page_url: format!("https://www.nexusmods.com/{game}/mods/{mod_id}"),
         files_url: crate::nxm::file_page(game, mod_id),
@@ -777,10 +788,13 @@ mod tests {
             tags: vec!["Quality of Life".into()],
             period: Some(CatalogPeriod::Week),
             hide_ai: true,
+            hide_translations: true,
+            author: Some("  yamashi ".into()),
             ..CatalogQuery::default()
         };
         let v = catalog_variables("cyberpunk2077", &query, now);
         assert_eq!(v["filter"]["categoryName"], serde_json::json!([{ "value": "Vehicles", "op": "EQUALS" }]));
+        assert_eq!(v["filter"]["uploader"], serde_json::json!([{ "value": "yamashi", "op": "EQUALS" }]));
         assert_eq!(
             v["filter"]["tag"],
             serde_json::json!([
@@ -788,6 +802,7 @@ mod tests {
                 { "value": "AI-Generated Content", "op": "NOT_EQUALS" },
                 { "value": "AI Media", "op": "NOT_EQUALS" },
                 { "value": "AI Assisted", "op": "NOT_EQUALS" },
+                { "value": "Translation", "op": "NOT_EQUALS" },
             ])
         );
         assert_eq!(v["filter"]["createdAt"], serde_json::json!([{ "value": (now - 7 * 86_400).to_string(), "op": "GTE" }]));
@@ -814,9 +829,10 @@ mod tests {
     #[test]
     fn reads_catalog_page() {
         let v = serde_json::json!({ "data": { "mods": { "totalCount": 362, "nodes": [
-            { "modId": 210, "name": "Better &amp; Faster", "summary": "A .ini &#92; file", "version": "v1.2", "downloads": 2106387,
-              "endorsements": 45136, "updatedAt": "2024-09-21T18:23:42Z", "adultContent": false,
-              "thumbnailUrl": "https://staticdelivery.nexusmods.com/t.jpeg", "pictureUrl": "https://staticdelivery.nexusmods.com/p.jpeg",
+            { "modId": 210, "name": "Better &amp; Faster", "summary": "A .ini &#92; file", "version": "v1.2", "category": "Gameplay",
+              "downloads": 2106387, "endorsements": 45136, "createdAt": "2023-05-10T10:00:00Z", "updatedAt": "2024-09-21T18:23:42Z", "adultContent": false,
+              "thumbnailUrl": "https://staticdelivery.nexusmods.com/t.jpeg", "thumbnailLargeUrl": "https://staticdelivery.nexusmods.com/tl.jpeg",
+              "pictureUrl": "https://staticdelivery.nexusmods.com/p.jpeg",
               "uploader": { "name": "CalinZ2" } },
             { "modId": 5, "name": "Bare", "thumbnailUrl": "javascript:alert(1)", "pictureUrl": null, "uploader": null },
             { "name": "No id" },
@@ -826,8 +842,9 @@ mod tests {
         assert_eq!(page.mods.len(), 2);
         let m = &page.mods[0];
         assert_eq!((m.mod_id, m.name.as_str(), m.summary.as_str()), (210, "Better & Faster", "A .ini \\ file"));
+        assert_eq!((m.category.as_deref(), m.created_at.as_str()), (Some("Gameplay"), "2023-05-10T10:00:00Z"));
         assert_eq!((m.version.as_deref(), m.author.as_str(), m.downloads, m.endorsements), (Some("v1.2"), "CalinZ2", 2106387, 45136));
-        assert_eq!(m.thumbnail.as_deref(), Some("https://staticdelivery.nexusmods.com/t.jpeg"));
+        assert_eq!(m.thumbnail.as_deref(), Some("https://staticdelivery.nexusmods.com/tl.jpeg"));
         assert_eq!(m.page_url, "https://www.nexusmods.com/cyberpunk2077/mods/210");
         assert_eq!(m.files_url, "https://www.nexusmods.com/cyberpunk2077/mods/210?tab=files");
         assert_eq!((page.mods[1].thumbnail.as_deref(), page.mods[1].version.as_deref()), (None, None));
