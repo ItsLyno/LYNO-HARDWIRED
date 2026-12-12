@@ -23,6 +23,7 @@ import {
   type UpdatesView,
   type UserRow,
   type VerifyReport,
+  type WebDownloadItem,
 } from "./api";
 
 export type Page = "mods" | "catalog" | "release";
@@ -74,6 +75,7 @@ interface AppStore {
   nexusChecking: { done: number; total: number } | null;
   /** Downloads from nxm links and Premium updates, oldest first. */
   nexusJobs: NexusJob[];
+  nexusWebQueue: WebDownloadItem[];
   /** Job whose FOMOD wizard is open. */
   fomodJob: number | null;
   /** Job whose "pick the mod's folder" dialog is open. */
@@ -224,6 +226,7 @@ export const useApp = create<AppStore>((set, get) => ({
   lastCheck: readLastCheck(),
   updatesChecking: false,
   nexusJobs: [],
+  nexusWebQueue: [],
   fomodJob: null,
   rootJob: null,
   nexusLimits: null,
@@ -467,8 +470,8 @@ export const useApp = create<AppStore>((set, get) => ({
   // Local only: the account check and what the last update check knew. Asking Nexus is `checkNexus`.
   refreshNexus: async () => {
     try {
-      const [nexus, jobs] = await Promise.all([api.nexusStatus(), api.nexusJobs()]);
-      set({ nexus, nexusJobs: jobs });
+      const [nexus, jobs, webQueue] = await Promise.all([api.nexusStatus(), api.nexusJobs(), api.nexusWebQueue()]);
+      set({ nexus, nexusJobs: jobs, nexusWebQueue: webQueue });
     } catch (e) {
       set({ error: String(e) });
     }

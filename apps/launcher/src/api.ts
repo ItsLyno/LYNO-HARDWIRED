@@ -15,6 +15,8 @@ export interface InstanceEntry {
   build: boolean;
 }
 
+export type AutoInstallMode = "off" | "newOnly" | "replaceUpdates";
+
 export interface Settings {
   /** Id of the game the launcher shows. */
   activeGame: string;
@@ -36,6 +38,16 @@ export interface Settings {
   updateCheckHours: number;
   /** Follow the beta channel: builds arrive before they are released to everyone. */
   beta: boolean;
+  autoInstall: Record<string, AutoInstallMode>;
+}
+
+export function autoInstallMode(s: Settings): AutoInstallMode {
+  return s.autoInstall?.[s.activeGame] ?? "off";
+}
+
+export function setAutoInstallMode(s: Settings, mode: AutoInstallMode): Pick<Settings, "autoInstall"> {
+  const { [s.activeGame]: _, ...others } = s.autoInstall ?? {};
+  return { autoInstall: mode === "off" ? others : { ...others, [s.activeGame]: mode } };
 }
 
 export function gameDir(s: Settings): string | null {
@@ -496,9 +508,37 @@ export interface CatalogFile {
   uploaded_timestamp: number;
 }
 
+export type RequirementState =
+  | { kind: "installed"; folder: string }
+  | { kind: "disabled"; folder: string }
+  | { kind: "missing" }
+  | { kind: "external" };
+
+export interface CatalogRequirement {
+  modId: number | null;
+  name: string;
+  url: string;
+  notes: string;
+  state: RequirementState;
+}
+
 export interface CatalogDetails {
+  modInfo: CatalogMod | null;
   description: string;
-  files: CatalogFile[] | null;
+  files: CatalogFile[];
+  requirements: CatalogRequirement[];
+}
+
+export interface ResolveMod {
+  modId: number;
+  title: string;
+}
+
+export interface WebDownloadItem {
+  game: string;
+  modId: number;
+  fileId: number;
+  title: string;
 }
 
 export interface NxmHandler {
@@ -744,6 +784,7 @@ export interface NexusHandlers {
   link: () => void;
   /** Nexus answered: requests left. */
   limits: (l: RateLimit) => void;
+  webQueue: (items: WebDownloadItem[]) => void;
 }
 
 export interface FileDropHandlers {
@@ -872,6 +913,9 @@ export const api = isTauri()
       nexusCatalog: (query: CatalogQuery) => invoke<CatalogPage>("nexus_catalog", { query }),
       nexusCatalogFacets: (adult: boolean) => invoke<CatalogFacets>("nexus_catalog_facets", { adult }),
       nexusCatalogMod: (modId: number) => invoke<CatalogDetails>("nexus_catalog_mod", { modId }),
+      nexusResolveDownloads: (mods: ResolveMod[]) => invoke<WebDownloadItem[]>("nexus_resolve_downloads", { mods }),
+      nexusOpenDownload: (items: WebDownloadItem[]) => invoke<void>("nexus_open_download", { items }),
+      nexusWebQueue: () => invoke<WebDownloadItem[]>("nexus_web_queue"),
       nexusLimits: () => invoke<RateLimit | null>("nexus_limits"),
       downloadsRecent: () => invoke<DownloadItem[]>("downloads_recent"),
       deleteDownload: (file: string) => invoke<void>("delete_download", { file }),
@@ -948,6 +992,7 @@ export const api = isTauri()
           listen("nexus-changed", () => handlers.changed()),
           listen("nexus-link", () => handlers.link()),
           listen<RateLimit>("nexus-limits", (e) => handlers.limits(e.payload)),
+          listen<WebDownloadItem[]>("nexus-web-queue", (e) => handlers.webQueue(e.payload)),
         ]).then((fns) => () => fns.forEach((f) => f())),
       onUpdate: (
         progress: (e: UpdateEvent) => void,

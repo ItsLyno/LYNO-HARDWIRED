@@ -50,6 +50,8 @@ import type {
   Games,
   InstanceProfiles,
   ProfileRow,
+  ResolveMod,
+  WebDownloadItem,
 } from "./api";
 // Read only inside calls, after api.ts (which imports this file) has run.
 import { gameDir, OVERWRITE } from "./api";
@@ -148,6 +150,7 @@ let settings: Settings = {
   authorOutDir: null,
   updateCheckHours: 6,
   beta: false,
+  autoInstall: {},
 };
 
 const AUTHOR_MODE_NO_UPDATE =
@@ -1027,12 +1030,45 @@ export const mock = {
       size_kb: null,
       uploaded_timestamp: now() - fileId * 3600,
     });
+    const modInfo = catalogMods.find((m) => m.modId === modId) ?? {
+      modId,
+      name: `Mod ${modId}`,
+      summary: "Описание мода с Nexus",
+      version: "1.2",
+      author: "Author",
+      downloads: 42_000,
+      endorsements: 1_800,
+      updatedAt: "2026-09-20T12:00:00Z",
+      adult: false,
+      thumbnail: null,
+      picture: null,
+      pageUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${modId}`,
+      filesUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${modId}?tab=files`,
+    };
     return {
+      modInfo,
       description:
         "[center][size=5]Описание мода с Nexus[/size]\n[i]BBCode, как на сайте[/i][/center]\n\n[b]Что делает:[/b]\n[list]\n[*]Переделывает освещение ночного города\n[*]Не трогает сохранения\n[/list]\n[heading]Требования[/heading]\n[list=1][*][url=https://www.nexusmods.com/cyberpunk2077/mods/107]Cyber Engine Tweaks[/url][*]ArchiveXL[/list]\n[line]\n[spoiler]Список изменений: 1.2 — исправлены тени[/spoiler]\n[quote]Лучший мод на свет. — игрок[/quote]",
-      files: nexus.account?.premium ? [file(2, "Main File", "MAIN", 12_400_000), file(3, "Optional Patch", "OPTIONAL", 820_000)] : null,
+      files: [file(2, "Main File", "MAIN", 12_400_000), file(3, "Optional Patch", "OPTIONAL", 820_000)],
+      requirements: [
+        { modId: 107, name: "Cyber Engine Tweaks", url: "https://www.nexusmods.com/cyberpunk2077/mods/107", notes: "", state: { kind: "installed", folder: "Cyber Engine Tweaks" } },
+        { modId: 4198, name: "ArchiveXL", url: "https://www.nexusmods.com/cyberpunk2077/mods/4198", notes: "Нужна последняя версия", state: { kind: "missing" } },
+      ],
     };
   },
+  nexusResolveDownloads: async (mods: ResolveMod[]): Promise<WebDownloadItem[]> => {
+    await delay(200);
+    return mods.map((m) => ({ game: "cyberpunk2077", modId: m.modId, fileId: 2, title: m.title }));
+  },
+  nexusOpenDownload: async (items: WebDownloadItem[]) => {
+    if (items.length === 0) return;
+    nexusHandlers?.webQueue(items);
+    const first = items[0];
+    window.open(`https://www.nexusmods.com/${first.game}/mods/${first.modId}?tab=files&file_id=${first.fileId}&nmm=1`, "_blank");
+    await delay(1500);
+    nexusHandlers?.webQueue([]);
+  },
+  nexusWebQueue: async (): Promise<WebDownloadItem[]> => [],
   nexusLimits: async () => (nexus.account ? limits : null),
   downloadsRecent: async () => downloads,
   deleteDownload: async (file: string) => {

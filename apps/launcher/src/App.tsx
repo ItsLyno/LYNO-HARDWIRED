@@ -97,6 +97,7 @@ export default function App() {
       },
       link: () => {},
       limits: (l) => useApp.setState({ nexusLimits: l }),
+      webQueue: (items) => useApp.setState({ nexusWebQueue: items }),
     });
     // Archives dropped from Explorer, like on MO2's window: where they land in the list is where they go.
     const unlistenDrop = api.onFileDrop({

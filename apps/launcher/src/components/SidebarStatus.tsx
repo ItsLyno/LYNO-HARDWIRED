@@ -1,4 +1,4 @@
-import { Check, FolderOpen, Plus, Trash2, X } from "lucide-react";
+import { Check, FolderOpen, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type DownloadItem, type NexusJob } from "../api";
 import { formatBytes } from "../format";
@@ -7,13 +7,21 @@ import { Skeleton } from "./Skeleton";
 import { isJobActive, useApp } from "../store";
 
 export function Downloads() {
-  const { nexusJobs, downloads, refreshDownloads, run } = useApp();
+  const { nexus, nexusJobs, downloads, refreshDownloads, run } = useApp();
   const active = nexusJobs.filter(isJobActive);
   const failed = nexusJobs.filter((j) => j.state.kind === "failed");
   const clearFailed = () =>
     run(async () => {
       await api.nexusClearJobs();
       useApp.setState({ nexusJobs: useApp.getState().nexusJobs.filter(isJobActive) });
+    });
+  const retryFailed = (j: NexusJob) =>
+    run(async () => {
+      if (nexus?.account?.premium) {
+        await api.nexusDownload(j.game, j.modId, j.fileId);
+      } else {
+        await api.nexusOpenDownload([{ game: j.game, modId: j.modId, fileId: j.fileId, title: jobTitle(j) }]);
+      }
     });
 
   useEffect(() => {
@@ -42,9 +50,21 @@ export function Downloads() {
           </div>
           <ul className="divide-y divide-line/60">
             {failed.map((j) => (
-              <li key={j.id} className="px-4 py-2" title={j.state.kind === "failed" ? j.state.error : undefined}>
-                <div className="truncate text-[13px]">{jobTitle(j)}</div>
-                <div className="line-clamp-2 text-bad">{j.state.kind === "failed" && j.state.error}</div>
+              <li key={j.id} className="flex items-start gap-2 px-4 py-2" title={j.state.kind === "failed" ? j.state.error : undefined}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px]">{jobTitle(j)}</div>
+                  <div className="line-clamp-2 text-bad">{j.state.kind === "failed" && j.state.error}</div>
+                </div>
+                {j.game && j.modId > 0 && j.fileId > 0 && (
+                  <button
+                    onClick={() => retryFailed(j)}
+                    className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg"
+                    title="Повторить загрузку"
+                    aria-label="Повторить загрузку"
+                  >
+                    <RotateCw size={13} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>

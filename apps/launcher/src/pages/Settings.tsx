@@ -1,9 +1,21 @@
 import { AppWindow, Check, ChevronDown, FileArchive, FolderOpen, Gamepad2, Globe, History, Image, Layers, Library, Loader2, Puzzle, RotateCw, Search, Sparkles, Wrench, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { SegmentedItem, segmentedGroupClassName } from "../components/SegmentedControl";
-import { api, gameDir, setGameDir, type ChangelogEntry, type Folder, type PublishedBuild, type Settings as SettingsT } from "../api";
+import {
+  api,
+  autoInstallMode,
+  gameDir,
+  setAutoInstallMode,
+  setGameDir,
+  type AutoInstallMode,
+  type ChangelogEntry,
+  type Folder,
+  type PublishedBuild,
+  type Settings as SettingsT,
+} from "../api";
 import { Button } from "../components/Button";
 import { Changelog, noteLines, upcoming } from "../components/Changelog";
+import { Checkbox } from "../components/Checkbox";
 import { InstanceSetup } from "../components/InstanceSetup";
 import { Integrity } from "../components/Integrity";
 import { NexusAccount } from "../components/NexusAccount";
@@ -29,10 +41,17 @@ export function Settings() {
   const game = games?.games.find((g) => g.id === settings?.activeGame);
   if (!draft) return null;
 
-  // Instances and the check interval change through their own calls, not the Save button.
-  const editable = (s: SettingsT | null) => s && { ...s, activeGame: null, instanceDir: null, instances: null, updateCheckHours: null, beta: null };
+  const editable = (s: SettingsT | null) =>
+    s && { ...s, activeGame: null, instanceDir: null, instances: null, updateCheckHours: null, beta: null, autoInstall: null };
   const dirty = JSON.stringify(editable(draft)) !== JSON.stringify(editable(settings));
   const isBuild = !!activeInstance(settings)?.build;
+  const currentAutoInstall = settings ? autoInstallMode(settings) : "off";
+  const changeAutoInstall = (mode: AutoInstallMode) =>
+    run(async () => {
+      if (!settings) return;
+      const patch = setAutoInstallMode(settings, mode);
+      if (await saveSettings({ ...settings, ...patch })) setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
+    });
   // Applied at once, not through the Save button; the draft follows so a later save doesn't undo it.
   const disableAuthorMode = () =>
     run(async () => {
@@ -133,7 +152,7 @@ export function Settings() {
           variant="primary"
           disabled={!dirty}
           onClick={async () => {
-            if (settings && (await saveSettings({ ...draft, updateCheckHours: settings.updateCheckHours, beta: settings.beta }))) setSaved(true);
+            if (settings && (await saveSettings({ ...draft, updateCheckHours: settings.updateCheckHours, beta: settings.beta, autoInstall: settings.autoInstall }))) setSaved(true);
           }}
         >
           Сохранить
@@ -144,6 +163,43 @@ export function Settings() {
             Сохранено
           </span>
         )}
+      </div>
+      <div className="panel">
+        <Field
+          label="Загрузки с Nexus"
+          hint={`Настройка действует только для ${game?.name ?? "этой игры"}. FOMOD-установщики и моды сборки по-прежнему спрашивают подтверждение.`}
+        >
+          <div className="space-y-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+              <Checkbox
+                checked={currentAutoInstall !== "off"}
+                onChange={(on) => changeAutoInstall(on ? "newOnly" : "off")}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="block text-fg">Устанавливать моды автоматически после скачивания</span>
+                <span className="block text-[12px] text-muted">
+                  Новые архивы сразу распаковываются и включаются без перетаскивания из «Загрузок».
+                </span>
+              </span>
+            </label>
+            {currentAutoInstall !== "off" && (
+              <label className="ml-6 flex cursor-pointer items-start gap-2.5 text-[13px]">
+                <Checkbox
+                  checked={currentAutoInstall === "replaceUpdates"}
+                  onChange={(on) => changeAutoInstall(on ? "replaceUpdates" : "newOnly")}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="block text-fg">Автоматически заменять при обновлении мода</span>
+                  <span className="block text-[12px] text-muted">
+                    Новая версия уже установленного вашего мода заменит старую с сохранением места в списке и состояния.
+                  </span>
+                </span>
+              </label>
+            )}
+          </div>
+        </Field>
       </div>
       <section className="space-y-3 pt-2">
         <div>

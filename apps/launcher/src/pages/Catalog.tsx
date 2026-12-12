@@ -1,26 +1,57 @@
-import { Check, Download, ExternalLink, Search, ThumbsUp, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  Check,
+  Download,
+  ExternalLink,
+  Layers,
+  Loader2,
+  PackagePlus,
+  Search,
+  ThumbsUp,
+  TriangleAlert,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   api,
+  autoInstallMode,
   type CatalogDetails,
   type CatalogFacets,
   type CatalogFile,
   type CatalogMod,
   type CatalogPage,
   type CatalogPeriod,
+  type CatalogRequirement,
   type CatalogSort,
+  type DownloadItem,
   type Facet,
+  type NexusJob,
+  type WebDownloadItem,
 } from "../api";
-import { SegmentedGroup, SegmentedItem } from "../components/SegmentedControl";
+import { Badge } from "../components/Badge";
 import { BBCode } from "../components/BBCode";
 import { BetaBadge } from "../components/BetaBadge";
 import { Button } from "../components/Button";
 import { Checkbox } from "../components/Checkbox";
 import { Dialog, DialogClose } from "../components/Dialog";
 import { PageTitle } from "../components/PageTitle";
+import { SegmentedGroup, SegmentedItem } from "../components/SegmentedControl";
 import { Skeleton } from "../components/Skeleton";
 import { Slot } from "../components/Slot";
-import { compactCount, downloadWay, filtersActive, NO_FILTERS, toggleTag, type CatalogFilters } from "../catalog";
+import {
+  compactCount,
+  downloadWay,
+  fileDownloadUrl,
+  fileSize,
+  filtersActive,
+  findActiveJob,
+  findDownloadedFile,
+  installedModState,
+  NO_FILTERS,
+  primaryFile,
+  toggleTag,
+  type CatalogFilters,
+  type InstalledState,
+} from "../catalog";
 import { formatBytes, plural } from "../format";
 import { useApp } from "../store";
 
@@ -51,29 +82,56 @@ const CATEGORIES: Record<string, string> = {
 
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString("ru-RU") : "");
 
+interface SavedCatalog {
+  game: string;
+  input: string;
+  text: string;
+  sort: CatalogSort;
+  filters: CatalogFilters;
+  page: CatalogPage | null;
+}
+
+let savedCatalog: SavedCatalog | null = null;
+
+interface CardEntry {
+  modId: number;
+  mod: CatalogMod | null;
+  fallbackName: string;
+}
+
 export function Catalog() {
-  const [input, setInput] = useState("");
-  const [text, setText] = useState("");
-  const [sort, setSort] = useState<CatalogSort>("endorsements");
-  const [filters, setFilters] = useState<CatalogFilters>(NO_FILTERS);
+  const { settings, build, userMods, nexusUpdates, downloads, nexusJobs, nexusWebQueue } = useApp();
+  const activeGame = settings?.activeGame ?? "";
+  const initial = savedCatalog && savedCatalog.game === activeGame ? savedCatalog : null;
+  const [input, setInput] = useState(initial?.input ?? "");
+  const [text, setText] = useState(initial?.text ?? "");
+  const [sort, setSort] = useState<CatalogSort>(initial?.sort ?? "endorsements");
+  const [filters, setFilters] = useState<CatalogFilters>(initial?.filters ?? NO_FILTERS);
   const [facets, setFacets] = useState<CatalogFacets | null>(null);
-  const [page, setPage] = useState<CatalogPage | null>(null);
+  const [page, setPage] = useState<CatalogPage | null>(initial?.page ?? null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<CatalogMod | null>(null);
+  const [stack, setStack] = useState<CardEntry[]>([]);
   const request = useRef(0);
+  const skipFirstLoad = useRef(!!initial?.page);
 
   useEffect(() => {
+    savedCatalog = { game: activeGame, input, text, sort, filters, page };
+  }, [activeGame, input, text, sort, filters, page]);
+
+  useEffect(() => {
+    if (text === input) return;
     const timer = setTimeout(() => setText(input), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [input]);
+  }, [input, text]);
 
   const load = async (offset: number) => {
     const id = ++request.current;
     setLoading(true);
     setError(null);
     try {
-      const next = await api.nexusCatalog({ text, sort, offset, ...filters });
+      const { hideInstalled: _, ...apiFilters } = filters;
+      const next = await api.nexusCatalog({ text, sort, offset, ...apiFilters });
       if (id !== request.current) return;
       setPage((prev) => (offset > 0 && prev ? { ...next, mods: [...prev.mods, ...next.mods] } : next));
     } catch (e) {
@@ -84,13 +142,24 @@ export function Catalog() {
   };
 
   useEffect(() => {
+    if (skipFirstLoad.current) {
+      skipFirstLoad.current = false;
+      return;
+    }
     setPage(null);
     void load(0);
-  }, [text, sort, filters]);
+  }, [activeGame, text, sort, filters.category, filters.tags, filters.period, filters.hideAi, filters.adult]);
 
   useEffect(() => {
     api.nexusCatalogFacets(filters.adult).then(setFacets, () => setFacets(null));
-  }, [filters.adult]);
+  }, [activeGame, filters.adult]);
+
+  const visibleMods = (page?.mods ?? []).filter((m) => {
+    if (!filters.hideInstalled) return true;
+    return installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates) === null;
+  });
+
+  const currentCard = stack[stack.length - 1] ?? null;
 
   return (
     <div className="mx-auto max-w-[1800px] space-y-5">
@@ -142,10 +211,26 @@ export function Catalog() {
         </div>
       )}
 
-      {page && page.mods.length === 0 && !loading && <p className="text-[13px] text-muted">Ничего не нашлось.</p>}
+      {page && visibleMods.length === 0 && !loading && (
+        <p className="text-[13px] text-muted">
+          {filters.hideInstalled && page.mods.length > 0
+            ? "Все моды на этой странице уже установлены. Нажмите «Показать ещё» или снимите фильтр."
+            : "Ничего не нашлось."}
+        </p>
+      )}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(19rem,1fr))] gap-4">
-        {page?.mods.map((m) => <ModTile key={m.modId} mod={m} onOpen={() => setOpen(m)} />)}
+        {visibleMods.map((m) => (
+          <ModTile
+            key={m.modId}
+            mod={m}
+            installed={installedModState(m.modId, build?.mods ?? null, userMods, nexusUpdates)}
+            downloaded={findDownloadedFile(downloads, m.modId)}
+            job={findActiveJob(nexusJobs, m.modId)}
+            inWebQueue={nexusWebQueue.some((w) => w.modId === m.modId)}
+            onOpen={() => setStack([{ modId: m.modId, mod: m, fallbackName: m.name }])}
+          />
+        ))}
         {loading && Array.from({ length: page ? 4 : 12 }, (_, i) => <TileSkeleton key={`s${i}`} />)}
       </div>
 
@@ -155,7 +240,17 @@ export function Catalog() {
         </div>
       )}
 
-      {open && page && <ModCard game={page.game} mod={open} onClose={() => setOpen(null)} />}
+      {currentCard && page && (
+        <ModCard
+          key={currentCard.modId}
+          game={page.game}
+          entry={currentCard}
+          canBack={stack.length > 1}
+          onBack={() => setStack((s) => s.slice(0, -1))}
+          onOpenMod={(modId, fallbackName) => setStack((s) => [...s, { modId, mod: null, fallbackName }])}
+          onClose={() => setStack([])}
+        />
+      )}
     </div>
   );
 }
@@ -220,6 +315,10 @@ function Filters(props: { filters: CatalogFilters; sort: CatalogSort; facets: Ca
 
       <FilterLabel>Содержимое</FilterLabel>
       <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
+        <Checkbox checked={filters.hideInstalled} onChange={(hideInstalled) => set({ hideInstalled })} />
+        Скрыть установленные
+      </label>
+      <label className="flex h-8 cursor-pointer items-center gap-2 px-2 text-[13px] text-muted hover:text-fg">
         <Checkbox checked={filters.hideAi} onChange={(hideAi) => set({ hideAi })} />
         Скрыть ИИ-контент
       </label>
@@ -274,35 +373,89 @@ function FacetSkeleton() {
 }
 
 function WayHint() {
-  const { nexus, openSettings } = useApp();
-  if (downloadWay(nexus?.account ?? null) === "direct") {
-    return <p className="text-[13px] text-muted">Premium: файлы скачиваются прямо в «Загрузки», оттуда мод перетаскивается в список.</p>;
+  const { nexus, settings, openSettings } = useApp();
+  const way = downloadWay(nexus?.account ?? null);
+  const auto = settings ? autoInstallMode(settings) : "off";
+  const autoNote =
+    auto === "replaceUpdates"
+      ? "Автоустановка и замена обновлений включены для этой игры."
+      : auto === "newOnly"
+        ? "Автоустановка новых модов включена для этой игры."
+        : "Скачанные архивы попадают в «Загрузки» (автоустановку можно включить в настройках игры).";
+
+  if (way === "direct") {
+    return <p className="text-[13px] text-muted">Premium: файлы скачиваются прямо в лаунчер. {autoNote}</p>;
   }
-  const handler = nexus?.handler;
-  const problem = !nexus?.account
-    ? "Войдите в Nexus Mods, чтобы загрузки с сайта приходили в лаунчер."
-    : handler?.supported && !handler.ours
-      ? `Ссылки «Mod Manager Download» сейчас открывает ${handler.other ?? "другая программа"}, а не лаунчер.`
-      : null;
+  if (way === "webview") {
+    return (
+      <div className="flex items-center gap-3 text-[13px] text-muted">
+        <span className="flex-1">
+          Бесплатный аккаунт: «Скачать» откроет окно Nexus сразу на нужном файле — нажмите «Slow Download», и окно закроется само. {autoNote}
+        </span>
+        <Button size="sm" variant="ghost" onClick={() => openSettings("game")}>
+          Автоустановка
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-3 text-[13px] text-muted">
       <span className="flex-1">
-        Без Premium Nexus отдаёт файлы только на сайте: «Скачать» откроет страницу файлов, там нажмите «Mod Manager Download».
-        {problem && <span className="text-warn"> {problem}</span>}
+        Войдите в Nexus Mods, чтобы скачивать файлы прямо через лаунчер. Без входа файлы открываются в браузере.
       </span>
-      {problem && (
-        <Button size="sm" onClick={() => openSettings("nexus")}>
-          Настройки Nexus
-        </Button>
-      )}
+      <Button size="sm" onClick={() => openSettings("nexus")}>
+        Настройки Nexus
+      </Button>
     </div>
   );
 }
 
-function ModTile({ mod, onOpen }: { mod: CatalogMod; onOpen: () => void }) {
+function jobLabel(job: NexusJob): string {
+  const s = job.state;
+  if (s.kind === "downloading" && s.total > 0) return `${Math.floor((s.done / s.total) * 100)}%`;
+  if (s.kind === "downloading") return "Скачивается";
+  if (s.kind === "queued") return "В очереди";
+  if (s.kind === "installing") return "Установка…";
+  if (s.kind === "choosing") return "Выбрать FOMOD";
+  if (s.kind === "choosingRoot") return "Выбрать папку";
+  if (s.kind === "waitingMo2") return "Ждёт закрытия MO2";
+  if (s.kind === "retry") return `Повтор ${s.attempt}…`;
+  return "Ожидание";
+}
+
+function ModStatusBadge(props: { installed: InstalledState | null; downloaded: DownloadItem | null; job: NexusJob | null; inWebQueue: boolean }) {
+  const { installed, downloaded, job, inWebQueue } = props;
+  if (job) {
+    const tone = job.state.kind === "choosing" || job.state.kind === "choosingRoot" ? "warning" : "info";
+    return <Badge variant={tone}>{jobLabel(job)}</Badge>;
+  }
+  if (inWebQueue) return <Badge variant="info">В окне Nexus</Badge>;
+  if (installed === "build") return <Badge variant="secondary">В сборке</Badge>;
+  if (installed === "installed") return <Badge variant="success">Установлен</Badge>;
+  if (installed === "disabled") return <Badge variant="warning">Выключен</Badge>;
+  if (downloaded && !downloaded.installed) return <Badge variant="info">Скачан</Badge>;
+  return null;
+}
+
+function ModTile(props: {
+  mod: CatalogMod;
+  installed: InstalledState | null;
+  downloaded: DownloadItem | null;
+  job: NexusJob | null;
+  inWebQueue: boolean;
+  onOpen: () => void;
+}) {
+  const { mod, installed, downloaded, job, inWebQueue, onOpen } = props;
   return (
     <button onClick={onOpen} className="panel flex flex-col overflow-hidden text-left transition-colors hover:border-accent/40">
-      <Thumbnail src={mod.thumbnail} className="aspect-video w-full" />
+      <div className="relative">
+        <Thumbnail src={mod.thumbnail} className="aspect-video w-full" />
+        {(job || inWebQueue || installed || (downloaded && !downloaded.installed)) && (
+          <div className="absolute top-2 right-2">
+            <ModStatusBadge installed={installed} downloaded={downloaded} job={job} inWebQueue={inWebQueue} />
+          </div>
+        )}
+      </div>
       <div className="flex flex-1 flex-col gap-1.5 px-4 py-3.5">
         <div className="line-clamp-2 text-[14px] leading-snug font-medium">{mod.name}</div>
         <div className="truncate text-[12px] text-faint">{mod.author}</div>
@@ -352,66 +505,353 @@ function TileSkeleton() {
   );
 }
 
-function ModCard({ game, mod, onClose }: { game: string; mod: CatalogMod; onClose: () => void }) {
-  const { nexus, run } = useApp();
+function ModCard(props: {
+  game: string;
+  entry: CardEntry;
+  canBack: boolean;
+  onBack: () => void;
+  onOpenMod: (modId: number, fallbackName: string) => void;
+  onClose: () => void;
+}) {
+  const { game, entry, canBack, onBack, onOpenMod, onClose } = props;
+  const {
+    nexus,
+    build,
+    userMods,
+    nexusUpdates,
+    downloads,
+    nexusJobs,
+    nexusWebQueue,
+    installArchive,
+    setModEnabled,
+    setFomodJob,
+    setRootJob,
+    refreshBuild,
+    refreshUserMods,
+    run,
+  } = useApp();
   const [details, setDetails] = useState<CatalogDetails | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
   const way = downloadWay(nexus?.account ?? null);
 
+  const loadDetails = () => {
+    setError(null);
+    api.nexusCatalogMod(entry.modId).then(setDetails, (e) => setError(String(e)));
+  };
+
   useEffect(() => {
-    api.nexusCatalogMod(mod.modId).then(setDetails, (e) => setError(String(e)));
-  }, [mod.modId]);
+    setDetails(null);
+    loadDetails();
+  }, [entry.modId]);
+
+  const mod = entry.mod ?? details?.modInfo ?? null;
+  const title = mod?.name || entry.fallbackName;
+  const pageUrl = mod?.pageUrl ?? `https://www.nexusmods.com/${game}/mods/${entry.modId}`;
+  const filesUrl = mod?.filesUrl ?? `https://www.nexusmods.com/${game}/mods/${entry.modId}?tab=files`;
+  const installed = installedModState(entry.modId, build?.mods ?? null, userMods, nexusUpdates);
+  const main = details ? primaryFile(details.files) : null;
+
+  const startFileDownload = (file: CatalogFile) =>
+    run(async () => {
+      if (way === "direct") {
+        await api.nexusDownload(game, entry.modId, file.file_id);
+      } else if (way === "webview") {
+        const label = file.name && file.name.toLowerCase() !== title.toLowerCase() ? `${title} — ${file.name}` : title;
+        await api.nexusOpenDownload([{ game, modId: entry.modId, fileId: file.file_id, title: label }]);
+      } else {
+        await api.openUrl(fileDownloadUrl(game, entry.modId, file.file_id));
+      }
+    });
+
+  const downloadWithRequirements = (missingReqs: CatalogRequirement[]) =>
+    run(async () => {
+      setBatchBusy(true);
+      try {
+        const toResolve = missingReqs
+          .filter((r): r is CatalogRequirement & { modId: number } => r.modId !== null)
+          .map((r) => ({ modId: r.modId, title: r.name }));
+        const queue: WebDownloadItem[] = await api.nexusResolveDownloads(toResolve);
+        if (main && !findDownloadedFile(downloads, entry.modId, main.file_id)) {
+          queue.push({ game, modId: entry.modId, fileId: main.file_id, title });
+        }
+        if (queue.length === 0) return;
+        if (way === "direct") {
+          for (const item of queue) await api.nexusDownload(item.game, item.modId, item.fileId);
+        } else if (way === "webview") {
+          await api.nexusOpenDownload(queue);
+        }
+      } finally {
+        setBatchBusy(false);
+      }
+    });
+
+  const enableDisabledMod = (folder: string) =>
+    run(async () => {
+      const buildMod = build?.mods.find((m) => m.kind === "mod" && m.name === folder);
+      if (buildMod?.kind === "mod") await setModEnabled(buildMod.id, true);
+      else await api.setUserModEnabled(folder, true);
+      await Promise.all([refreshUserMods(), refreshBuild()]);
+      loadDetails();
+    });
 
   return (
-    <Dialog onClose={onClose} label={mod.name} className="max-h-[90vh] max-w-5xl">
-      <div className="flex items-start gap-4 border-b border-line px-5 py-4">
+    <Dialog onClose={onClose} label={title} className="max-h-[90vh] max-w-5xl">
+      <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+        {canBack && (
+          <Button variant="ghost" size="sm" onClick={onBack} title="Назад к предыдущему моду">
+            <ArrowLeft size={15} />
+          </Button>
+        )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-medium">{mod.name}</div>
-          <div className="mt-0.5 truncate text-[12px] text-muted">
-            {mod.author}
-            {mod.version && <span className="font-mono"> · {mod.version}</span>}
+          <div className="flex items-center gap-2">
+            <span className="truncate text-base font-medium">{title}</span>
+            <ModStatusBadge
+              installed={installed}
+              downloaded={findDownloadedFile(downloads, entry.modId)}
+              job={findActiveJob(nexusJobs, entry.modId)}
+              inWebQueue={nexusWebQueue.some((w) => w.modId === entry.modId)}
+            />
           </div>
+          {mod && (
+            <div className="mt-0.5 truncate text-[12px] text-muted">
+              {mod.author}
+              {mod.version && <span className="font-mono"> · {mod.version}</span>}
+            </div>
+          )}
         </div>
-        <Button variant="ghost" onClick={() => run(() => api.openUrl(mod.pageUrl))}>
-          <ExternalLink size={15} />
-          Nexus
-        </Button>
-        {way === "page" && (
-          <Button variant="primary" onClick={() => run(() => api.openUrl(mod.filesUrl))}>
+        {main && (
+          <FileActionButton
+            game={game}
+            modId={entry.modId}
+            file={main}
+            primary
+            way={way}
+            downloaded={findDownloadedFile(downloads, entry.modId, main.file_id)}
+            job={findActiveJob(nexusJobs, entry.modId, main.file_id)}
+            inWebQueue={nexusWebQueue.some((w) => w.modId === entry.modId && w.fileId === main.file_id)}
+            onDownload={() => void startFileDownload(main)}
+            onInstall={(fileName) => void installArchive(fileName, null)}
+            onChooseFomod={setFomodJob}
+            onChooseRoot={setRootJob}
+          />
+        )}
+        {!main && way === "page" && (
+          <Button variant="primary" onClick={() => run(() => api.openUrl(filesUrl))}>
             <Download size={15} />
             Скачать на Nexus
           </Button>
         )}
+        <Button variant="ghost" onClick={() => run(() => api.openUrl(pageUrl))}>
+          <ExternalLink size={15} />
+          Nexus
+        </Button>
         <DialogClose onClick={onClose} />
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-        {mod.picture && <img src={mod.picture} alt="" className="max-h-[28rem] w-full rounded-lg bg-raised object-cover" />}
+        {mod?.picture && <img src={mod.picture} alt="" className="max-h-[28rem] w-full rounded-lg bg-raised object-cover" />}
         {error && <p className="text-[13px] text-bad">{error}</p>}
         {!details && !error && <Skeleton shape="pill" className="h-3 w-2/3" />}
-        {details?.files && <Files game={game} modId={mod.modId} files={details.files} />}
-        {details && <BBCode text={details.description || mod.summary} onLink={(url) => void run(() => api.openUrl(url))} />}
+        {details && details.requirements.length > 0 && (
+          <Requirements
+            requirements={details.requirements}
+            canBatch={way !== "page"}
+            batchBusy={batchBusy}
+            hasMain={!!main}
+            onOpenMod={onOpenMod}
+            onOpenUrl={(url) => void run(() => api.openUrl(url))}
+            onEnable={enableDisabledMod}
+            onBatch={(missing) => void downloadWithRequirements(missing)}
+          />
+        )}
+        {details && (
+          <Files
+            game={game}
+            modId={entry.modId}
+            files={details.files}
+            way={way}
+            downloads={downloads}
+            jobs={nexusJobs}
+            webQueue={nexusWebQueue}
+            onDownload={startFileDownload}
+            onOpenBrowser={(fileId) => void run(() => api.openUrl(fileDownloadUrl(game, entry.modId, fileId)))}
+            onInstall={(fileName) => void installArchive(fileName, null)}
+            onChooseFomod={setFomodJob}
+            onChooseRoot={setRootJob}
+          />
+        )}
+        {details && <BBCode text={details.description || mod?.summary || ""} onLink={(url) => void run(() => api.openUrl(url))} />}
       </div>
     </Dialog>
   );
 }
 
-function Files({ game, modId, files }: { game: string; modId: number; files: CatalogFile[] }) {
-  const { run } = useApp();
-  const [queued, setQueued] = useState<number[]>([]);
-  const download = (fileId: number) =>
-    run(async () => {
-      await api.nexusDownload(game, modId, fileId);
-      setQueued((q) => [...q, fileId]);
-    });
+function Requirements(props: {
+  requirements: CatalogRequirement[];
+  canBatch: boolean;
+  batchBusy: boolean;
+  hasMain: boolean;
+  onOpenMod: (modId: number, name: string) => void;
+  onOpenUrl: (url: string) => void;
+  onEnable: (folder: string) => void;
+  onBatch: (missing: CatalogRequirement[]) => void;
+}) {
+  const { requirements, canBatch, batchBusy, hasMain, onOpenMod, onOpenUrl, onEnable, onBatch } = props;
+  const missing = requirements.filter((r) => r.state.kind === "missing" && r.modId !== null);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-[12px] font-medium text-faint">Требования · {requirements.length}</div>
+        {canBatch && missing.length > 0 && (
+          <Button size="sm" variant="primary" disabled={batchBusy} onClick={() => onBatch(missing)}>
+            {batchBusy ? <Loader2 size={14} className="animate-spin" /> : <Layers size={14} />}
+            {hasMain ? `Скачать с зависимостями (${missing.length + 1})` : `Скачать зависимости (${missing.length})`}
+          </Button>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        {requirements.map((r) => (
+          <div key={`${r.modId ?? r.url}-${r.name}`} className="panel flex items-center gap-3 px-3.5 py-2 text-[13px]">
+            <div className="min-w-0 flex-1">
+              {r.modId !== null ? (
+                <button
+                  onClick={() => onOpenMod(r.modId!, r.name)}
+                  className="max-w-full truncate text-left font-medium text-fg underline-offset-2 hover:text-accent hover:underline"
+                >
+                  {r.name}
+                </button>
+              ) : (
+                <div className="truncate font-medium">{r.name}</div>
+              )}
+              {r.notes && <div className="truncate text-[12px] text-muted">{r.notes}</div>}
+            </div>
+            {r.state.kind === "installed" && <Badge variant="success">Установлен</Badge>}
+            {r.state.kind === "disabled" && (
+              <div className="flex items-center gap-2">
+                <Badge variant="warning">Выключен</Badge>
+                <Button size="sm" variant="secondary" onClick={() => onEnable(r.state.kind === "disabled" ? r.state.folder : "")}>
+                  Включить
+                </Button>
+              </div>
+            )}
+            {r.state.kind === "missing" && r.modId !== null && (
+              <Button size="sm" variant="secondary" onClick={() => onOpenMod(r.modId!, r.name)}>
+                Открыть
+              </Button>
+            )}
+            {r.state.kind === "external" && r.url && (
+              <Button size="sm" variant="ghost" onClick={() => onOpenUrl(r.url)}>
+                <ExternalLink size={13} />
+                Сайт
+              </Button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FileActionButton(props: {
+  game: string;
+  modId: number;
+  file: CatalogFile;
+  primary?: boolean;
+  way: "direct" | "webview" | "page";
+  downloaded: DownloadItem | null;
+  job: NexusJob | null;
+  inWebQueue: boolean;
+  onDownload: () => void;
+  onInstall: (fileName: string) => void;
+  onChooseFomod: (id: number) => void;
+  onChooseRoot: (id: number) => void;
+}) {
+  const { file, primary, way, downloaded, job, inWebQueue, onDownload, onInstall, onChooseFomod, onChooseRoot } = props;
+  const size = fileSize(file);
+  if (job) {
+    if (job.state.kind === "choosing") {
+      return (
+        <Button size={primary ? "md" : "sm"} variant="primary" onClick={() => onChooseFomod(job.id)}>
+          Выбрать FOMOD
+        </Button>
+      );
+    }
+    if (job.state.kind === "choosingRoot") {
+      return (
+        <Button size={primary ? "md" : "sm"} variant="primary" onClick={() => onChooseRoot(job.id)}>
+          Выбрать папку
+        </Button>
+      );
+    }
+    return (
+      <Button size={primary ? "md" : "sm"} variant="ghost" disabled>
+        <Loader2 size={14} className="animate-spin" />
+        {jobLabel(job)}
+      </Button>
+    );
+  }
+  if (inWebQueue) {
+    return (
+      <Button size={primary ? "md" : "sm"} variant="ghost" disabled>
+        <Loader2 size={14} className="animate-spin" />
+        В окне Nexus
+      </Button>
+    );
+  }
+  if (downloaded) {
+    return (
+      <Button
+        size={primary ? "md" : "sm"}
+        variant={downloaded.installed ? "ghost" : primary ? "primary" : "secondary"}
+        onClick={() => onInstall(downloaded.fileName)}
+        title={downloaded.installed ? "Архив уже установлен; нажмите, чтобы переустановить или поставить рядом" : "Архив уже скачан — установить сейчас"}
+      >
+        {downloaded.installed ? <Check size={14} className="text-ok" /> : <PackagePlus size={14} />}
+        {downloaded.installed ? "Установлен" : "Установить"}
+      </Button>
+    );
+  }
+  const label = primary && size !== null ? `Скачать · ${formatBytes(size)}` : way === "page" ? "На сайте" : "Скачать";
+  return (
+    <Button size={primary ? "md" : "sm"} variant={primary ? "primary" : "secondary"} onClick={onDownload}>
+      <Download size={14} />
+      {label}
+    </Button>
+  );
+}
+
+function Files(props: {
+  game: string;
+  modId: number;
+  files: CatalogFile[];
+  way: "direct" | "webview" | "page";
+  downloads: DownloadItem[] | null;
+  jobs: NexusJob[];
+  webQueue: WebDownloadItem[];
+  onDownload: (file: CatalogFile) => void;
+  onOpenBrowser: (fileId: number) => void;
+  onInstall: (fileName: string) => void;
+  onChooseFomod: (id: number) => void;
+  onChooseRoot: (id: number) => void;
+}) {
+  const { game, modId, files, way, downloads, jobs, webQueue, onDownload, onOpenBrowser, onInstall, onChooseFomod, onChooseRoot } = props;
   if (files.length === 0) return <p className="text-[13px] text-muted">У мода нет файлов для скачивания.</p>;
   return (
     <div className="space-y-1.5">
-      <div className="text-[12px] text-faint">Файлы скачиваются в «Загрузки»; установите архив, перетащив его в список модов.</div>
+      <div className="text-[12px] text-faint">
+        {way === "webview"
+          ? "«Скачать» открывает встроенное окно Nexus на нужном файле (1 клик «Slow Download»). Иконка справа открывает файл в обычном браузере."
+          : way === "direct"
+            ? "Файлы скачиваются напрямую в лаунчер."
+            : "Войдите в Nexus Mods, чтобы скачивать файлы через лаунчер."}
+      </div>
       {files.map((f) => {
-        const size = f.size_in_bytes ?? (f.size_kb === null ? null : f.size_kb * 1024);
-        const done = queued.includes(f.file_id);
+        const size = fileSize(f);
+        const downloaded = findDownloadedFile(downloads, modId, f.file_id);
+        const job = findActiveJob(jobs, modId, f.file_id);
+        const inWebQueue = webQueue.some((w) => w.modId === modId && w.fileId === f.file_id);
         return (
-          <div key={f.file_id} className="panel flex items-center gap-3 px-3.5 py-2.5">
+          <div key={f.file_id} className="panel flex items-center gap-2 px-3.5 py-2.5">
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px]">{f.name || f.file_name}</div>
               <div className="truncate font-mono text-[11px] text-faint tabular-nums">
@@ -420,10 +860,24 @@ function Files({ game, modId, files }: { game: string; modId: number; files: Cat
                   .join(" · ")}
               </div>
             </div>
-            <Button size="sm" variant={done ? "ghost" : "secondary"} disabled={done} onClick={() => void download(f.file_id)}>
-              {done ? <Check size={14} /> : <Download size={14} />}
-              {done ? "В очереди" : "Скачать"}
-            </Button>
+            <FileActionButton
+              game={game}
+              modId={modId}
+              file={f}
+              way={way}
+              downloaded={downloaded}
+              job={job}
+              inWebQueue={inWebQueue}
+              onDownload={() => onDownload(f)}
+              onInstall={onInstall}
+              onChooseFomod={onChooseFomod}
+              onChooseRoot={onChooseRoot}
+            />
+            {way === "webview" && (
+              <Button size="sm" variant="ghost" title="Открыть в обычном браузере" onClick={() => onOpenBrowser(f.file_id)}>
+                <ExternalLink size={13} />
+              </Button>
+            )}
           </div>
         );
       })}
