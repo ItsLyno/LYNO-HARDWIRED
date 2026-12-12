@@ -1,11 +1,11 @@
 {
-  "version": "2.2.0",
-  "notes": "Каталог Nexus: быстрые подборки (за неделю, за месяц, свежие, обновлённые), автоподгрузка при прокрутке, умное скрытие установленных, фильтр переводов и автора, чипы активных фильтров, открытие мода по URL/#id и автоперевод описаний на русский; встроенная очередь скачивания и автоустановка модов по играм.",
-  "pub_date": "2026-12-12T09:45:32Z",
+  "version": "2.3.0",
+  "notes": "Ускорение лаунчера: виртуализированный список модов, быстрее перетаскивание, переупорядочивание и проверка целостности, меньше повторных загрузок и разборов.",
+  "pub_date": "2026-12-12T12:03:26Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/ItsLyno/Tessera/releases/download/launcher-v2.2.0/Tessera_2.2.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkttaC9yWTBGeWxDclBuRk1jdWlOdDR5NlBNZ3ozakFTRTE5aGdndTJscjBKMk5NaWx6OEpYQ3BhVGtVK0JZUFRGQ01neXQ5cGIrZWliUmIzd3B5bEFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDY4NzMyCWZpbGU6VGVzc2VyYV8yLjIuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4yLjAKeE53WmhnUTU5bkZkVXpzVERCQmJjWDhhMGowSXN5RTdZelFCMW9wSXl5K3pUWjljN1JKQU9CTnZRU3FCbS9Ya3JjaGFZbExCN1R4U3ZmOG9oUVpuQ1E9PQo="
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUejR0VmZ4WmllZkFNUCtBbVd3S2lWTEZkN3lkMW1scGl0S250Mm5JV3JyQnVpSkkreHo4S2xMOE5aMjVEdW51V1cxU1F0aWc0UWRyQTJibkdLWi8zTDFNK3dUUzdDeUFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDc3MDA1CWZpbGU6VGVzc2VyYV8yLjMuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246Mi4zLjAKQjVyYWJRdTZBeTkwekQycGR6dDY0ODNWbGxkWG03aWJkekt1aG95Qkl3SkVQSWlaYTNnOHhGYkZIQ3AzMnJnaDg0dEtqWEs2M2NTUDNqRDFzY2F2QUE9PQo=",
+      "url": "https://github.com/ItsLyno/Tessera/releases/download/launcher-v2.3.0/Tessera_2.3.0_x64-setup.exe"
     }
   }
 }
