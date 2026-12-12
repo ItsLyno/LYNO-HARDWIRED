@@ -200,7 +200,7 @@ fn bare_url_len(s: &str) -> Option<usize> {
         .skip_while(|&(idx, _)| idx < prefix)
         .find(|&(_, ch)| ch.is_whitespace() || matches!(ch, '[' | ']' | '<' | '>' | '"' | '\''))
         .map_or(s.len(), |(idx, _)| idx);
-    let trimmed = s[..len].trim_end_matches(|ch| matches!(ch, '.' | ',' | ';' | ')' | '!' | '?'));
+    let trimmed = s[..len].trim_end_matches(['.', ',', ';', ')', '!', '?']);
     (trimmed.len() > prefix).then_some(trimmed.len())
 }
 
@@ -290,13 +290,12 @@ fn parse_placeholder(s: &str) -> Option<(usize, usize)> {
             return None;
         }
         (true, rest.trim())
-    } else if let Some(rest) = inner.strip_prefix("hr").or_else(|| inner.strip_prefix("HR")) {
+    } else {
+        let rest = inner.strip_prefix("hr").or_else(|| inner.strip_prefix("HR"))?;
         if !rest.starts_with(char::is_whitespace) {
             return None;
         }
         (false, rest.trim().trim_end_matches('/').trim())
-    } else {
-        return None;
     };
     let id = parse_id_attr(attrs)?;
     if !is_b {
