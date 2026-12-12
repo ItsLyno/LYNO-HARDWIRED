@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use crate::hash::blake3_file;
@@ -61,13 +62,18 @@ impl Default for Downloader {
 
 impl Downloader {
     pub fn new() -> Self {
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(20)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .user_agent(concat!("tessera/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .new_agent();
+        static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+        let agent = AGENT
+            .get_or_init(|| {
+                ureq::Agent::config_builder()
+                    .http_status_as_error(false)
+                    .timeout_connect(Some(Duration::from_secs(20)))
+                    .timeout_recv_response(Some(Duration::from_secs(30)))
+                    .user_agent(concat!("tessera/", env!("CARGO_PKG_VERSION")))
+                    .build()
+                    .new_agent()
+            })
+            .clone();
         Self { agent }
     }
 

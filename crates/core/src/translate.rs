@@ -10,14 +10,17 @@ const RAW_TAGS: [&str; 3] = ["img", "code", "youtube"];
 const INLINE_TAGS: [&str; 8] = ["b", "i", "u", "s", "size", "url", "color", "font"];
 
 pub fn translate_bbcode(text: &str, target_lang: &str) -> Result<String> {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     let target = normalize_lang(target_lang);
-    let agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(TIMEOUT))
-        .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .new_agent();
-    translate_bbcode_with(text, &target, |chunk| translate_chunk(&agent, TRANSLATE_URL, &target, chunk))
+    let agent = AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(TIMEOUT))
+            .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent()
+    });
+    translate_bbcode_with(text, &target, |chunk| translate_chunk(agent, TRANSLATE_URL, &target, chunk))
 }
 
 pub fn translate_bbcode_with<F>(text: &str, target_lang: &str, mut translate_chunk: F) -> Result<String>

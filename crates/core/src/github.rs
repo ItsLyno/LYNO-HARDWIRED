@@ -53,23 +53,31 @@ impl GitHub {
         Self::with_roots(repo, token, API, UPLOADS)
     }
 
-    /// For tests against a local server.
     pub fn with_roots(repo: &str, token: &str, api: &str, uploads: &str) -> Self {
+        static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+        static UPLOAD_AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
         let ua = concat!("tessera/", env!("CARGO_PKG_VERSION"));
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(Duration::from_secs(60)))
-            .user_agent(ua)
-            .build()
-            .new_agent();
-        let upload_agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(30)))
-            // GitHub answers once it has stored the whole file.
-            .timeout_recv_response(Some(Duration::from_secs(600)))
-            .user_agent(ua)
-            .build()
-            .new_agent();
+        let agent = AGENT
+            .get_or_init(|| {
+                ureq::Agent::config_builder()
+                    .http_status_as_error(false)
+                    .timeout_global(Some(Duration::from_secs(60)))
+                    .user_agent(ua)
+                    .build()
+                    .new_agent()
+            })
+            .clone();
+        let upload_agent = UPLOAD_AGENT
+            .get_or_init(|| {
+                ureq::Agent::config_builder()
+                    .http_status_as_error(false)
+                    .timeout_connect(Some(Duration::from_secs(30)))
+                    .timeout_recv_response(Some(Duration::from_secs(600)))
+                    .user_agent(ua)
+                    .build()
+                    .new_agent()
+            })
+            .clone();
         Self {
             repo: repo.to_owned(),
             token: token.trim().to_owned(),

@@ -281,34 +281,46 @@ pub(crate) fn free_folder(mods: &Path, name: &str) -> String {
     candidate
 }
 
-/// Installs `archive` (downloaded to a scratch place, in `downloads/` or
-/// the player's own) for `target`; a Nexus download ends in `downloads/`.
 pub fn install(inst: &Instance, game: &'static Game, profile: &str, archive_path: &Path, dl: &Download, target: &Target) -> Result<Outcome> {
+    install_with_fomod(inst, game, profile, archive_path, dl, target).map(|(outcome, _)| outcome)
+}
+
+pub fn install_with_fomod(
+    inst: &Instance,
+    game: &'static Game,
+    profile: &str,
+    archive_path: &Path,
+    dl: &Download,
+    target: &Target,
+) -> Result<(Outcome, Option<Fomod>)> {
     let kind = archive::kind(archive_path)?;
-    let layout = match kind {
-        Kind::Zip | Kind::SevenZip | Kind::Rar => game.archive.layout(&archive::entries(archive_path, kind)?),
-        Kind::Unknown => Layout::Mo2(archive::Mo2Reason::Format),
+    let (entries, layout) = match kind {
+        Kind::Zip | Kind::SevenZip | Kind::Rar => {
+            let entries = archive::entries(archive_path, kind)?;
+            let layout = game.archive.layout(&entries);
+            (entries, layout)
+        }
+        Kind::Unknown => (Vec::new(), Layout::Mo2(archive::Mo2Reason::Format)),
     };
     let files = match layout {
         Layout::Files(files) => files,
-        Layout::Fomod { .. } => {
+        Layout::Fomod { root } => {
             let archive = keep(inst, archive_path, dl, false)?;
-            // An installer the launcher can't read: the player picks the files like in MO2's manual installer.
-            return Ok(match open_fomod(inst, game, &archive, target) {
-                Ok(_) => Outcome::Fomod { archive, target: target.clone() },
-                Err(_) => Outcome::Manual { archive, target: target.clone() },
+            return Ok(match open_fomod_with_entries(inst, game, &archive, kind, entries, root, target) {
+                Ok(fomod) => (Outcome::Fomod { archive, target: target.clone() }, Some(fomod)),
+                Err(_) => (Outcome::Manual { archive, target: target.clone() }, None),
             });
         }
         Layout::Mo2(archive::Mo2Reason::Format) => {
             keep(inst, archive_path, dl, false)?;
-            return Ok(Outcome::Mo2 { reason: archive::Mo2Reason::Format });
+            return Ok((Outcome::Mo2 { reason: archive::Mo2Reason::Format }, None));
         }
         Layout::Mo2(_) => {
             let archive = keep(inst, archive_path, dl, false)?;
-            return Ok(Outcome::Manual { archive, target: target.clone() });
+            return Ok((Outcome::Manual { archive, target: target.clone() }, None));
         }
     };
-    place(inst, profile, archive_path, kind, &files, dl, target, None)
+    Ok((place(inst, profile, archive_path, kind, &files, dl, target, None)?, None))
 }
 
 /// Folders of an archive waiting in [`Outcome::Manual`].
@@ -440,12 +452,15 @@ const MAX_CONFIG: u64 = 4 << 20;
 /// Images are previews: a huge one is skipped rather than sent to the UI.
 const MAX_IMAGE: u64 = 3 << 20;
 
-pub fn open_fomod(inst: &Instance, game: &'static Game, archive_path: &Path, target: &Target) -> Result<Fomod> {
-    let kind = archive::kind(archive_path)?;
-    let entries = archive::entries(archive_path, kind)?;
-    let Layout::Fomod { root } = game.archive.layout(&entries) else {
-        return Err(Error::Fomod(format!("{} has no fomod/ModuleConfig.xml", archive_path.display())));
-    };
+fn open_fomod_with_entries(
+    inst: &Instance,
+    game: &'static Game,
+    archive_path: &Path,
+    kind: Kind,
+    entries: Vec<String>,
+    root: String,
+    target: &Target,
+) -> Result<Fomod> {
     let config = entries
         .iter()
         .find(|e| archive::fomod_root(e) == Some(root.as_str()))
@@ -464,6 +479,15 @@ pub fn open_fomod(inst: &Instance, game: &'static Game, archive_path: &Path, tar
         Target::New { .. } => None,
     };
     Ok(Fomod { installer, game, archive: archive_path.to_owned(), kind, root, entries, previous })
+}
+
+pub fn open_fomod(inst: &Instance, game: &'static Game, archive_path: &Path, target: &Target) -> Result<Fomod> {
+    let kind = archive::kind(archive_path)?;
+    let entries = archive::entries(archive_path, kind)?;
+    let Layout::Fomod { root } = game.archive.layout(&entries) else {
+        return Err(Error::Fomod(format!("{} has no fomod/ModuleConfig.xml", archive_path.display())));
+    };
+    open_fomod_with_entries(inst, game, archive_path, kind, entries, root, target)
 }
 
 impl Fomod {
@@ -1302,13 +1326,13 @@ mod tests {
         let archive = dir.path().join("dl.zip");
         fomod_zip(&archive);
         let target = Target::New { personal: true, after: None, name: None };
-        let out = install(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1"), &target).unwrap();
+        let (out, parsed) = install_with_fomod(&inst, games::cyberpunk(), "LYNO", &archive, &download(1, "1"), &target).unwrap();
         let Outcome::Fomod { archive: kept, target: t } = out else { panic!("{out:?}") };
         assert_eq!(t, target);
         assert_eq!(kept, inst.downloads_dir().join("Cool Mod-42-1.zip"));
         assert_eq!(names(&inst), ["Build Mod"], "nothing installed before the choice");
 
-        let f = open_fomod(&inst, games::cyberpunk(), &kept, &target).unwrap();
+        let f = parsed.expect("install_with_fomod returns parsed fomod without re-opening archive");
         assert_eq!(f.previous, None);
         assert_eq!(f.images().unwrap()["fomod/red.png"], "data:image/png;base64,UE5H");
         // Blue: a folder in another case than the archive.

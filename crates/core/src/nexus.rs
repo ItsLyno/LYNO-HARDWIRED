@@ -237,14 +237,18 @@ impl NexusApi {
         Self::with_base(API_URL, key)
     }
 
-    /// Against another server (tests).
     pub fn with_base(base: &str, key: &str) -> Self {
-        let agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .timeout_global(Some(TIMEOUT))
-            .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
-            .build()
-            .new_agent();
+        static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+        let agent = AGENT
+            .get_or_init(|| {
+                ureq::Agent::config_builder()
+                    .http_status_as_error(false)
+                    .timeout_global(Some(TIMEOUT))
+                    .user_agent(concat!("Tessera/", env!("CARGO_PKG_VERSION")))
+                    .build()
+                    .new_agent()
+            })
+            .clone();
         Self { base: base.trim_end_matches('/').to_owned(), key: key.trim().to_owned(), agent, limit: Mutex::default() }
     }
 

@@ -842,8 +842,8 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
                             }
                             update_job(app, id, |j| j.state = JobState::Installing);
                             snapshot(&inst, &profile, &install_label(&download), true);
-                            let outcome = mod_install::install(&inst, game, &profile, &archive, &download, &target)?;
-                            return Ok(Ok(park(app, id, &inst, download, outcome)));
+                            let (outcome, fomod) = mod_install::install_with_fomod(&inst, game, &profile, &archive, &download, &target)?;
+                            return Ok(Ok(park(app, id, &inst, download, outcome, fomod)));
                         }
                     }
                     return Ok(Ok(Next::Done(outcome)));
@@ -873,17 +873,16 @@ fn run_job(app: &AppHandle, job: &Job) -> lyno_core::Result<Result<Next, BuildMo
             }
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&download), true);
-            let outcome = mod_install::install(&inst, app.state::<AppState>().game(), &profile, &archive, &download, &target)?;
-            return Ok(Ok(park(app, id, &inst, download, outcome)));
+            let (outcome, fomod) = mod_install::install_with_fomod(&inst, app.state::<AppState>().game(), &profile, &archive, &download, &target)?;
+            return Ok(Ok(park(app, id, &inst, download, outcome, fomod)));
         }
-        // The rest install a parked archive; MO2 open again means waiting again.
         _ if mo2_running => return Ok(Ok(Next::Parked(JobState::WaitingMo2))),
         Work::Resume => {
             let p = parked()?;
             update_job(app, id, |j| j.state = JobState::Installing);
             snapshot(&inst, &profile, &install_label(&p.download), true);
-            let outcome = mod_install::install(&inst, app.state::<AppState>().game(), &profile, &p.archive, &p.download, &p.target)?;
-            return Ok(Ok(park(app, id, &inst, p.download.clone(), outcome)));
+            let (outcome, fomod) = mod_install::install_with_fomod(&inst, app.state::<AppState>().game(), &profile, &p.archive, &p.download, &p.target)?;
+            return Ok(Ok(park(app, id, &inst, p.download.clone(), outcome, fomod)));
         }
         Work::Fomod(choice) => {
             let p = parked()?;
@@ -906,22 +905,27 @@ fn install_label(download: &Download) -> String {
     format!("Перед установкой «{}»", download.folder())
 }
 
-/// Parks a job whose install stopped halfway; anything else is done.
-fn park(app: &AppHandle, id: u64, inst: &Instance, download: Download, outcome: Outcome) -> Next {
+fn park(app: &AppHandle, id: u64, inst: &Instance, download: Download, outcome: Outcome, fomod: Option<Fomod>) -> Next {
     let (archive, target, state, work) = match &outcome {
         Outcome::Deferred { archive, target } => (archive, target, JobState::WaitingMo2, Work::Resume),
         Outcome::Manual { archive, target } => (archive, target, JobState::ChoosingRoot, Work::Resume),
-        Outcome::Fomod { archive, target } => match mod_install::open_fomod(inst, app.state::<AppState>().game(), archive, target) {
-            Ok(fomod) => {
-                let parked = Parked { archive: archive.clone(), download, target: target.clone(), fomod: Some(fomod) };
-                app.state::<AppState>().nexus.parked.lock().unwrap().insert(id, Arc::new(parked));
-                return Next::Parked(JobState::Choosing);
+        Outcome::Fomod { archive, target } => {
+            let parsed = match fomod {
+                Some(f) => Ok(f),
+                None => mod_install::open_fomod(inst, app.state::<AppState>().game(), archive, target),
+            };
+            match parsed {
+                Ok(fomod) => {
+                    let parked = Parked { archive: archive.clone(), download, target: target.clone(), fomod: Some(fomod) };
+                    app.state::<AppState>().nexus.parked.lock().unwrap().insert(id, Arc::new(parked));
+                    return Next::Parked(JobState::Choosing);
+                }
+                Err(e) => {
+                    log::warn!("FOMOD {}: {e}", archive.display());
+                    (archive, target, JobState::ChoosingRoot, Work::Resume)
+                }
             }
-            Err(e) => {
-                log::warn!("FOMOD {}: {e}", archive.display());
-                (archive, target, JobState::ChoosingRoot, Work::Resume)
-            }
-        },
+        }
         _ => return Next::Done(outcome),
     };
     let parked = Parked { archive: archive.clone(), download, target: target.clone(), fomod: None };
