@@ -13,11 +13,11 @@ import type {
 } from "./api";
 import { isJobActive } from "./store";
 
-export type DownloadWay = "direct" | "webview" | "page";
+export type DownloadWay = "direct" | "popup" | "page";
 
 export function downloadWay(account: NexusUser | null): DownloadWay {
   if (account?.premium) return "direct";
-  return account ? "webview" : "page";
+  return account ? "popup" : "page";
 }
 
 export function fileDownloadUrl(game: string, modId: number, fileId: number): string {

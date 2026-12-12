@@ -605,7 +605,7 @@ function FacetSkeleton() {
 }
 
 function WayHint() {
-  const { nexus, settings, openSettings } = useApp();
+  const { nexus, settings, openSettings, run } = useApp();
   const [dismissed, setDismissed] = useState(() => readFlag(HINT_DISMISSED_KEY));
   const way = downloadWay(nexus?.account ?? null);
   const auto = settings ? autoInstallMode(settings) : "off";
@@ -621,6 +621,13 @@ function WayHint() {
     writeFlag(HINT_DISMISSED_KEY, true);
   };
 
+  const registerNxm = () =>
+    run(async () => {
+      if (!nexus) return;
+      const handler = await api.nxmRegister();
+      useApp.setState({ nexus: { ...nexus, handler } });
+    });
+
   if (way === "direct") {
     if (dismissed) return null;
     return (
@@ -632,12 +639,26 @@ function WayHint() {
       </div>
     );
   }
-  if (way === "webview") {
+  if (way === "popup") {
+    const handler = nexus?.handler;
+    if (handler?.supported && !handler.ours) {
+      return (
+        <div className="flex items-center gap-3 text-[13px] text-muted">
+          <span className="flex-1 text-warn">
+            Чтобы загрузки из окна браузера приходили в Tessera, привяжите ссылки nxm:// (сейчас их открывает{" "}
+            {handler.other ?? "другая программа"}).
+          </span>
+          <Button size="sm" variant="primary" onClick={registerNxm}>
+            Открывать в лаунчере
+          </Button>
+        </div>
+      );
+    }
     if (dismissed) return null;
     return (
       <div className="flex items-center gap-3 text-[13px] text-muted">
         <span className="flex-1">
-          Бесплатный аккаунт: «Скачать» откроет окно Nexus сразу на нужном файле — нажмите «Slow Download», и окно закроется само. {autoNote}
+          Бесплатный аккаунт: «Скачать» откроет ваш браузер в отдельном окне сразу на нужном файле — нажмите «Slow Download», и окно закроется само. {autoNote}
         </span>
         <Button size="sm" variant="ghost" onClick={() => openSettings("game")}>
           Автоустановка
@@ -679,7 +700,7 @@ function ModStatusBadge(props: { installed: InstalledState | null; downloaded: D
     const tone = job.state.kind === "choosing" || job.state.kind === "choosingRoot" ? "warning" : "info";
     return <Badge variant={tone}>{jobLabel(job)}</Badge>;
   }
-  if (inWebQueue) return <Badge variant="info">В окне Nexus</Badge>;
+  if (inWebQueue) return <Badge variant="info">В окне браузера</Badge>;
   if (installed === "build") return <Badge variant="secondary">В сборке</Badge>;
   if (installed === "installed") return <Badge variant="success">Установлен</Badge>;
   if (installed === "disabled") return <Badge variant="warning">Выключен</Badge>;
@@ -874,7 +895,7 @@ function ModCard(props: {
     run(async () => {
       if (way === "direct") {
         await api.nexusDownload(game, entry.modId, file.file_id);
-      } else if (way === "webview") {
+      } else if (way === "popup") {
         const label = file.name && file.name.toLowerCase() !== title.toLowerCase() ? `${title} — ${file.name}` : title;
         await api.nexusOpenDownload([{ game, modId: entry.modId, fileId: file.file_id, title: label }]);
       } else {
@@ -896,7 +917,7 @@ function ModCard(props: {
         if (queue.length === 0) return;
         if (way === "direct") {
           for (const item of queue) await api.nexusDownload(item.game, item.modId, item.fileId);
-        } else if (way === "webview") {
+        } else if (way === "popup") {
           await api.nexusOpenDownload(queue);
         }
       } finally {
@@ -1128,7 +1149,7 @@ function FileActionButton(props: {
   modId: number;
   file: CatalogFile;
   primary?: boolean;
-  way: "direct" | "webview" | "page";
+  way: "direct" | "popup" | "page";
   downloaded: DownloadItem | null;
   job: NexusJob | null;
   inWebQueue: boolean;
@@ -1165,7 +1186,7 @@ function FileActionButton(props: {
     return (
       <Button size={primary ? "md" : "sm"} variant="ghost" disabled>
         <Loader2 size={14} className="animate-spin" />
-        В окне Nexus
+        В окне браузера
       </Button>
     );
   }
@@ -1195,7 +1216,7 @@ function Files(props: {
   game: string;
   modId: number;
   files: CatalogFile[];
-  way: "direct" | "webview" | "page";
+  way: "direct" | "popup" | "page";
   downloads: DownloadItem[] | null;
   jobs: NexusJob[];
   webQueue: WebDownloadItem[];
@@ -1210,8 +1231,8 @@ function Files(props: {
   return (
     <div className="space-y-1.5">
       <div className="text-[12px] text-faint">
-        {way === "webview"
-          ? "«Скачать» открывает встроенное окно Nexus на нужном файле (1 клик «Slow Download»). Иконка справа открывает файл в обычном браузере."
+        {way === "popup"
+          ? "«Скачать» открывает отдельное окно вашего браузера на нужном файле (1 клик «Slow Download»). Иконка справа открывает обычную вкладку."
           : way === "direct"
             ? "Файлы скачиваются напрямую в лаунчер."
             : "Войдите в Nexus Mods, чтобы скачивать файлы через лаунчер."}
@@ -1244,8 +1265,8 @@ function Files(props: {
               onChooseFomod={onChooseFomod}
               onChooseRoot={onChooseRoot}
             />
-            {way === "webview" && (
-              <Button size="sm" variant="ghost" title="Открыть в обычном браузере" onClick={() => onOpenBrowser(f.file_id)}>
+            {way === "popup" && (
+              <Button size="sm" variant="ghost" title="Открыть в обычной вкладке" onClick={() => onOpenBrowser(f.file_id)}>
                 <ExternalLink size={13} />
               </Button>
             )}

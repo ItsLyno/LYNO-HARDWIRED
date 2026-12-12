@@ -99,21 +99,38 @@ fn status_of(command: Option<&str>, exe: &std::path::Path) -> HandlerStatus {
     HandlerStatus { supported: cfg!(windows), ours, other }
 }
 
-/// Registering takes over nxm links from MO2 or Vortex for the whole user
-/// account, so the launcher does it only on request, remembers the previous
-/// command and puts it back on [`unregister`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserKind {
+    Chromium,
+    Firefox,
+}
+
+pub fn browser_popup_args(exe: &str, url: &str, width: u32, height: u32) -> Option<(BrowserKind, Vec<String>)> {
+    let name = exe.rsplit(['\\', '/']).next()?.to_ascii_lowercase();
+    let stem = name.strip_suffix(".exe").unwrap_or(&name);
+    match stem {
+        "chrome" | "msedge" | "brave" | "opera" | "launcher" | "vivaldi" | "browser" | "chromium" | "arc" | "thorium"
+        | "centbrowser" | "iron" => Some((BrowserKind::Chromium, vec![format!("--app={url}"), format!("--window-size={width},{height}")])),
+        "firefox" | "zen" | "floorp" | "librewolf" | "waterfox" => Some((BrowserKind::Firefox, vec!["-new-window".into(), url.into()])),
+        _ => None,
+    }
+}
+
+pub fn default_browser_exe() -> Option<String> {
+    platform::default_browser_command().and_then(|c| command_exe(&c).map(str::to_owned))
+}
+
 #[cfg(windows)]
 mod platform {
     use std::path::{Path, PathBuf};
 
-    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::enums::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
     use winreg::RegKey;
 
     use crate::{Error, Result};
 
     const KEY: &str = r"Software\Classes\nxm";
     const COMMAND: &str = r"shell\open\command";
-    /// Where the previous handler's command waits to be put back.
     const PREVIOUS: &str = "LynoPreviousCommand";
 
     fn err(e: std::io::Error) -> Error {
@@ -122,6 +139,27 @@ mod platform {
 
     pub fn current() -> Option<String> {
         RegKey::predef(HKEY_CURRENT_USER).open_subkey(format!(r"{KEY}\{COMMAND}")).ok()?.get_value("").ok()
+    }
+
+    pub fn default_browser_command() -> Option<String> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let prog_id: Option<String> = hkcu
+            .open_subkey(r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice")
+            .ok()
+            .and_then(|k| k.get_value("ProgId").ok());
+        if let Some(id) = prog_id.filter(|s| !s.is_empty()) {
+            let sub = format!(r"Software\Classes\{id}\{COMMAND}");
+            if let Some(cmd) = hkcu.open_subkey(&sub).ok().and_then(|k| k.get_value::<String, _>("").ok()) {
+                return Some(cmd);
+            }
+            if let Some(cmd) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(&sub).ok().and_then(|k| k.get_value::<String, _>("").ok()) {
+                return Some(cmd);
+            }
+            if let Some(cmd) = RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(format!(r"{id}\{COMMAND}")).ok().and_then(|k| k.get_value::<String, _>("").ok()) {
+                return Some(cmd);
+            }
+        }
+        RegKey::predef(HKEY_CLASSES_ROOT).open_subkey(format!(r"https\{COMMAND}")).ok()?.get_value("").ok()
     }
 
     pub fn register(exe: &Path) -> Result<()> {
@@ -158,6 +196,10 @@ mod platform {
     use crate::{Error, Result};
 
     pub fn current() -> Option<String> {
+        None
+    }
+
+    pub fn default_browser_command() -> Option<String> {
         None
     }
 
@@ -220,6 +262,28 @@ mod tests {
             file_download_page("cyberpunk2077", 107, 12345),
             "https://www.nexusmods.com/cyberpunk2077/mods/107?tab=files&file_id=12345&nmm=1"
         );
+    }
+
+    #[test]
+    fn builds_popup_args_for_chromium_firefox_and_unknown_browsers() {
+        let url = "https://www.nexusmods.com/cyberpunk2077/mods/107?tab=files&file_id=1&nmm=1";
+        assert_eq!(
+            browser_popup_args(r"C:\Program Files\Google\Chrome\Application\chrome.exe", url, 980, 780),
+            Some((BrowserKind::Chromium, vec![format!("--app={url}"), "--window-size=980,780".into()]))
+        );
+        assert_eq!(
+            browser_popup_args(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", url, 980, 780),
+            Some((BrowserKind::Chromium, vec![format!("--app={url}"), "--window-size=980,780".into()]))
+        );
+        assert_eq!(
+            browser_popup_args(r"C:\Users\V\AppData\Local\Yandex\YandexBrowser\Application\browser.exe", url, 980, 780),
+            Some((BrowserKind::Chromium, vec![format!("--app={url}"), "--window-size=980,780".into()]))
+        );
+        assert_eq!(
+            browser_popup_args(r"C:\Program Files\Mozilla Firefox\firefox.exe", url, 980, 780),
+            Some((BrowserKind::Firefox, vec!["-new-window".into(), url.into()]))
+        );
+        assert_eq!(browser_popup_args(r"C:\Tools\unknown.exe", url, 980, 780), None);
     }
 
     #[test]

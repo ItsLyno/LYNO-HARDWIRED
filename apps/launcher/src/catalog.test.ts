@@ -26,8 +26,8 @@ describe("a catalog download", () => {
     expect(downloadWay({ name: "V", premium: true })).toBe("direct");
   });
 
-  it("uses the built-in download window for a logged-in free account", () => {
-    expect(downloadWay({ name: "V", premium: false })).toBe("webview");
+  it("uses a browser popup window for a logged-in free account", () => {
+    expect(downloadWay({ name: "V", premium: false })).toBe("popup");
   });
 
   it("opens the files page when not logged in", () => {

@@ -33,6 +33,7 @@ use lyno_core::tracking::{self, Cache, Need, Status, Tracked};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State as TauriState};
 
+use crate::browser::PopupTracker;
 use crate::commands::{err, in_coop, installed_manifest, profile, running_processes, snapshot, CmdResult};
 use crate::secrets::{self, Secret};
 use crate::settings::AutoInstallMode;
@@ -46,27 +47,18 @@ const SSO_APP: Option<&str> = option_env!("LYNO_NEXUS_APP");
 /// How often parked installs look whether MO2 and the game are closed.
 const MO2_POLL: Duration = Duration::from_secs(2);
 
-const NEXUS_WINDOW_LABEL: &str = "nexus-download";
-
 #[derive(Default)]
 struct WebDownloadQueue {
     items: Vec<WebDownloadItem>,
-    total: usize,
-    done: usize,
 }
 
 impl WebDownloadQueue {
     fn enqueue(&mut self, incoming: Vec<WebDownloadItem>) -> Option<WebDownloadItem> {
         let was_empty = self.items.is_empty();
-        if was_empty {
-            self.total = 0;
-            self.done = 0;
-        }
         for item in incoming {
             let exists = self.items.iter().any(|x| x.mod_id == item.mod_id && x.file_id == item.file_id && x.game.eq_ignore_ascii_case(&item.game));
             if !exists {
                 self.items.push(item);
-                self.total += 1;
             }
         }
         if was_empty { self.items.first().cloned() } else { None }
@@ -75,30 +67,14 @@ impl WebDownloadQueue {
     fn advance(&mut self, mod_id: u64, file_id: u64) -> Option<WebDownloadItem> {
         if let Some(pos) = self.items.iter().position(|x| x.mod_id == mod_id && x.file_id == file_id) {
             self.items.remove(pos);
-            self.done += 1;
         } else if !self.items.is_empty() {
             self.items.remove(0);
-            self.done += 1;
-        }
-        if self.items.is_empty() {
-            self.total = 0;
-            self.done = 0;
         }
         self.items.first().cloned()
     }
 
     fn clear(&mut self) {
         self.items.clear();
-        self.total = 0;
-        self.done = 0;
-    }
-
-    fn title(&self) -> String {
-        match self.items.first() {
-            Some(current) if self.total > 1 => format!("Nexus Mods ({} из {}) — {}", self.done + 1, self.total, current.title),
-            Some(current) => format!("Nexus Mods — {}", current.title),
-            None => "Nexus Mods".into(),
-        }
     }
 }
 
@@ -117,6 +93,7 @@ pub struct NexusState {
     /// Archives of parked jobs, by job id.
     parked: Mutex<HashMap<u64, Arc<Parked>>>,
     web_queue: Mutex<WebDownloadQueue>,
+    popup: PopupTracker,
     translations: Mutex<HashMap<(String, String), String>>,
 }
 
@@ -632,7 +609,9 @@ pub fn receive(app: &AppHandle, url: &str) {
             let state = app.state::<AppState>();
             match other_game(&state.games, state.game(), &link.game) {
                 None => {
+                    let (mod_id, file_id) = (link.mod_id, link.file_id);
                     enqueue(app, link);
+                    advance_popup_queue(app, mod_id, file_id);
                 }
                 Some(error) => {
                     let id = push_job(app, |id| Job::new(id, Source::Nexus, None, JobState::Failed { error }));
@@ -1140,89 +1119,59 @@ pub async fn nexus_resolve_downloads(app: AppHandle, mods: Vec<ResolveMod>) -> C
     Ok(items)
 }
 
+fn open_popup_for(app: &AppHandle, item: &WebDownloadItem) -> CmdResult<()> {
+    let url = nxm::file_download_page(&item.game, item.mod_id, item.file_id);
+    let app_close = app.clone();
+    app.state::<AppState>().nexus.popup.open(app, &url, move || {
+        app_close.state::<AppState>().nexus.web_queue.lock().unwrap().clear();
+        let _ = app_close.emit("nexus-web-queue", Vec::<WebDownloadItem>::new());
+    })
+}
+
+fn advance_popup_queue(app: &AppHandle, mod_id: u64, file_id: u64) {
+    let state = app.state::<AppState>();
+    let had_items = !state.nexus.web_queue.lock().unwrap().items.is_empty();
+    if !had_items && !state.nexus.popup.is_open() {
+        return;
+    }
+    state.nexus.popup.close();
+    let (next, snap) = {
+        let mut q = state.nexus.web_queue.lock().unwrap();
+        let next = q.advance(mod_id, file_id);
+        (next, q.items.clone())
+    };
+    let _ = app.emit("nexus-web-queue", &snap);
+    if let Some(item) = next {
+        if let Err(e) = open_popup_for(app, &item) {
+            log::warn!("nexus popup next item: {e}");
+        }
+    } else if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.set_focus();
+    }
+}
+
 #[tauri::command]
 pub fn nexus_web_queue(state: TauriState<'_, AppState>) -> Vec<WebDownloadItem> {
     state.nexus.web_queue.lock().unwrap().items.clone()
 }
 
 #[tauri::command]
-pub fn nexus_open_download(app: AppHandle, items: Vec<WebDownloadItem>) -> CmdResult<()> {
+pub async fn nexus_open_download(app: AppHandle, items: Vec<WebDownloadItem>) -> CmdResult<()> {
     if items.is_empty() {
         return Ok(());
     }
     let state = app.state::<AppState>();
-    let (start_item, title, snapshot) = {
+    let (start_item, first_item, snapshot) = {
         let mut q = state.nexus.web_queue.lock().unwrap();
         let start = q.enqueue(items);
-        (start, q.title(), q.items.clone())
+        (start, q.items.first().cloned(), q.items.clone())
     };
     let _ = app.emit("nexus-web-queue", &snapshot);
-
-    if let Some(win) = app.get_webview_window(NEXUS_WINDOW_LABEL) {
-        let _ = win.set_title(&title);
-        if let Some(item) = start_item {
-            let url = tauri::Url::parse(&nxm::file_download_page(&item.game, item.mod_id, item.file_id)).map_err(err)?;
-            let _ = win.navigate(url);
-        }
-        let _ = win.unminimize();
-        let _ = win.set_focus();
-        return Ok(());
+    let to_open = start_item.or_else(|| (!state.nexus.popup.is_open()).then_some(first_item).flatten());
+    if let Some(item) = to_open {
+        open_popup_for(&app, &item)?;
     }
-
-    let Some(first) = snapshot.first() else {
-        return Ok(());
-    };
-    let url = tauri::Url::parse(&nxm::file_download_page(&first.game, first.mod_id, first.file_id)).map_err(err)?;
-    let app_nav = app.clone();
-    let builder = tauri::WebviewWindowBuilder::new(&app, NEXUS_WINDOW_LABEL, tauri::WebviewUrl::External(url))
-        .title(&title)
-        .inner_size(980.0, 780.0)
-        .center()
-        .on_navigation(move |nav_url| {
-            if nav_url.scheme().eq_ignore_ascii_case("nxm") {
-                receive(&app_nav, nav_url.as_str());
-                let (mod_id, file_id) = NxmLink::parse(nav_url.as_str()).map_or((0, 0), |l| (l.mod_id, l.file_id));
-                let (next, next_title, snap) = {
-                    let nav_state = app_nav.state::<AppState>();
-                    let mut q = nav_state.nexus.web_queue.lock().unwrap();
-                    let next = q.advance(mod_id, file_id);
-                    (next, q.title(), q.items.clone())
-                };
-                let _ = app_nav.emit("nexus-web-queue", &snap);
-                let app_ui = app_nav.clone();
-                let _ = app_nav.run_on_main_thread(move || {
-                    if let Some(win) = app_ui.get_webview_window(NEXUS_WINDOW_LABEL) {
-                        if let Some(item) = next {
-                            let _ = win.set_title(&next_title);
-                            if let Ok(next_url) = tauri::Url::parse(&nxm::file_download_page(&item.game, item.mod_id, item.file_id)) {
-                                let _ = win.navigate(next_url);
-                            }
-                        } else {
-                            let _ = win.close();
-                            if let Some(main) = app_ui.get_webview_window("main") {
-                                let _ = main.unminimize();
-                                let _ = main.set_focus();
-                            }
-                        }
-                    }
-                });
-                return false;
-            }
-            matches!(nav_url.scheme(), "http" | "https" | "about" | "blob" | "data")
-        });
-    #[cfg(not(target_os = "macos"))]
-    let builder = match app.path().app_local_data_dir() {
-        Ok(data_dir) => builder.data_directory(data_dir.join("nexus-webview")),
-        Err(_) => builder,
-    };
-    let win = builder.build().map_err(err)?;
-    let app_close = app.clone();
-    win.on_window_event(move |event| {
-        if matches!(event, tauri::WindowEvent::Destroyed) {
-            app_close.state::<AppState>().nexus.web_queue.lock().unwrap().clear();
-            let _ = app_close.emit("nexus-web-queue", Vec::<WebDownloadItem>::new());
-        }
-    });
     Ok(())
 }
 
@@ -1492,18 +1441,13 @@ mod tests {
     }
 
     #[test]
-    fn web_download_queue_deduplicates_tracks_progress_and_advances() {
+    fn web_download_queue_deduplicates_and_advances() {
         let item = |mod_id, file_id, title: &str| WebDownloadItem { game: "cyberpunk2077".into(), mod_id, file_id, title: title.into() };
         let mut q = WebDownloadQueue::default();
         assert_eq!(q.enqueue(vec![item(1, 10, "A"), item(2, 20, "B"), item(1, 10, "A dup")]), Some(item(1, 10, "A")));
-        assert_eq!(q.title(), "Nexus Mods (1 из 2) — A");
         assert_eq!(q.enqueue(vec![item(3, 30, "C")]), None);
-        assert_eq!(q.title(), "Nexus Mods (1 из 3) — A");
         assert_eq!(q.advance(1, 10), Some(item(2, 20, "B")));
-        assert_eq!(q.title(), "Nexus Mods (2 из 3) — B");
         assert_eq!(q.advance(2, 20), Some(item(3, 30, "C")));
-        assert_eq!(q.title(), "Nexus Mods (3 из 3) — C");
         assert_eq!(q.advance(3, 30), None);
-        assert_eq!(q.title(), "Nexus Mods");
     }
 }
