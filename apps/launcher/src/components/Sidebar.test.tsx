@@ -23,7 +23,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../store", async (importOriginal) => ({
   ...await importOriginal<typeof import("../store")>(),
-  useApp: () => state,
+  useApp: (selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state),
 }));
 
 describe("launcher navigation", () => {

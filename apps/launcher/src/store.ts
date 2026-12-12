@@ -86,13 +86,9 @@ interface AppStore {
   downloads: DownloadItem[] | null;
   /** The player's own section of the mod list; null until loaded. */
   userMods: UserRow[] | null;
-  /** An archive being dragged from the downloads list, or with `move` an entry of the player's section
-   *  (`file`: its folder; `files`: every selected one, in list order); `over`: the list entry it would land below. */
-  drag: { file: string; files?: string[]; label: string; x: number; y: number; over: DropSpot | null; move?: boolean } | null;
-  /** MO2's `overwrite/`; null until loaded. */
+  drag: { file: string; files?: string[]; label: string; x: number; y: number; move?: boolean } | null;
   overwrite: OverwriteInfo | null;
-  /** Files from Explorer are over the window; `outside`: not over the mod list. */
-  fileOver: (DropSpot & { outside?: boolean }) | null;
+  fileOver: boolean;
   /** Errors in the logs of the game's last run, not yet dismissed. */
   runReport: RunReport | null;
   /** Games the launcher manages; null until loaded. */
@@ -234,7 +230,7 @@ export const useApp = create<AppStore>((set, get) => ({
   userMods: null,
   drag: null,
   overwrite: null,
-  fileOver: null,
+  fileOver: false,
   games: null,
   profileTree: [],
   installAsks: [],
@@ -622,26 +618,6 @@ export interface InstallAsk {
   file: string;
   after: string | null;
   target: ArchiveTarget;
-}
-
-/** Where a dropped archive lands: below this entry of the list (`after`), `null` for the end of the player's section.
- *  Only rows the dragged one may go under carry `data-drop-after`: for a player, those of their section. */
-export interface DropSpot {
-  after: string | null;
-}
-
-/** The drop spot under a point of the window: rows of the mod list carry `data-drop-after`. Like in MO2, the gap
- *  nearest to the pointer: over the upper half of a row it is the one above it, so the line doesn't jump a whole
- *  row while the pointer crosses one. */
-export function dropSpotAt(x: number, y: number): DropSpot | null {
-  let el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-after], [data-drop-zone]");
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  if (el.dataset.dropAfter !== undefined && y < r.top + r.height / 2) {
-    const rows = [...document.querySelectorAll<HTMLElement>("[data-drop-after]")];
-    el = rows[rows.indexOf(el) - 1] ?? el;
-  }
-  return { after: el.dataset.dropAfter ?? null };
 }
 
 export function isJobActive(job: NexusJob): boolean {

@@ -1,5 +1,6 @@
 import { Download, Layers, LayoutGrid, Loader2, PanelLeftClose, PanelLeftOpen, Rocket, Settings, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import SymbolMark from "../assets/tessera-symbol.svg?react";
 import { activeInstance, isJobActive, useApp, type Page } from "../store";
 import { Badge } from "./Badge";
@@ -16,7 +17,15 @@ const clampWidth = (w: number) => Math.min(480, Math.max(260, w));
 const titles = { mods: "Библиотека", catalog: "Фильтры Nexus", release: "Выпуск" };
 
 export function Sidebar() {
-  const { page, setPage, openSettings, settings, status } = useApp();
+  const { page, setPage, openSettings, settings, status } = useApp(
+    useShallow((s) => ({
+      page: s.page,
+      setPage: s.setPage,
+      openSettings: s.openSettings,
+      settings: s.settings,
+      status: s.status,
+    })),
+  );
   const [width, setWidth] = useState(() => clampWidth(Number(localStorage.getItem(WIDTH_KEY)) || WIDTH_DEFAULT));
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === "1");
   const [downloads, setDownloads] = useState(false);
@@ -121,7 +130,9 @@ function RailButton({ label, icon: Icon, active, onClick, children }: {
 }
 
 function DownloadButton({ active, onClick }: { active: boolean; onClick: () => void }) {
-  const { nexusJobs, downloads } = useApp();
+  const { nexusJobs, downloads } = useApp(
+    useShallow((s) => ({ nexusJobs: s.nexusJobs, downloads: s.downloads })),
+  );
   const jobs = nexusJobs.filter(isJobActive);
   const failed = nexusJobs.filter((j) => j.state.kind === "failed").length;
   const asking = jobs.some((j) => j.state.kind.startsWith("choosing"));

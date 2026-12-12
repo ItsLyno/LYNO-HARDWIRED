@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useAccentTheme } from "./accent";
 import { api } from "./api";
 import { BackgroundLayer } from "./background";
@@ -11,11 +12,12 @@ import { RootPicker } from "./components/RootPicker";
 import { Sidebar } from "./components/Sidebar";
 import { Toaster } from "./components/Toaster";
 import { Topbar } from "./components/Topbar";
+import { highlightDropLine, resolveDropSpot } from "./dropZone";
 import { Catalog } from "./pages/Catalog";
 import { Mods } from "./pages/Mods";
 import { Release } from "./pages/Release";
 import { Settings } from "./pages/Settings";
-import { checkDue, dropSpotAt, primaryAction, useApp, type Page } from "./store";
+import { checkDue, primaryAction, useApp, type Page } from "./store";
 
 const STATUS_POLL_MS = 3000;
 // How often the launcher asks itself whether a timed update check is due; the interval itself is a setting.
@@ -49,7 +51,25 @@ export default function App() {
     closeOnboarding,
     setPage,
     startUpdate,
-  } = useApp();
+  } = useApp(
+    useShallow((s) => ({
+      page: s.page,
+      fomodJob: s.fomodJob,
+      settingsOpen: s.settingsOpen,
+      setFomodJob: s.setFomodJob,
+      rootJob: s.rootJob,
+      setRootJob: s.setRootJob,
+      status: s.status,
+      build: s.build,
+      progress: s.progress,
+      settings: s.settings,
+      onboardingOpen: s.onboardingOpen,
+      tourSeen: s.tourSeen,
+      closeOnboarding: s.closeOnboarding,
+      setPage: s.setPage,
+      startUpdate: s.startUpdate,
+    })),
+  );
   // First start without any MO2 instance, a player updating from a launcher before the tour, or re-opened from
   // Settings. A game without an instance shows its own setup in place of the mod list.
   const firstRun = primaryAction(status, build, !!progress, settings) === "setup" && settings?.instances.length === 0;
@@ -99,13 +119,21 @@ export default function App() {
       limits: (l) => useApp.setState({ nexusLimits: l }),
       webQueue: (items) => useApp.setState({ nexusWebQueue: items }),
     });
-    // Archives dropped from Explorer, like on MO2's window: where they land in the list is where they go.
     const unlistenDrop = api.onFileDrop({
-      over: (at) => useApp.setState({ fileOver: dropSpotAt(at.x, at.y) ?? { after: null, outside: true } }),
-      leave: () => useApp.setState({ fileOver: null }),
+      over: (at) => {
+        const hit = resolveDropSpot(at.x, at.y);
+        highlightDropLine(hit ? hit.lineY : null);
+        const inside = hit !== null;
+        if (useApp.getState().fileOver !== inside) useApp.setState({ fileOver: inside });
+      },
+      leave: () => {
+        highlightDropLine(null);
+        if (useApp.getState().fileOver) useApp.setState({ fileOver: false });
+      },
       drop: (paths, at) => {
-        const spot = dropSpotAt(at.x, at.y);
-        useApp.setState({ fileOver: null });
+        const spot = resolveDropSpot(at.x, at.y);
+        highlightDropLine(null);
+        if (useApp.getState().fileOver) useApp.setState({ fileOver: false });
         for (const p of paths) void useApp.getState().installArchive(p, spot?.after ?? null);
         if (paths.length > 0) useApp.getState().setPage("mods");
       },

@@ -200,17 +200,27 @@ function ActiveJob({ job }: { job: NexusJob }) {
   );
 }
 
+const downloadDateFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 function DownloadRow({ item }: { item: DownloadItem }) {
-  const { installArchive, refreshDownloads, run, setPage } = useApp();
+  const installArchive = useApp((s) => s.installArchive);
+  const refreshDownloads = useApp((s) => s.refreshDownloads);
+  const run = useApp((s) => s.run);
+  const setPage = useApp((s) => s.setPage);
   const [confirm, setConfirm] = useState(false);
   const label = item.modName || item.fileName;
-  const when = new Date(item.modified * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const when = downloadDateFormat.format(new Date(item.modified * 1000));
   const details = [item.fileTitle, formatBytes(item.size), when].filter(Boolean).join(" · ");
 
   const press = (e: React.PointerEvent) =>
     pressToDrag(e, (ev) => {
       setPage("mods");
-      useApp.setState({ drag: { file: item.fileName, label, x: ev.clientX, y: ev.clientY, over: null } });
+      useApp.setState({ drag: { file: item.fileName, label, x: ev.clientX, y: ev.clientY } });
     });
   const remove = () => {
     if (!confirm) return setConfirm(true);

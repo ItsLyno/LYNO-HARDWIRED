@@ -1,20 +1,17 @@
 import { ArrowDownUp, Package } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { api } from "../api";
-import { dropSpotAt, useApp } from "../store";
+import { formatDropHint, highlightDropLine, resolveDropSpot } from "../dropZone";
+import { useApp } from "../store";
 
-/** Pixels the pointer moves before a press becomes a drag. */
 const DRAG_THRESHOLD = 5;
 
-/** Starts `drag` once a press moves far enough. Pointer events, not HTML5 drag and drop: WebView2 drops those while
- *  Tauri listens for Explorer files. The click that ends a drag doesn't reach the row (it would open its menu). */
 export function pressToDrag(e: React.PointerEvent, drag: (ev: PointerEvent) => void) {
   if (e.button !== 0) return;
   const start = { x: e.clientX, y: e.clientY };
   const move = (ev: PointerEvent) => {
     if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_THRESHOLD) return;
     cleanup();
-    // Neither does the press select the list's text on its way.
     const swallow = (c: MouseEvent) => c.stopPropagation();
     window.addEventListener("click", swallow, true);
     document.body.classList.add("select-none");
@@ -37,47 +34,74 @@ export function pressToDrag(e: React.PointerEvent, drag: (ev: PointerEvent) => v
   window.addEventListener("pointerup", cleanup);
 }
 
-/** What is dragged, under the pointer: an archive from the downloads list, or a row of the player's own mods. */
 export function DragGhost() {
   const drag = useApp((s) => s.drag);
   const active = drag !== null;
   const ghost = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     if (!active) return;
     const d0 = useApp.getState().drag!;
-    // The ghost follows the pointer by itself; the store, and with it the mod list, changes only with the drop spot.
+    let raf = 0;
+    let lastX = d0.x;
+    let lastY = d0.y;
+    let lastHint = formatDropHint(!!d0.move, null);
+
+    const flush = () => {
+      raf = 0;
+      ghost.current?.style.setProperty("translate", `${lastX - d0.x}px ${lastY - d0.y}px`);
+      const hit = resolveDropSpot(lastX, lastY);
+      highlightDropLine(hit ? hit.lineY : null);
+      const nextHint = formatDropHint(!!d0.move, hit);
+      if (nextHint !== lastHint) {
+        lastHint = nextHint;
+        if (hintRef.current) hintRef.current.textContent = nextHint;
+      }
+    };
+
     const move = (e: PointerEvent) => {
-      ghost.current?.style.setProperty("translate", `${e.clientX - d0.x}px ${e.clientY - d0.y}px`);
-      const d = useApp.getState().drag;
-      const over = dropSpotAt(e.clientX, e.clientY);
-      if (d && (over?.after !== d.over?.after || !over !== !d.over)) useApp.setState({ drag: { ...d, over } });
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (!raf) raf = requestAnimationFrame(flush);
+    };
+    const stop = () => {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      highlightDropLine(null);
     };
     const up = (e: PointerEvent) => {
+      stop();
       const d = useApp.getState().drag;
+      const spot = resolveDropSpot(e.clientX, e.clientY);
       useApp.setState({ drag: null });
-      const spot = dropSpotAt(e.clientX, e.clientY);
       if (!d || !spot) return;
       const { run, refreshUserMods, refreshBuild, installArchive } = useApp.getState();
       const files = d.files ?? [d.file];
       if (!d.move) void installArchive(d.file, spot.after);
-      else if (!(spot.after && files.includes(spot.after)))
-        // Each one under the one before it: the selection lands as a block, in its order.
+      else if (!(spot.after && files.includes(spot.after))) {
         void run(async () => {
           let after = spot.after;
           for (const f of files) {
             await api.moveUserMod(f, after);
             after = f;
           }
-          // The author's build section is the build's list.
           await Promise.all([refreshUserMods(), refreshBuild()]);
         });
+      }
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && useApp.setState({ drag: null });
-    window.addEventListener("pointermove", move);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      stop();
+      useApp.setState({ drag: null });
+    };
+    window.addEventListener("pointermove", move, { passive: true });
     window.addEventListener("pointerup", up);
     window.addEventListener("keydown", esc);
     return () => {
+      stop();
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", esc);
@@ -89,22 +113,13 @@ export function DragGhost() {
   return (
     <div
       ref={ghost}
-      className="pointer-events-none fixed z-[60] flex max-w-96 items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] shadow-xl ring-1 ring-accent/40"
+      className="pointer-events-none fixed z-[60] flex max-w-96 items-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-[13px] shadow-xl ring-1 ring-accent/40 will-change-transform"
       style={{ left: drag.x + 14, top: drag.y + 10 }}
     >
       <Icon size={13} className="shrink-0 text-accent" />
       <span className="max-w-40 shrink-0 truncate">{drag.label}</span>
-      {/* Where it lands, said as MO2's priority: lower in the list wins a conflict. */}
-      <span className="truncate text-faint">
-        {!drag.over
-          ? drag.move
-            ? ""
-            : "· в список модов"
-          : drag.over.after === null
-            ? "· в конец: важнее всех"
-            : !drag.over.after.endsWith("_separator")
-              ? `· важнее ${drag.over.after}`
-              : "· сюда"}
+      <span ref={hintRef} className="truncate text-faint">
+        {formatDropHint(!!drag.move, null)}
       </span>
     </div>
   );

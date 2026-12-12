@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Download, Minus, Package, Square, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { downloadLabel, plural } from "../format";
 import { activeInstance, isRepairOnly, useApp } from "../store";
 import { Changelog, upcoming } from "./Changelog";
@@ -63,7 +64,16 @@ function WinButton(props: { label: string; danger?: boolean; onClick: () => void
 }
 
 function BuildUpdate() {
-  const { setPage, startUpdate, settings, build: b, status, progress } = useApp();
+  const { setPage, startUpdate, settings, build: b, status, progress } = useApp(
+    useShallow((s) => ({
+      setPage: s.setPage,
+      startUpdate: s.startUpdate,
+      settings: s.settings,
+      build: s.build,
+      status: s.status,
+      progress: s.progress,
+    })),
+  );
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
