@@ -1,6 +1,9 @@
 import type {
   CatalogFile,
+  CatalogMod,
+  CatalogPage,
   CatalogPeriod,
+  CatalogSort,
   DownloadItem,
   ModRow,
   NexusJob,
@@ -58,11 +61,12 @@ export function installedModState(
     if (row.enabled) return "installed";
     disabled = true;
   }
+  if (disabled) return "disabled";
   for (const row of updates?.mods ?? []) {
     if (row.modId !== modId) continue;
     return row.managed ? "build" : "installed";
   }
-  return disabled ? "disabled" : null;
+  return null;
 }
 
 export function findDownloadedFile(downloads: DownloadItem[] | null, modId: number, fileId?: number): DownloadItem | null {
@@ -109,4 +113,93 @@ export function filtersActive(f: CatalogFilters): boolean {
 
 export function toggleTag(tags: string[], tag: string): string[] {
   return tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
+}
+
+export type CatalogPresetId = "week" | "month" | "newest" | "updated" | "allTime";
+
+export interface CatalogPreset {
+  id: CatalogPresetId;
+  label: string;
+  sort: CatalogSort;
+  period: CatalogPeriod | null;
+}
+
+export const CATALOG_PRESETS: readonly CatalogPreset[] = [
+  { id: "week", label: "За неделю", sort: "endorsements", period: "week" },
+  { id: "month", label: "За месяц", sort: "endorsements", period: "month" },
+  { id: "newest", label: "Свежие", sort: "created", period: null },
+  { id: "updated", label: "Обновлённые", sort: "updated", period: null },
+  { id: "allTime", label: "За всё время", sort: "endorsements", period: null },
+];
+
+export const DEFAULT_PRESET: CatalogPresetId = "month";
+
+export function presetById(id: CatalogPresetId): CatalogPreset {
+  return CATALOG_PRESETS.find((p) => p.id === id) ?? CATALOG_PRESETS[0];
+}
+
+export function activePreset(sort: CatalogSort, period: CatalogPeriod | null): CatalogPresetId | null {
+  return CATALOG_PRESETS.find((p) => p.sort === sort && p.period === period)?.id ?? null;
+}
+
+export interface CatalogFeed {
+  game: string;
+  total: number;
+  mods: CatalogMod[];
+  nextOffset: number;
+  hasMore: boolean;
+}
+
+export function mergeCatalogPage(prev: CatalogFeed | null, next: CatalogPage, offset: number): CatalogFeed {
+  const base = offset > 0 && prev ? prev.mods : [];
+  const seen = new Set(base.map((m) => m.modId));
+  const mods = [...base];
+  for (const mod of next.mods) {
+    if (seen.has(mod.modId)) continue;
+    seen.add(mod.modId);
+    mods.push(mod);
+  }
+  const nextOffset = (offset > 0 && prev ? offset : 0) + next.mods.length;
+  return {
+    game: next.game,
+    total: next.total,
+    mods,
+    nextOffset,
+    hasMore: next.mods.length > 0 && nextOffset < next.total,
+  };
+}
+
+export async function loadCatalogBatch(params: {
+  fetchPage: (offset: number) => Promise<CatalogPage>;
+  prev: CatalogFeed | null;
+  offset: number;
+  isVisible: (mod: CatalogMod) => boolean;
+  minVisible: number;
+  maxPages: number;
+  isStale?: () => boolean;
+}): Promise<CatalogFeed | null> {
+  let feed = params.offset > 0 ? params.prev : null;
+  let offset = params.offset;
+  let addedVisible = 0;
+  let pages = 0;
+
+  while (pages < params.maxPages) {
+    const page = await params.fetchPage(offset);
+    if (params.isStale?.()) return null;
+
+    const existing = new Set((feed?.mods ?? []).map((m) => m.modId));
+    for (const mod of page.mods) {
+      if (existing.has(mod.modId)) continue;
+      existing.add(mod.modId);
+      if (params.isVisible(mod)) addedVisible += 1;
+    }
+
+    feed = mergeCatalogPage(feed, page, offset);
+    offset = feed.nextOffset;
+    pages += 1;
+
+    if (!feed.hasMore || addedVisible >= params.minVisible) break;
+  }
+
+  return feed;
 }

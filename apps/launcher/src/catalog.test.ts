@@ -1,12 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { CatalogMod, CatalogPage } from "./api";
 import {
+  activePreset,
+  CATALOG_PRESETS,
   compactCount,
+  DEFAULT_PRESET,
   downloadWay,
   fileDownloadUrl,
   filtersActive,
   installedModState,
+  loadCatalogBatch,
+  mergeCatalogPage,
   nexusModIdFromUrl,
   NO_FILTERS,
+  presetById,
   primaryFile,
   toggleTag,
 } from "./catalog";
@@ -73,6 +80,147 @@ describe("installedModState", () => {
     expect(installedModState(200, buildMods, userMods, null)).toBe("installed");
     expect(installedModState(300, buildMods, userMods, null)).toBe("disabled");
     expect(installedModState(999, buildMods, userMods, null)).toBeNull();
+  });
+
+  it("keeps disabled state even when the mod is listed in Nexus updates", () => {
+    const userMods = [
+      { kind: "mod" as const, name: "Off Mod", enabled: false, version: "1.0", nexusUrl: "https://www.nexusmods.com/cyberpunk2077/mods/300", after: null, buildId: null },
+    ];
+    const updates = {
+      mods: [
+        { folder: "Off Mod", game: "cyberpunk2077", modId: 300, version: "1.0", personal: true, managed: false, canUpdate: true, status: { kind: "upToDate" as const }, pageUrl: "", needs: [] },
+        { folder: "Tracked Only", game: "cyberpunk2077", modId: 400, version: "1.0", personal: false, managed: true, canUpdate: false, status: { kind: "upToDate" as const }, pageUrl: "", needs: [] },
+      ],
+      untracked: [],
+      checkedAt: 1,
+      rateLimit: null,
+    };
+    expect(installedModState(300, null, userMods, updates)).toBe("disabled");
+    expect(installedModState(400, null, userMods, updates)).toBe("build");
+  });
+});
+
+describe("catalog presets", () => {
+  it("matches known sort and period pairs and returns null for custom ones", () => {
+    expect(CATALOG_PRESETS.map((p) => p.id)).toEqual(["week", "month", "newest", "updated", "allTime"]);
+    expect(presetById(DEFAULT_PRESET)).toMatchObject({ id: "month", sort: "endorsements", period: "month" });
+    expect(activePreset("endorsements", "week")).toBe("week");
+    expect(activePreset("endorsements", "month")).toBe("month");
+    expect(activePreset("created", null)).toBe("newest");
+    expect(activePreset("updated", null)).toBe("updated");
+    expect(activePreset("endorsements", null)).toBe("allTime");
+    expect(activePreset("updated", "day")).toBeNull();
+    expect(activePreset("endorsements", "year")).toBeNull();
+  });
+});
+
+describe("catalog pagination and batch loading", () => {
+  const mod = (modId: number): CatalogMod => ({
+    modId,
+    name: `Mod ${modId}`,
+    summary: "",
+    version: "1.0",
+    author: "author",
+    downloads: 100,
+    endorsements: 10,
+    updatedAt: "2026-12-01T00:00:00Z",
+    adult: false,
+    thumbnail: null,
+    picture: null,
+    pageUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${modId}`,
+    filesUrl: `https://www.nexusmods.com/cyberpunk2077/mods/${modId}?tab=files`,
+  });
+
+  const page = (ids: number[], total: number): CatalogPage => ({
+    game: "cyberpunk2077",
+    total,
+    mods: ids.map(mod),
+  });
+
+  it("deduplicates merged pages while advancing offset by fetched count", () => {
+    const first = mergeCatalogPage(null, page([1, 2, 3], 6), 0);
+    expect(first.mods.map((m) => m.modId)).toEqual([1, 2, 3]);
+    expect(first.nextOffset).toBe(3);
+    expect(first.hasMore).toBe(true);
+
+    const second = mergeCatalogPage(first, page([3, 4, 5], 6), 3);
+    expect(second.mods.map((m) => m.modId)).toEqual([1, 2, 3, 4, 5]);
+    expect(second.nextOffset).toBe(6);
+    expect(second.hasMore).toBe(false);
+
+    const empty = mergeCatalogPage(first, page([], 100), 3);
+    expect(empty.hasMore).toBe(false);
+  });
+
+  it("loads a single page when enough mods are visible", async () => {
+    const fetchPage = vi.fn(async () => page([1, 2, 3, 4], 10));
+    const feed = await loadCatalogBatch({
+      fetchPage,
+      prev: null,
+      offset: 0,
+      isVisible: () => true,
+      minVisible: 3,
+      maxPages: 5,
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(fetchPage).toHaveBeenCalledWith(0);
+    expect(feed?.mods.map((m) => m.modId)).toEqual([1, 2, 3, 4]);
+    expect(feed?.hasMore).toBe(true);
+  });
+
+  it("keeps fetching pages until minVisible uninstalled mods are found", async () => {
+    const installed = new Set([1, 2, 3, 4, 5]);
+    const pages: Record<number, CatalogPage> = {
+      0: page([1, 2, 3], 9),
+      3: page([4, 5, 6], 9),
+      6: page([7, 8, 9], 9),
+    };
+    const fetchPage = vi.fn(async (offset: number) => pages[offset]);
+    const feed = await loadCatalogBatch({
+      fetchPage,
+      prev: null,
+      offset: 0,
+      isVisible: (m) => !installed.has(m.modId),
+      minVisible: 3,
+      maxPages: 5,
+    });
+    expect(fetchPage.mock.calls).toEqual([[0], [3], [6]]);
+    expect(feed?.mods.filter((m) => !installed.has(m.modId)).map((m) => m.modId)).toEqual([6, 7, 8, 9]);
+    expect(feed?.hasMore).toBe(false);
+  });
+
+  it("stops after maxPages when all fetched mods are hidden", async () => {
+    const fetchPage = vi.fn(async (offset: number) => page([offset + 1, offset + 2], 100));
+    const feed = await loadCatalogBatch({
+      fetchPage,
+      prev: null,
+      offset: 0,
+      isVisible: () => false,
+      minVisible: 3,
+      maxPages: 2,
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+    expect(feed?.nextOffset).toBe(4);
+    expect(feed?.hasMore).toBe(true);
+  });
+
+  it("aborts immediately when the request becomes stale mid-batch", async () => {
+    let stale = false;
+    const fetchPage = vi.fn(async (offset: number) => {
+      if (offset === 0) stale = true;
+      return page([offset + 1], 10);
+    });
+    const feed = await loadCatalogBatch({
+      fetchPage,
+      prev: null,
+      offset: 0,
+      isVisible: () => false,
+      minVisible: 3,
+      maxPages: 5,
+      isStale: () => stale,
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+    expect(feed).toBeNull();
   });
 });
 
